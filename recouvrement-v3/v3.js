@@ -1101,6 +1101,7 @@
             ];
             // B2C-Entreprise et B2B : seuls trois motifs comptent comme « à revérifier ».
             var MOTIFS_SEULS = ['BTC_ENTREPRISE', 'B2B', 'B2B_POLE_EMPLOI'].indexOf(CIRCUIT_FIN) >= 0 ? ['payee-encore-relancee', 'reglement-non-lettre', 'gcl-soldee', 'gcl-rejet', 'gcl-arrete', 'echue-hors-etape'] : null;
+            var VER_TOUT = VER;   // la vignette « doublon possible » existe pour tous les financements, même ceux dont la liste à revérifier est restreinte
             if (MOTIFS_SEULS) VER = VER.filter(function (v) { return MOTIFS_SEULS.indexOf(v[3]) >= 0; });
             var idDe = function (f) { return f.id || f.cle || f.numero; }, motifs = {}, fact = {};
             VER.forEach(function (v) { v[2].forEach(function (f) { var k = idDe(f); (motifs[k] = motifs[k] || []).push(v[0]); fact[k] = f; }); });
@@ -1130,9 +1131,9 @@
             // Les points importants en tête, comme pour le CPF : toutes les factures concernées, même si elles ont aussi un autre motif.
             var IMP = ['doublon-possible', 'doublon-monday', 'payee-encore-relancee', 'reglement-non-lettre', 'gcl-soldee', 'gcl-rejet', 'gcl-arrete', 'echue-hors-etape', 'echeance-inconnue'];
             var bandeauG = '<div class="v3-importants"><span class="v3-importants-titre">Points importants</span>' + IMP.map(function (k) {
-                var v = VER.filter(function (x) { return x[3] === k; })[0]; if (!v) return '';
+                var v = (k === 'doublon-possible' ? VER_TOUT : VER).filter(function (x) { return x[3] === k; })[0]; if (!v) return '';
                 var i = pose(v[2], nomF + ' — important — ' + v[0], v[1], 'x'); EDOF_LOTS[i].motifs = true; EDOF_LOTS[i].code = 'a-reverifier-' + CIRCUIT_FIN.toLowerCase() + '-important-' + k;
-                if (!v[2].length) return '';
+                if (!v[2].length && k !== 'doublon-possible') return '';   // la vignette « doublon possible » reste affichée, même à zéro
                 return '<span class="v3-important-carte' + (v[2].length ? '' : ' vide') + '"><span class="v3-important-nb">' + nbL(v[2], i) + '</span><span class="v3-important-lib">' + esc(v[0]) + '</span>'
                     + '<span class="op-pied">' + (v[2].length ? e0(v[2]) + ex(v[2], i) : 'aucune') + '</span></span>'; }).join('')
                 + carteContentieux(itsF, nomF) + (CIRCUIT_FIN === 'BTC_PERSO' || CIRCUIT_FIN === 'PERSO_ALTERNANCE' ? carteGoCardless() : '') + '</div>';
@@ -1358,7 +1359,7 @@
         // UNE FACTURE, UN MOTIF. Chaque facture est rangée sous son motif le plus important (l'ordre ci-dessous) ;
         // ses autres motifs éventuels sont gardés à côté. Les nombres s'additionnent donc sans doublon.
         // Les cinq motifs que l'utilisatrice juge les plus importants passent en premier.
-        var IMPORTANTS = ['doublon-dossier', 'ecart-montant', 'ecart-montant-facturable', 'ecart-date-fin', 'dossier-introuvable'];
+        var IMPORTANTS = ['doublon-possible', 'doublon-dossier', 'ecart-montant', 'ecart-montant-facturable', 'ecart-date-fin', 'dossier-introuvable'];
         var ORDRE = IMPORTANTS.concat(['versee-encore-relancee', 'rejet', 'dossier-annule-autre-dossier-et-facture', 'dossier-annule-autre-dossier-sans-facture', 'dossier-annule-autre-facture',
             'dossier-annule-seul', 'service-fait-non-depose', 'relance-session-en-cours', 'relance-service-fait-a-declarer', 'service-fait-a-declarer', 'echue-pas-en-recouvrement',
             'recouvrement-trop-tot', 'payable-en-retard', 'payable-trop-tot', 'autre-numero-edof', 'doublon-monday', 'doublon-possible', 'dossier-en-controle', 'fin-de-formation-manquante']);
@@ -1394,7 +1395,7 @@
         var bandeau = '<div class="v3-importants"><span class="v3-importants-titre">Points importants</span>' + IMPORTANTS.map(function (k) {
             var v = VERIFS.filter(function (x) { return x[3] === k; })[0]; if (!v) return '';
             var i = poser(v[2], 'Important — ' + v[0], v[1], 'a-reverifier-important-' + k); EDOF_LOTS[i].motifs = true;
-            if (!v[2].length) return '';
+            if (!v[2].length && k !== 'doublon-possible') return '';
             return '<span class="v3-important-carte' + (v[2].length ? '' : ' vide') + '"><span class="v3-important-nb">' + nbLien(v[2], i) + '</span><span class="v3-important-lib">' + esc(v[0]) + '</span>'
                 + '<span class="op-pied">' + (v[2].length ? eur0(v[2]) + exp(v[2], i) : 'aucune') + '</span></span>'; }).join('') + carteContentieux(nonVersees, 'CPF') + '</div>';
         var aVerifier = bandeau + '<p class="v3-averif-boutons"><b>' + toutes.length.toLocaleString('fr-FR') + ' factures à revérifier</b> (' + eur0(toutes) + '), signalées en rouge dans les vignettes. '
