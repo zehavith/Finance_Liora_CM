@@ -582,6 +582,7 @@
         fact.forEach(f => { if (f.itemId) idCle[String(f.itemId)] = cleFact(f); });
         ((global.__recouvrement || {}).brutes || []).forEach(b0 => { if (b0.itemId && b0.cle && !idCle[String(b0.itemId)]) idCle[String(b0.itemId)] = String(b0.cle); });
         const cleDe = id => idCle[id] || (noms[id] && FK ? String(FK(noms[id])) : '') || id;
+        const ctlPaiement = {}; fact.forEach(f => { if (f.dateControlePaiement) { const d = new Date(f.dateControlePaiement); if (!isNaN(d)) ctlPaiement[cleFact(f)] = isoJour(d); } });
         const DEFAUT = 'Déjà dans l’étape au ' + String(MVT.depuis).split('-').reverse().join('/') + ' (entrée par défaut)';
         const PAYEE = 'Payées — pas encore déplacées dans Monday', AVOIR = 'Annulées par un avoir — encore dans Monday', PERDUE = 'Sortie sans date connue (plus dans l’étape)';
         CIRCUIT.forEach(e => { const fl = par[e.k];
@@ -601,6 +602,11 @@
                 if (f && f.paye) sortie[k] = { jour: f.datePaiement ? isoJour(new Date(f.datePaiement)) : '', de: f.groupe || '', vers: PAYEE, id: String(f.itemId || ''), k: k, bascule: '', dest: PAYEE };
                 else if (f && f.soldeeParAvoir) sortie[k] = { jour: f.dateAvoir ? isoJour(new Date(f.dateAvoir)) : '', de: f.groupe || '', vers: AVOIR, id: String(f.itemId || ''), k: k, bascule: '', dest: AVOIR };
                 else if (!sortie[k]) sortie[k] = { jour: '', de: '', vers: PERDUE, id: entree[k].id, k: k, bascule: '', dest: PERDUE }; });
+            // LA DATE DE SORTIE VERS LES FACTURES PAYÉES est celle du dernier contrôle de paiement de la facture, quand
+            // Monday la porte : c'est ce contrôle qui constate le paiement, le déplacement ne fait que suivre.
+            Object.keys(sortie).forEach(k => { const x = sortie[k], d = x.dest || destDe[x.jour + '|' + x.id + '|' + x.vers] || x.vers || '';
+                if (!/pay[ée]e/i.test(d)) return; const f = ctlPaiement[k]; if (!f) return;
+                if (!x.dest) x.dest = d; x.jourDeplacement = x.jour; x.jour = f; });
             fl.eL = Object.keys(entree).map(k => entree[k]);
             fl.sL = Object.keys(sortie).map(k => sortie[k]);
             fl.destL = {}; fl.dest = {};
@@ -1452,7 +1458,7 @@
           + (MVT ? '<p class="op-periode-hist"><b>Entrées et sorties</b> <span class="op-pied">Une entrée : la facture arrive dans l’étape. Une sortie : elle change d’étape, ou elle est payée. '
               + 'Comptées sur tout le journal des déplacements Monday, du ' + String(MVT.depuis).split('-').reverse().join('/') + ' au ' + String(MVT.releve).slice(0, 10).split('-').reverse().join('/')
               + '. Une facture déjà dans l’étape au début du journal reçoit par défaut une entrée au ' + String(MVT.depuis).split('-').reverse().join('/')
-              + ' ; chaque nombre ouvre ses factures avec leur date.</span></p>' : '')
+              + '. La date de sortie vers les factures payées est celle du dernier contrôle de paiement ; chaque nombre ouvre ses factures avec leur date.</span></p>' : '')
           + tableauCircuit(items, st) + '</div>'
           + '<div class="op-sub"><b>Où sont parties les factures sorties d’une étape</b>'
           + '<span class="op-pied">' + (HIST ? 'Déplacements du ' + U().dateFR(new Date(HIST.de)) + ' au '
