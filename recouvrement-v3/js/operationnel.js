@@ -558,6 +558,13 @@
             const d = f.datePaiement ? isoJour(new Date(f.datePaiement)) : '';
             const l = { jour: d, de: f.groupe || '', vers: PAYEE, id: String(f.itemId || f.cle || f.numero || ''), bascule: '' };
             par[k].sL.push(l); (par[k].destL[PAYEE] = par[k].destL[PAYEE] || []).push(l); });
+        // ENTRÉE PAR DÉFAUT : le journal commence le 1er juillet 2026. Une facture déjà dans l'étape à cette date (elle en
+        // sort, ou elle y est encore, sans entrée connue) reçoit une entrée datée du début du journal.
+        const DEFAUT = 'Déjà dans l’étape au ' + String(MVT.depuis).split('-').reverse().join('/') + ' (entrée par défaut)';
+        CIRCUIT.forEach(e => { const fl = par[e.k], connues = {}; fl.eL.forEach(x => { if (x.id) connues[x.id] = 1; });
+            const ajoute = (id, vers) => { if (!id || connues[id]) return; connues[id] = 1; fl.eL.push({ jour: MVT.depuis, de: DEFAUT, vers: vers || '', id: id, bascule: '' }); };
+            fl.sL.forEach(x => ajoute(x.id, x.de));
+            fact.forEach(f => { if (f.role !== 'payees' && etapeDe(f) === e.k) ajoute(String(f.itemId || f.cle || f.numero || ''), f.groupe); }); });
         // On compte des FACTURES, pas des déplacements : une facture qui entre ou sort deux fois de l'étape ne compte qu'une fois.
         const uniques = L => new Set(L.map(x => x.id || (x.jour + x.de + x.vers))).size;
         CIRCUIT.forEach(e => { const fl = par[e.k]; fl.e = uniques(fl.eL); fl.s = uniques(fl.sL);
@@ -1406,6 +1413,7 @@
           + 'ses factures, puis leur problématique pré-échéance (Rendre payable, Corriger) ou leur qualification recouvrement (Relancer, Clôture).</span>'
           + (MVT ? '<p class="op-periode-hist"><b>Entrées et sorties</b> <span class="op-pied">Une entrée : la facture arrive dans l’étape. Une sortie : elle change d’étape, ou elle est payée. '
               + 'Comptées sur tout le journal des déplacements Monday, du ' + String(MVT.depuis).split('-').reverse().join('/') + ' au ' + String(MVT.releve).slice(0, 10).split('-').reverse().join('/')
+              + '. Une facture déjà dans l’étape au début du journal reçoit par défaut une entrée au ' + String(MVT.depuis).split('-').reverse().join('/')
               + ' ; chaque nombre ouvre ses factures avec leur date.</span></p>' : '')
           + tableauCircuit(items, st) + '</div>'
           + '<div class="op-sub"><b>Où sont parties les factures sorties d’une étape</b>'
