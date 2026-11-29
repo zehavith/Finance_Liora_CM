@@ -854,6 +854,11 @@
             // Une facture rangée dans un tableau « Entreprise » (1.0, 1.1, 1.2) n'est pas du financement personnel, même si Monday
             // porte « B2C » dans « Type client » : elle suit son tableau et compte en B2C-Entreprise.
             if (k === 'BTC_PERSO' && /^\s*1\.[0-2]\b/.test(String(f.board || ''))) return 'BTC_ENTREPRISE';
+            // À l'inverse, une facture du tableau « 2.1. Financement Personnel » dont Monday dit, dans « Type de paiement », qu'elle est
+            // payée par une entreprise, un OPCO ou France Travail n'est pas du financement personnel : elle compte avec son vrai payeur.
+            if (k === 'BTC_PERSO') { var tp = String(((f.__brut || {})['Type de paiement']) || (f.qualifs || {})['Type de paiement'] || '').toLowerCase();
+                if (/corporate/.test(tp)) return 'BTC_ENTREPRISE'; if (/opco/.test(tp)) return 'OPCO_CORPORATE'; if (/\baif\b/.test(tp)) return 'AIF';
+                if (/agefiph/.test(tp)) return 'AGEFIPH'; if (/r[ée]gion/.test(tp)) return 'REGION'; }
             return k === 'B2B' && /^\s*2\.3\b|p[oô]le emploi/i.test(String(f.board || '')) ? 'B2B_POLE_EMPLOI' : k; };
         var cleRegle = function (k) { return k === 'B2B_POLE_EMPLOI' ? 'B2B' : k === 'OPCO_CORPORATE' ? 'OPCO' : k; };
         // « Le circuit : » puis une vignette par financement. Le CPF se lit
