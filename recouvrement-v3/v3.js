@@ -1735,6 +1735,43 @@
         var surveillerKpi = function () { var boite = document.getElementById('prlv-kpi'); if (!boite) return setTimeout(surveillerKpi, 1500);
             new MutationObserver(tuileEnCours).observe(boite, { childList: true }); tuileEnCours(); };
         surveillerKpi();
+        // RECHERCHE DANS LES LISTES : dès qu'une fenêtre montre un tableau, un champ en haut à droite cherche un numéro
+        // de facture (ou un nom) dans les lignes affichées.
+        var brancherRecherche = function () {
+            var corps = document.getElementById('modal-body'), titre = document.getElementById('modal-title');
+            if (!corps || !titre || !titre.parentNode) return setTimeout(brancherRecherche, 1500);
+            var champ = document.createElement('input'); champ.type = 'search'; champ.id = 'v3-cherche'; champ.placeholder = 'N° de facture, apprenant, n° de dossier…';
+            champ.setAttribute('aria-label', 'Chercher dans cette liste par numéro de facture, nom de l’apprenant ou numéro de dossier'); champ.autocomplete = 'off';
+            var compte = document.createElement('span'); compte.id = 'v3-cherche-nb';
+            var boite = document.createElement('span'); boite.className = 'v3-cherche'; boite.appendChild(champ); boite.appendChild(compte); boite.hidden = true;
+            titre.parentNode.insertBefore(boite, titre.nextSibling);
+            var dernierTitre = '';
+            // Le numéro de facture en tête de ligne retrouve la facture : on cherche alors aussi dans le nom de
+            // l'apprenant et le numéro de dossier, même quand la liste ne les affiche pas.
+            var index = null, nIndex = -1;
+            var plus = function (tr) {
+                var fs = (etat() || {}).factures || [];
+                if (!index || nIndex !== fs.length) { index = {}; nIndex = fs.length; fs.forEach(function (f) { if (f.numero) index[String(f.numero).toUpperCase()] = f; }); }
+                var c = tr.querySelector('td'), f = null;
+                if (c) { // le numéro est le premier morceau de texte de la cellule ; le client suit, parfois sans espace
+                    var morceaux = [c.textContent]; c.childNodes.forEach(function (x) { morceaux.push(x.textContent); if (x.childNodes) x.childNodes.forEach(function (y) { morceaux.push(y.textContent); }); });
+                    for (var i = 0; i < morceaux.length && !f; i++) { var n = String(morceaux[i] || '').trim().split(/\s/)[0].toUpperCase(); if (n) f = index[n]; } }
+                return f ? [f.apprenant, f.numeroDossier, (f.edofDossier || {}).numero, f.client].filter(Boolean).join(' ') : '';
+            };
+            var filtrer = function () {
+                var q = R.norm(champ.value || ''), lignes = corps.querySelectorAll('tbody tr'), vus = 0;
+                lignes.forEach(function (tr) { if (q && tr.dataset.v3Plus == null) tr.dataset.v3Plus = R.norm(plus(tr));
+                    var ok = !q || R.norm(tr.textContent).indexOf(q) >= 0 || (tr.dataset.v3Plus || '').indexOf(q) >= 0; tr.hidden = !ok; if (ok) vus++; });
+                compte.textContent = q ? vus + ' sur ' + lignes.length : '';
+            };
+            champ.addEventListener('input', filtrer);
+            new MutationObserver(function () {
+                if (titre.textContent !== dernierTitre) { dernierTitre = titre.textContent; champ.value = ''; }
+                boite.hidden = corps.querySelectorAll('tbody tr').length < 6;
+                filtrer();
+            }).observe(corps, { childList: true, subtree: true });
+        };
+        brancherRecherche();
         var enrichirOrigine = I.enrichir;
         I.enrichir = function (factures, opts) {
             var st = etat() || {};
