@@ -1549,6 +1549,10 @@
     async function chargerComplements() {
         var res = await Promise.all([lireJson('donnees/reglements.json'), lireJson('donnees/anciennes-factures.json'), lireJson('donnees/rapprochements.json'), lireJson('donnees/pennylane.json')]);
         PL_DIRECT = null; if (res[3] && res[3].factures) { PL_DIRECT = { releve: res[3].releve, par: {} }; Object.keys(res[3].factures).forEach(function (n) { PL_DIRECT.par[I.factureKey(n)] = res[3].factures[n]; }); }
+        // Factures présentes dans Monday uniquement dans un groupe technique (l'export quotidien écarte ces groupes) :
+        // le contrôle Sellsy ne doit pas les croire absentes.
+        var tech = await lireJson('donnees/techniques.json');
+        G.__lignesTechniques = null; if (tech && tech.factures) { G.__lignesTechniques = { releve: tech.releve, par: {} }; Object.keys(tech.factures).forEach(function (n) { G.__lignesTechniques.par[I.factureKey(n)] = tech.factures[n]; }); }
         var opcoPub = await lireJson('donnees/opco.json');
         if (opcoPub && opcoPub.factures) { OPCO_PAR_CLE = {}; Object.keys(opcoPub.factures).forEach(function (n) { OPCO_PAR_CLE[I.factureKey(n)] = opcoPub.factures[n]; }); }
         var edof = await lireJson('donnees/edof.json');
