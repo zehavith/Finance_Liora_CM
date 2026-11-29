@@ -828,7 +828,7 @@
                 'Factures pas encore échues mais déjà rangées dans un groupe du circuit (à rendre payable, à corriger…). '
                 + 'Elles sont aussi comptées dans leur étape.') + '</span>' : '')
             + '</span>'
-            + (comp.length ? '<span class="op-ou op-ou-large"><button type="button" class="op-ou-t op-ou-bascule" data-ou-tableaux="1">Dans quels tableaux Monday</button>'
+            + (comp.length ? '<span class="op-ou op-ou-large"><button type="button" class="op-ou-t op-ou-bascule" data-ou-tableaux="1">Tableaux Monday concernés</button>'
                 + comp.map(x => '<span class="op-ou-l"><span>' + esc(x.tableau) + '</span>'
                     + ouvrableEtape(nb(x.its.length), 'ctl', x.tableau) + '</span>').join('') + '</span>' : '')
             + '</div>';
@@ -983,7 +983,7 @@
         // D'où vient le nombre : un tableau Monday par ligne, avec son compte.
         const comp = composition(s.its);
         const ou = comp.length
-            ? '<span class="op-ou"><button type="button" class="op-ou-t op-ou-bascule" data-ou-tableaux="1">Dans quels tableaux Monday</button>'
+            ? '<span class="op-ou"><button type="button" class="op-ou-t op-ou-bascule" data-ou-tableaux="1">Tableaux Monday concernés</button>'
               + comp.map(c => '<span class="op-ou-l"><span>' + esc(c.tableau) + '</span>'
                   + ouvrableEtape(nb(c.its.length), k, c.tableau) + '</span>').join('')
               + '</span>'
