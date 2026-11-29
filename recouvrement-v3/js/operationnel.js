@@ -537,9 +537,11 @@
     }
     function histDepuisJournal() {
         if (!MVT) return;
-        if (!HIST_AU) HIST_AU = isoJour(new Date());
-        if (!HIST_DU) HIST_DU = HIST_AU.slice(0, 8) + '01';
-        if (HIST && HIST.publie && HIST.de === HIST_DU && HIST.au === HIST_AU && HIST.regles === REGLES_VERSION) return;
+        // PAS DE FILTRE DE DATE : l'entrée est le jour où la facture entre dans l'étape, la sortie le jour où elle
+        // change d'étape ou est payée. On compte donc tout le journal, du premier au dernier déplacement relevé.
+        HIST_DU = MVT.depuis; HIST_AU = String(MVT.releve).slice(0, 10);
+        const fact = (global.__recouvrement || {}).factures || [];
+        if (HIST && HIST.publie && HIST.le === MVT.releve && HIST.regles === REGLES_VERSION && HIST.nFact === fact.length) return;
         const par = {}; CIRCUIT.forEach(e => { par[e.k] = { e: 0, s: 0, dest: {}, dur: [], eL: [], sL: [], destL: {} }; });
         const EV = ['move_pulse_from_group', 'move_pulse_into_board', 'move_pulse_from_board'], T = MVT.titres;
         let lus = 0;
@@ -550,11 +552,17 @@
                                               dest_board: T[l[4]] ? { name: T[l[4]] } : null },
                              { jour: l[0], de: T[l[2]] || '', vers: T[l[3]] || (T[l[4]] ? 'tableau ' + T[l[4]] : ''), id: String(l[5] || ''), bascule: (MVT.bascule || {})[String(l[5] || '')] || '' });
         }
-        // On compte des FACTURES, pas des déplacements : une facture qui entre ou sort deux fois de l'étape sur la période ne compte qu'une fois.
+        // UNE FACTURE PAYÉE EST SORTIE DE L'ÉTAPE, même si elle n'a pas encore été déplacée dans Monday.
+        const PAYEE = 'Payées — pas encore déplacées dans Monday';
+        fact.forEach(f => { if (!f.paye || f.role === 'payees') return; const k = etapeDe(f); if (!k || !par[k]) return;
+            const d = f.datePaiement ? isoJour(new Date(f.datePaiement)) : '';
+            const l = { jour: d, de: f.groupe || '', vers: PAYEE, id: String(f.itemId || f.cle || f.numero || ''), bascule: '' };
+            par[k].sL.push(l); (par[k].destL[PAYEE] = par[k].destL[PAYEE] || []).push(l); });
+        // On compte des FACTURES, pas des déplacements : une facture qui entre ou sort deux fois de l'étape ne compte qu'une fois.
         const uniques = L => new Set(L.map(x => x.id || (x.jour + x.de + x.vers))).size;
         CIRCUIT.forEach(e => { const fl = par[e.k]; fl.e = uniques(fl.eL); fl.s = uniques(fl.sL);
             Object.keys(fl.destL).forEach(k => { fl.dest[k] = uniques(fl.destL[k]); }); });
-        HIST = { mois: HIST_DU.slice(0, 7), de: HIST_DU, au: HIST_AU, le: MVT.releve, par, lus, tronque: false, publie: true, regles: REGLES_VERSION };
+        HIST = { mois: HIST_DU.slice(0, 7), de: HIST_DU, au: HIST_AU, le: MVT.releve, par, lus, tronque: false, publie: true, regles: REGLES_VERSION, nFact: fact.length };
     }
     // ═════════ VERSION 3 — PAR SERVICE ═════════
     // Le service ADV compte quatre pôles (Financement personnel dont CPF, Corporate et Alternance, Pôle emploi,
@@ -649,8 +657,8 @@
             + '<div class="charts-grid charts-grid-2"><div class="op-sub"><b>Charge et tenue des délais</b>'
             + '<span class="op-pied">Portefeuille en nombre de factures et part hors délai. En haut à droite : surcharge. En haut à gauche : méthode. Les pointillés sont les médianes.</span>' + legEq + nuage + '</div>'
             + '<div class="op-sub"><b>Comment chaque service vide son portefeuille</b>'
-            + '<span class="op-pied">Factures sorties du ' + jr(HIST_DU) + ' au ' + jr(HIST_AU) + ', par destination, d’après le journal des déplacements Monday.</span>' + legCat + '<div class="op-hbs">' + vide + '</div></div></div>'
-            + '<div class="op-sub"><b>Par service</b><span class="op-pied">Net, entrées et sorties sur la période choisie plus haut ; la courbe retrace le stock des 12 dernières semaines'
+            + '<span class="op-pied">Factures sorties depuis le ' + jr(HIST_DU) + ', par destination, d’après le journal des déplacements Monday.</span>' + legCat + '<div class="op-hbs">' + vide + '</div></div></div>'
+            + '<div class="op-sub"><b>Par service</b><span class="op-pied">Net, entrées et sorties depuis le début du journal des déplacements ; la courbe retrace le stock des 12 dernières semaines'
             + (fin ? ' jusqu’au ' + jr(fin) : '') + '. Chaque nombre souligné ouvre ses factures.</span>'
             + '<div class="op-defile-libre"><table class="op-t"><thead><tr><th>Service</th><th>Équipe</th><th class="n">Factures</th><th class="n">Montant</th><th class="n">Net période</th><th class="n">Âge médian</th>'
             + '<th class="n">Hors délai</th><th class="n">Sans relance 30 j</th><th class="n">Promesses</th><th class="n">12 semaines</th></tr></thead><tbody>' + lignes + '</tbody></table></div></div>'
@@ -695,7 +703,7 @@
         const rows = lignes.map(l => { const f = factureDe(l.id); return { jour: l.jour, de: l.de, vers: l.vers, id: l.id, bascule: l.bascule || '',
             numero: f ? f.numero : (noms[l.id] || ''), qui: f ? ((f.client && f.client !== '—' ? f.client : '') || f.apprenant || '') : '', montant: f ? f.montant : null,
             fin: f ? (f.financement || '') : '', auj: f ? ((f.paye ? 'Payée' : 'Non payée') + ' · ' + (f.groupe || '')) : (noms[l.id] ? 'Facture absente des données du jour' : 'Élément supprimé de Monday') }; });
-        const titre = e.n + ' — ' + (quoi === 'e' ? 'entrées' : quoi === 's' ? 'sorties' : 'sorties vers « ' + dest + ' »') + ' du ' + jr(HIST.de) + ' au ' + jr(HIST.au);
+        const titre = e.n + ' — ' + (quoi === 'e' ? 'entrées' : quoi === 's' ? 'sorties' : 'sorties vers « ' + dest + ' »') + ' depuis le ' + jr(HIST.de);
         const cols = [{ key: 'jour', label: 'Date', width: '92px', format: jr },
             { key: 'numero', label: 'Facture', width: '160px', format: (v, r) => v ? '<b>' + esc(v) + '</b>' + (r.qui ? '<br><span class="op-pied">' + esc(r.qui) + '</span>' : '') : '<span class="op-pied">élément Monday n° ' + esc(r.id) + '</span>' },
             { key: 'montant', label: 'Montant', align: 'right', width: '100px', format: v => v == null ? '—' : eur(v) },
@@ -1107,7 +1115,7 @@
             const fl = HIST.par[e.k];
             const noms = Object.keys(fl.dest).sort((a, b) => fl.dest[b] - fl.dest[a]);
             if (!fl.s) { h += '<div class="op-stk"><div class="op-stk-h"><b>' + esc(e.n) + '</b>'
-                + '<span class="op-pied">aucune sortie sur la période</span></div></div>'; continue; }
+                + '<span class="op-pied">aucune sortie</span></div></div>'; continue; }
             const totDest = noms.reduce((t, n) => t + fl.dest[n], 0) || 1;
             const seg = noms.map((n, i) => { const p = fl.dest[n] / totDest * 100;
                 return '<div style="width:' + p.toFixed(2) + '%;background:' + TEINTES[i % TEINTES.length]
@@ -1237,7 +1245,7 @@
                'ces tableaux ne portent pas de colonne de paiement promis'];
         const tuilesFocus = '<div class="kpi-grid">'
             + tuile(choisi ? 'Stock de ce groupe' : 'Stock de l’étape', (choisi ? ouvrableEtape(nb(sF.st), k, choisi.t, choisi.g) : ouvrableEtape(nb(s.st), k)) + ' · ' + eur(sF.mt),
-                choisi ? 'factures non réglées de ce groupe' : HIST ? '<b class="' + (HIST.par[k].e - HIST.par[k].s > 0 ? 'op-net-plus' : 'op-net-moins') + '">net ' + (HIST.par[k].e - HIST.par[k].s > 0 ? '+' : '') + nb(HIST.par[k].e - HIST.par[k].s) + '</b> sur la période · ' + (HIST.par[k].e ? '<button type="button" class="op-lien" data-mvt="' + k + '|e" title="Voir les factures entrées">' + nb(HIST.par[k].e) + ' entrées</button>' : '0 entrée') + ', ' + (HIST.par[k].s ? '<button type="button" class="op-lien" data-mvt="' + k + '|s" title="Voir les factures sorties">' + nb(HIST.par[k].s) + ' sorties</button>' : '0 sortie')
+                choisi ? 'factures non réglées de ce groupe' : HIST ? '<b class="' + (HIST.par[k].e - HIST.par[k].s > 0 ? 'op-net-plus' : 'op-net-moins') + '">net ' + (HIST.par[k].e - HIST.par[k].s > 0 ? '+' : '') + nb(HIST.par[k].e - HIST.par[k].s) + '</b> depuis le début du journal · ' + (HIST.par[k].e ? '<button type="button" class="op-lien" data-mvt="' + k + '|e" title="Voir les factures entrées">' + nb(HIST.par[k].e) + ' entrées</button>' : '0 entrée') + ', ' + (HIST.par[k].s ? '<button type="button" class="op-lien" data-mvt="' + k + '|s" title="Voir les factures sorties">' + nb(HIST.par[k].s) + ' sorties</button>' : '0 sortie')
                      : 'factures non réglées de cette étape')
             + tuile('Âge médian du traitement', (sF.a == null ? '—' : nb(sF.a) + ' j'),
                 'cible ' + e.cible + ' j · ' + (sF.h == null ? '—' : nb(sF.h) + ' % hors délai'))
@@ -1247,8 +1255,8 @@
                 + ' depuis plus de ' + e.cible + ' jours')
             + tuile(quatrieme[0], quatrieme[1], quatrieme[2])
             + (choisi || !dc ? '' : tuile(k === 'adv' ? 'Délai de mise en conformité constaté' : 'Délai de traitement constaté', dc.n ? nb(dc.med) + ' j' : '—',
-                dc.n ? 'médiane du temps passé dans l’étape par ' + nb(dc.n) + ' factures sorties sur la période · cible ' + e.cible + ' j · ' + nb(dc.dans / dc.n * 100) + ' % dans la cible'
-                     : 'aucune sortie sur la période dont l’entrée soit connue du journal'))
+                dc.n ? 'médiane du temps passé dans l’étape par ' + nb(dc.n) + ' factures sorties depuis le début du journal · cible ' + e.cible + ' j · ' + nb(dc.dans / dc.n * 100) + ' % dans la cible'
+                     : 'aucune sortie dont l’entrée soit connue du journal'))
             + '</div>';
 
         // par tableau et groupe Monday : le groupe garde son numéro, qui dit
@@ -1396,10 +1404,9 @@
           + 'l’ancienneté de la créance, pas le temps de traitement du service. '
           + '<strong>Dépliez une étape (▸)</strong> pour voir dans quels tableaux et groupes Monday se trouvent '
           + 'ses factures, puis leur problématique pré-échéance (Rendre payable, Corriger) ou leur qualification recouvrement (Relancer, Clôture).</span>'
-          + (MVT ? '<p class="op-periode-hist"><b>Entrées et sorties</b> du <input type="date" id="op-hist-du" value="' + HIST_DU + '" min="' + MVT.depuis + '" max="' + String(MVT.releve).slice(0, 10) + '"> au '
-              + '<input type="date" id="op-hist-au" value="' + HIST_AU + '" min="' + MVT.depuis + '" max="' + String(MVT.releve).slice(0, 10) + '">'
-              + ' <span class="op-pied">Journal des déplacements Monday relevé le ' + String(MVT.releve).slice(0, 10).split('-').reverse().join('/')
-              + ', disponible depuis le ' + String(MVT.depuis).split('-').reverse().join('/') + '.</span></p>' : '')
+          + (MVT ? '<p class="op-periode-hist"><b>Entrées et sorties</b> <span class="op-pied">Une entrée : la facture arrive dans l’étape. Une sortie : elle change d’étape, ou elle est payée. '
+              + 'Comptées sur tout le journal des déplacements Monday, du ' + String(MVT.depuis).split('-').reverse().join('/') + ' au ' + String(MVT.releve).slice(0, 10).split('-').reverse().join('/')
+              + ' ; chaque nombre ouvre ses factures avec leur date.</span></p>' : '')
           + tableauCircuit(items, st) + '</div>'
           + '<div class="op-sub"><b>Où sont parties les factures sorties d’une étape</b>'
           + '<span class="op-pied">' + (HIST ? 'Déplacements du ' + U().dateFR(new Date(HIST.de)) + ' au '
