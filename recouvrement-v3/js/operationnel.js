@@ -210,9 +210,12 @@
     const tableauDe = f => String(f.boardOperationnel || f.board || '').trim() || '(tableau inconnu)';
 
     const estPoleAdv = t => /^\s*2\.[34]\b|^\s*2\.[34]\./.test(String(t || ''));
-    function etatFactureRecouvrement(f) {
-        const b = f.__brut; if (!b) return false;
-        return Object.keys(b).some(k => /^(avanc[ée]e\s+)?[ée]tat\s+facture$/i.test(k.trim()) && /recouvrement/i.test(String(b[k] || '')));
+    /** La colonne « ETAT FACTURE » (Financement complexe) ou « Avancée Etat facture » (Pôle emploi) : ADV, En cours, RECOUVREMENT, ou vide. */
+    function etatFacture(f) {
+        const b = f.__brut; if (!b) return '';
+        const k = Object.keys(b).find(x => /^(avanc[ée]e\s+)?[ée]tat\s+facture$/i.test(x.trim()));
+        const v = k ? String(b[k] || '').trim().toLowerCase() : '';
+        return /recouvrement/.test(v) ? 'rec' : /^adv/.test(v) ? 'adv' : /en cours/.test(v) ? 'cours' : '';
     }
     const etapeDe = f => {
         if (f.groupeTechnique) return null;
@@ -221,7 +224,14 @@
         // VERSION 3 — PÔLE EMPLOI (2.3) ET FINANCEMENT COMPLEXE (2.4) : pour l'instant, leurs factures « en recouvrement »
         // sont à rendre payables par le service ADV, sauf celles dont la colonne « Avancée Etat facture » (ou « ETAT FACTURE »)
         // dit « Recouvrement ».
-        if (c === 'rec' && estPoleAdv(f.board || g)) return etatFactureRecouvrement(f) ? 'rec' : 'adv';
+        // Sur ces deux tableaux, c'est la colonne d'état qui décide : une facture n'est « à relancer » que si elle dit
+        // RECOUVREMENT ; « ADV » la range dans Rendre payable, « En cours » dans Sous contrôle. Colonne vide : la facture
+        // d'un groupe de recouvrement reste à rendre payable. Les groupes de comptabilité et de perte gardent leur étape.
+        if (estPoleAdv(f.board || g) && c !== 'cor' && c !== 'fin' && c !== 'technique') {
+            const e = etatFacture(f);
+            if (e) return e;
+            if (c === 'rec') return 'adv';
+        }
         return (c && c !== 'technique') ? c : null;
     };
 
