@@ -595,3 +595,6 @@ tr.op-pers-vide td:first-child b { color: var(--red, #b3261e); }
 .v3-cherche[hidden] { display: none; }
 #v3-cherche { font: inherit; font-size: 0.85rem; padding: 0.35rem 0.6rem; border: 1px solid var(--border, #d9d5cd); border-radius: 8px; background: var(--bg-primary, #fff); color: var(--text-primary, #222); width: 17rem; max-width: 45vw; }
 #v3-cherche-nb { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; }
+
+/* Corriger : qui traite quoi */
+.v3-edof-part { display: block; font-size: 0.8rem; padding: 0.3rem 0.5rem; margin-top: 0.3rem; border-left: 3px solid var(--serie-2, #2f5fb3); background: rgba(47, 95, 179, 0.06); border-radius: 0 6px 6px 0; }

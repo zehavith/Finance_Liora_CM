@@ -920,8 +920,15 @@
         // Les lignes rouges des vignettes sont posées une fois le tableau calculé.
         var poserRouges = function (html, rouge) { return html.replace(/<!--ROUGE:(\w+)-->/g, function (m, k) { return (rouge && rouge[k]) || ''; }); };
         // Dans une vignette : les factures qui ne devraient pas être dans cette étape, en rouge.
-        var ligneRouge = function (mal, nomEtape, codeLot) {
+        var ligneRouge = function (mal, nomEtape, codeLot, autre) {
             if (!mal.length) return '';
+            if (autre) { // comptées d'après EDOF : la ligne rouge dit celles que Monday range ailleurs
+                EDOF_LOTS.push({ titre: nomEtape + ' — rangées ailleurs dans Monday', its: mal, motifs: true, code: codeLot,
+                    note: 'Factures que leur situation dans EDOF place dans cette étape, mais qui se trouvent dans un autre groupe de Monday. La situation EDOF et l’étape Monday sont indiquées pour chacune : à déplacer dans Monday.' });
+                var ia = EDOF_LOTS.length - 1, mta = Math.round(mal.reduce(function (t, f) { return t + (f.montant || 0); }, 0)).toLocaleString('fr-FR') + ' €';
+                return '<span class="v3-edof-rouge">dont <button type="button" class="op-lien" data-edof-lot="' + ia + '"><b>' + mal.length.toLocaleString('fr-FR')
+                    + '</b> rangées ailleurs dans Monday</button> · ' + mta + ' <button type="button" class="v3-edof-exp" data-edof-export="' + ia + '">exporter</button></span>';
+            }
             mal.forEach(function (f) { if (!f.__motif) { f.__motif = 'Étape Monday différente de l’étape attendue'; f.__autresMotifs = []; } });
             EDOF_LOTS.push({ titre: nomEtape + ' — factures problématiques', its: mal, motifs: true, code: codeLot,
                 note: 'Factures rangées dans cette étape dans Monday alors que leur situation en attend une autre. Le motif et l’étape attendue sont indiqués pour chacune.' });
@@ -961,17 +968,37 @@
                     + (REGLE_ETAPE[code === 'sous-controle' ? 'ctl' : code] ? '<span class="v3-edof-regle">Règle : ' + esc(REGLE_ETAPE[code === 'sous-controle' ? 'ctl' : code]) + '</span>' : '')
                     + '<span class="v3-edof-faire">→ ' + esc(faire) + '</span></div>';
             };
+            var REPART = null;
+            var monterParcours = function () {
             var horsEchues = hors.filter(echue), n = 1;
-            var parEtape = {}, tuiles = vignette(n++, hors.filter(function (f) { return !echue(f); }), 'Sous contrôle', 'Avant échéance, dans aucune étape du circuit.', 'rien à faire pour l’instant', 'sous-controle');
+            var parEtape = {}, tuiles = vignette(n++, REPART ? REPART.ctl : hors.filter(function (f) { return !echue(f); }), 'Sous contrôle', REPART ? 'D’après EDOF : session en cours, rien à réclamer pour l’instant.' : 'Avant échéance, dans aucune étape du circuit.', 'rien à faire pour l’instant', 'sous-controle');
             (OPX.CIRCUIT || []).forEach(function (e) {
                 var lot = dans(e.k), quoi = 'Groupes Monday de l’étape « ' + e.n + ' » (' + e.svc + ').';
-                if (e.k === 'cor' && payFin.length) {
+                var qui = e.svc + ' · cible ' + e.cible + ' j';
+                if (REPART) { lot = REPART[e.k] || []; quoi = 'D’après EDOF : ' + (REPART_LIB[e.k] || '') + '.'; }
+                var encartCor = '';
+                if (REPART && e.k === 'cor') {
+                    // Dans « Corriger », deux services : l'ADV annule ou refait les factures ; la Comptabilité rectifie les payées.
+                    var lAdv = lot.filter(function (f) { return f.__corAdv; }), lCpta = lot.filter(function (f) { return !f.__corAdv; });
+                    lAdv.forEach(function (f) { if (!f.__attendu) f.__attendu = f.__corAdv; });
+                    EDOF_LOTS.push({ titre: nom + ' — Corriger — à traiter par le service ADV', its: lAdv, motifs: true, code: 'circuit-cpf-cor-service-adv',
+                        note: 'Factures potentiellement à annuler ou à refaire : doublon possible, dossier introuvable dans EDOF, facture non annulée sur un dossier annulé, facture rejetée par EDOF. Le motif est indiqué pour chacune.' });
+                    var iA = EDOF_LOTS.length - 1;
+                    EDOF_LOTS.push({ titre: nom + ' — Corriger — à traiter par la Comptabilité', its: lCpta, code: 'circuit-cpf-cor-comptabilite', filtres: true, cpf: true,
+                        note: 'Factures versées, payées ou annulées par avoir, encore dans les tableaux Monday des non payées : à pointer ou à rectifier.' });
+                    var iC = EDOF_LOTS.length - 1;
+                    var part = function (l, i, lib) { return '<span class="v3-edof-part"><b>' + esc(lib) + '</b> : ' + (l.length ? '<button type="button" class="op-lien" data-edof-lot="' + i + '"><b>' + l.length.toLocaleString('fr-FR') + '</b> factures</button> · ' + somme(l)
+                        + ' <button type="button" class="v3-edof-exp" data-edof-export="' + i + '">exporter</button>' : 'aucune') + '</span>'; };
+                    encartCor = part(lAdv, iA, 'Service ADV — à annuler ou à refaire') + part(lCpta, iC, 'Comptabilité — payées à rectifier');
+                    qui = 'Service ADV et Comptabilité, selon le cas';
+                }
+                if (!REPART && e.k === 'cor' && payFin.length) {
                     var nAv = payFin.filter(function (f) { return f.soldeeParAvoir && !f.paye; }).length;
                     quoi = 'Dont ' + (payFin.length - nAv) + ' payées mais pas encore déplacées dans les payées' + (nAv ? ', ' + nAv + ' annulées par un avoir et encore dans Monday' : '') + ' (à rectifier dans Monday), et ' + lot.length + ' dans un groupe Monday du circuit « Corriger ».';
                     lot = lot.concat(payFin);
                 }
                 var encart = '';
-                if (e.k === 'rec' && horsEchues.length) {
+                if (!REPART && e.k === 'rec' && horsEchues.length) {
                     // Échues mais restées dans un groupe « en cours » : elles relèvent du recouvrement, et le disent en rouge.
                     EDOF_LOTS.push({ titre: nom + ' — échues, encore dans un groupe « en cours »', its: horsEchues,
                         note: 'Échéance passée, mais le groupe Monday n’est rangé dans aucune étape du circuit : à déplacer en recouvrement dans Monday.', code: 'circuit-' + CIRCUIT_FIN.toLowerCase() + '-echues-hors-etape' });
@@ -983,17 +1010,23 @@
                     quoi = lot.length.toLocaleString('fr-FR') + ' dans les groupes Monday de l’étape « ' + e.n + ' », et ' + horsEchues.length + ' échues à y déplacer.';
                     lot = lot.concat(horsEchues);
                 }
-                parEtape[e.k] = vignette(n++, lot, e.n, quoi, e.svc + ' · cible ' + e.cible + ' j', e.k, e.k === 'rec' ? 'fort' : '', encart);
+                parEtape[e.k] = vignette(n++, lot, e.n, quoi, qui, e.k, e.k === 'rec' ? 'fort' : '', encart + encartCor);
                 if (e.k === 'cor') { EDOF_LOTS[EDOF_LOTS.length - 1].filtres = true; EDOF_LOTS[EDOF_LOTS.length - 1].cpf = CIRCUIT_FIN === 'CPF' && !!EDOF; }
             });
             parcours = '<p class="pil-note">Les ' + (its.length + payFin.length).toLocaleString('fr-FR') + ' factures ' + esc(nom) + ' encore dans les tableaux Monday des non payées, rangées dans l’ordre du circuit : '
                 + its.length.toLocaleString('fr-FR') + ' non réglées' + (payFin.length ? ' et ' + payFin.length.toLocaleString('fr-FR') + ' payées à déplacer (dans « Corriger »)' : '') + '. '
+                + (REPART ? '<b>Comptées d’après EDOF</b> : chaque facture est dans l’étape où sa situation EDOF la place ; la ligne rouge donne celles que Monday range ailleurs. ' : '')
                 + 'Chaque nombre ouvre ses factures ; « exporter » en donne la liste Excel. Cette carte ne suit pas les filtres de période.</p>'
                 // « Sous contrôle » reste en dehors ; les quatre étapes forment un cercle, chacune fléchée vers la suivante.
                 + '<div class="v3-edof-hors-cercle">' + tuiles + '</div>'
                 + '<div class="op-cercle v3-cercle">' + (parEtape.adv || '') + '<span class="op-fl op-fl-h" aria-hidden="true">→</span>' + (parEtape.rec || '')
                 + '<span class="op-fl-vide"></span><span class="op-cercle-centre">Le circuit</span><span class="op-fl op-fl-v" aria-hidden="true">↓</span>'
                 + (parEtape.cor || '') + '<span class="op-fl op-fl-h op-fl-g" aria-hidden="true">←</span>' + (parEtape.fin || '') + '</div>';
+            };
+            var REPART_LIB = { adv: 'service fait à déclarer ou à faire valider, facture à déposer, ou déposée depuis moins de 60 jours après la fin de formation',
+                rec: 'facture déposée, fin de formation + 60 jours dépassée, toujours pas versée', fin: 'aucune règle EDOF ne range une facture en clôture',
+                cor: 'versée, payée ou annulée par avoir ; et les factures potentiellement à annuler : doublon possible, dossier introuvable, facture non annulée sur un dossier annulé, facture rejetée' };
+            monterParcours();
         }
         if (CIRCUIT_FIN !== 'CPF' || !EDOF) {
             var dg = detailGeneral();
@@ -1403,10 +1436,24 @@
         var aVerifier = bandeau + '<p class="v3-averif-boutons"><b>' + toutes.length.toLocaleString('fr-FR') + ' factures à revérifier</b> (' + eur0(toutes) + '), signalées en rouge dans les vignettes. '
             + '<button type="button" class="btn btn-ghost btn-sm" data-edof-lot="' + iToutes + '">Voir la liste triée par motif</button> '
             + '<button type="button" class="btn btn-ghost btn-sm" data-edof-export="' + iToutes + '">Exporter le tout (Excel)</button></p>';
+        // LES VIGNETTES CPF COMPTENT D'APRÈS EDOF. Chaque facture va dans l'étape où sa situation EDOF la place ; quand
+        // Monday la range déjà dans une étape admise, on garde celle de Monday. La ligne rouge liste celles que Monday range ailleurs.
+        var nomCol = {}; COLS.forEach(function (c) { nomCol[c.k] = c.n; });
+        ouvertes.forEach(function (f) { f.__corAdv = null; });
+        REPART = { ctl: [], adv: [], rec: [], fin: [], cor: [] };
+        var vues = {}, ailleurs = { ctl: [], adv: [], rec: [], fin: [], cor: [] };
+        var placer = function (f, etape, situation) { var id = f.cle || f.numero; if (vues[id]) return; vues[id] = 1;
+            var m = colDe(f); (REPART[etape] = REPART[etape] || []).push(f);
+            if (m !== etape) { f.__attendu = (situation ? situation + ' → ' : '') + 'dans Monday : « ' + (nomCol[m] || m) + ' »'; if (!f.__motif) { f.__motif = 'Étape Monday différente de l’étape EDOF'; f.__autresMotifs = f.__autresMotifs || []; } ailleurs[etape].push(f); } };
+        // À ANNULER, POTENTIELLEMENT : les doublons (même apprenant et même montant, ou même dossier sur plusieurs factures)
+        // vont dans « Corriger », avant toute autre règle. Les dossiers introuvables ou annulés y vont déjà par leur ligne EDOF.
+        [['doublon-possible', 'Doublon possible : même nom et même montant sur une autre facture'], ['doublon-dossier', 'Même dossier CPF sur plusieurs factures non payées']].forEach(function (d) {
+            var v = VERIFS.filter(function (x) { return x[3] === d[0]; })[0]; if (v) v[2].forEach(function (f) { if (!f.paye && !f.edofVerse) { f.__corAdv = d[1]; placer(f, 'cor', d[1]); } }); });
+        LIGNES.forEach(function (L) { var adv = /^edof-(0|1|4)/.test(L.code); L.l.forEach(function (f) { var adm = L.admis(f), m = colDe(f); if (adv && !vues[f.cle || f.numero]) f.__corAdv = L.n; placer(f, adm.indexOf(m) >= 0 ? m : (adm.indexOf(L.att) >= 0 ? L.att : adm[adm.length - 1]), L.n); }); });
+        ouvertes.forEach(function (f) { if (f.soldeeParAvoir && !f.paye) placer(f, 'cor', 'Annulée par un avoir, encore dans Monday'); else placer(f, colDe(f), ''); });   // celles qu'aucune ligne EDOF ne décrit gardent leur étape Monday
+        monterParcours();
         var rougeCpf = {};
-        COLS.forEach(function (c) { var mal = []; LIGNES.forEach(function (L) {
-                L.l.forEach(function (f) { if (colDe(f) === c.k && L.admis(f).indexOf(c.k) < 0) { f.__attendu = L.n + ' → attendue dans « ' + (L.lib || '') + ' »'; mal.push(f); } }); });
-            rougeCpf[c.k] = ligneRouge(mal, 'CPF — ' + c.n, 'circuit-cpf-' + c.k + '-mal-placees'); });
+        COLS.forEach(function (c) { rougeCpf[c.k] = ligneRouge(ailleurs[c.k] || [], 'CPF — ' + c.n, 'circuit-cpf-' + c.k + '-mal-placees', true); });
 
         hote.innerHTML = '<div class="charts-grid"><div class="chart-card chart-wide">' + tete + poserRouges(parcours, rougeCpf)
             + '<div class="v3-circuit-sep"></div>' + aVerifier
