@@ -540,7 +540,7 @@
      *  4. les lignes Sellsy au montant aberrant ou négatif (avoirs, erreurs
      *     de saisie) sont écartées des factures ajoutées depuis Sellsy.
      */
-    var GL = null, GL_INFO = null, ANCIENNES = null, RAPPRO = null, RAPPRO_INFO = null, CONTROLES = [], EDOF = null;
+    var GL = null, GL_INFO = null, ANCIENNES = null, RAPPRO = null, RAPPRO_INFO = null, AVOIRS_NR = {}, CONTROLES = [], EDOF = null;
     var BILAN = { gl: null, anciennes: 0, anciennesSansDate: 0, montantsDossier: 0, sellsyEcartees: [] };
     var PLAFOND_SELLSY = 500000;
 
@@ -855,9 +855,9 @@
         // « Le circuit : » puis une vignette par financement. Le CPF se lit
         // d'après EDOF ; les autres, d'après les étapes du circuit Monday.
         var libelles = {}; (st.rules || R.DEFAULT_ECHEANCE_RULES || []).forEach(function (r) { libelles[r.key] = r.label; });
-        var nonReglees = (st.factures || []).filter(function (f) { return hp(f) && !f.paye && !f.groupeTechnique && f.role !== 'technique' && f.role !== 'ignore'; });
+        var nonReglees = (st.factures || []).filter(function (f) { return hp(f) && !f.paye && !f.soldeeParAvoir && !f.groupeTechnique && f.role !== 'technique' && f.role !== 'ignore'; });
         // Payées (EDOF, grand livre, avoir…) mais toujours dans un tableau des non payées : à rectifier dans Monday.
-        var payeesADeplacer = (st.factures || []).filter(function (f) { return hp(f) && f.paye && !f.groupeTechnique && f.role !== 'technique' && f.role !== 'ignore'; });
+        var payeesADeplacer = (st.factures || []).filter(function (f) { return hp(f) && (f.paye || f.soldeeParAvoir) && !f.groupeTechnique && f.role !== 'technique' && f.role !== 'ignore'; });
         var parFin = {};
         nonReglees.concat(payeesADeplacer).forEach(function (f) { var k = finDe(f); parFin[k] = (parFin[k] || 0) + 1; });
         var fins = Object.keys(parFin).sort(function (a, b) { return (b === 'CPF') - (a === 'CPF') || parFin[b] - parFin[a]; });
@@ -966,7 +966,8 @@
             (OPX.CIRCUIT || []).forEach(function (e) {
                 var lot = dans(e.k), quoi = 'Groupes Monday de l’étape « ' + e.n + ' » (' + e.svc + ').';
                 if (e.k === 'cor' && payFin.length) {
-                    quoi = 'Dont ' + payFin.length + ' payées mais pas encore déplacées dans les payées (à rectifier dans Monday), et ' + lot.length + ' dans un groupe Monday du circuit « Corriger ».';
+                    var nAv = payFin.filter(function (f) { return f.soldeeParAvoir && !f.paye; }).length;
+                    quoi = 'Dont ' + (payFin.length - nAv) + ' payées mais pas encore déplacées dans les payées' + (nAv ? ', ' + nAv + ' annulées par un avoir et encore dans Monday' : '') + ' (à rectifier dans Monday), et ' + lot.length + ' dans un groupe Monday du circuit « Corriger ».';
                     lot = lot.concat(payFin);
                 }
                 var encart = '';
@@ -1155,7 +1156,7 @@
         var cpf = (st.factures || []).filter(function (f) { return f.role !== 'sellsy' && (f.financement === 'CPF' || f.edof); });
         var ouvertes = cpf.filter(hp);
         var verse = ouvertes.filter(function (f) { return f.edofVerse; });
-        var nonVersees = ouvertes.filter(function (f) { return !f.edofVerse && !f.paye; });
+        var nonVersees = ouvertes.filter(function (f) { return !f.edofVerse && !f.paye && !f.soldeeParAvoir; });
         var an = function (f) { var d = f.dateFacture && R.parseDate(f.dateFacture); return d ? d.getFullYear() : 0; };
         var anneeRef = new Date().getFullYear();
         // Le statut du dossier EDOF, ramené à trois familles.
@@ -1481,7 +1482,8 @@
         try { var garde = await S.get(CLE_EDOF, null); if (garde && (garde.factures || garde.dossiers)) { fusionnerEdof(garde); EDOF_IMPORT = garde; } } catch (e) { /* pas d'import gardé */ }
         poserEdof();
         if (res[2] && res[2].factures) {
-            RAPPRO = {}; RAPPRO_INFO = res[2];
+            RAPPRO = {}; RAPPRO_INFO = res[2]; AVOIRS_NR = {};
+            Object.keys(res[2].avoirs || {}).forEach(function (n) { AVOIRS_NR[I.factureKey(n)] = res[2].avoirs[n]; });
             Object.keys(res[2].factures).forEach(function (n) { RAPPRO[I.factureKey(n)] = res[2].factures[n]; });
         }
         var regl = res[0], anc = res[1];
@@ -1817,6 +1819,14 @@
                     BILAN.gl = I.appliquerGrandLivre(factures, GL);
                     st.glStats = BILAN.gl;
                 } else BILAN.gl = null;
+                // AVOIR NON RATTACHÉ : l'avoir existe au grand livre mais n'est pas lié à sa facture, qui reste « ouverte ».
+                // Quand la balance le rattache avec une fiabilité certaine ou forte et qu'il couvre le reste dû, la facture
+                // est tenue pour annulée par avoir, à la date de l'avoir.
+                factures.forEach(function (f) { var a = f.cle && AVOIRS_NR[f.cle]; f.avoirPropose = null; if (!a) return;
+                    f.avoirPropose = { montant: a[0], reste: a[1], fiabilite: a[2], date: a[3], numero: a[4] };
+                    if (!f.soldeeParAvoir && /certaine|forte/.test(a[2]) && a[0] >= a[1] - 1) {
+                        f.soldeeParAvoir = true; f.dateAvoir = R.parseDate(a[3]) || null; f.avoirsGrandLivre = [{ numero: a[4], montant: a[0], date: a[3] }];
+                        f.originePaiement = 'Avoir non rattaché à la facture (grand livre) — ' + a[4]; f.avoirNonRattache = true; } });
                 appliquerMontantsDossiers(factures, st);
                 appliquerEdof(factures);
                 appliquerAnciennes(factures);
