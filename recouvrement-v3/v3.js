@@ -1354,12 +1354,14 @@
             ['Dossier en contrôle dans EDOF', 'EDOF signale un contrôle sur le dossier.', tous.filter(function (f) { return (f.edof && f.edof.controle) || (f.edofDossier && f.edofDossier.controle); }), 'dossier-en-controle'],
             ['Dossier introuvable dans EDOF', 'Ni le numéro de dossier ni le nom de l’apprenant ne permettent de retrouver le dossier dans EDOF.', lots.introuvable, 'dossier-introuvable'],
             ['Dossier EDOF retrouvé par déduction — à confirmer', 'Monday ne porte pas le numéro de dossier. Le dossier a été retrouvé par un nom proche, par le choix du dossier non annulé parmi plusieurs au même nom, ou par des dates de session et un montant identiques.',
-                tous.filter(function (f) { return f.edofDossier && (f.dossierParDates || f.dossierNomProche || f.dossierChoisiParmi); }), 'dossier-deduit']
+                tous.filter(function (f) { return f.edofDossier && (f.dossierParDates || f.dossierNomProche || f.dossierChoisiParmi); }), 'dossier-deduit'],
+            ['Facture non annulée sur dossier CPF annulé, sans dossier de remplacement', 'Le dossier EDOF est annulé ou refusé, l’apprenant n’a aucun autre dossier valide dans EDOF, et la facture n’est ni payée ni annulée par un avoir : elle est toujours dans Monday. À annuler, ou à refaire hors CPF.',
+                lots.annuleAutreFacture.concat(lots.annuleSeul), 'dossier-annule-sans-autre']
         ];
         // UNE FACTURE, UN MOTIF. Chaque facture est rangée sous son motif le plus important (l'ordre ci-dessous) ;
         // ses autres motifs éventuels sont gardés à côté. Les nombres s'additionnent donc sans doublon.
         // Les cinq motifs que l'utilisatrice juge les plus importants passent en premier.
-        var IMPORTANTS = ['doublon-possible', 'doublon-dossier', 'ecart-montant', 'ecart-montant-facturable', 'ecart-date-fin', 'dossier-introuvable'];
+        var IMPORTANTS = ['doublon-possible', 'dossier-annule-sans-autre', 'doublon-dossier', 'ecart-montant', 'ecart-montant-facturable', 'ecart-date-fin', 'dossier-introuvable'];
         var ORDRE = IMPORTANTS.concat(['versee-encore-relancee', 'rejet', 'dossier-annule-autre-dossier-et-facture', 'dossier-annule-autre-dossier-sans-facture', 'dossier-annule-autre-facture',
             'dossier-annule-seul', 'service-fait-non-depose', 'relance-session-en-cours', 'relance-service-fait-a-declarer', 'service-fait-a-declarer', 'echue-pas-en-recouvrement',
             'recouvrement-trop-tot', 'payable-en-retard', 'payable-trop-tot', 'autre-numero-edof', 'doublon-monday', 'doublon-possible', 'dossier-en-controle', 'fin-de-formation-manquante']);
