@@ -971,8 +971,14 @@
             };
             var REPART = null;
             var monterParcours = function () {
-            var horsEchues = hors.filter(echue), n = 1;
-            var parEtape = {}, tuiles = vignette(n++, REPART ? REPART.ctl : hors.filter(function (f) { return !echue(f); }), 'Sous contrôle', REPART ? 'D’après EDOF : session en cours, rien à réclamer pour l’instant.' : 'Avant échéance, dans aucune étape du circuit.', 'rien à faire pour l’instant', 'sous-controle');
+            // UNE FACTURE SOUS PRÉLÈVEMENT GOCARDLESS VALIDÉ n'est pas à relancer, même après son échéance : Monday la dit
+            // « Gocard validé » / « Gocardless ( pour monday) », le prélèvement suit son échéancier. Elle ne repasse en
+            // recouvrement que si GoCardless signale un rejet ou un arrêt des prélèvements.
+            var gclValide = function (f) { var q = f.qualifs || {}; if (!/gocard/i.test([q['Qualification Générale'], q['Groupe'], f.groupeOrigine].join(' '))) return false;
+                var g = gclDe(f); return !(g && (g.etat === 'rejet' || g.etat === 'arrete')); };
+            var horsGcl = hors.filter(function (f) { return echue(f) && gclValide(f); });
+            var horsEchues = hors.filter(function (f) { return echue(f) && !gclValide(f); }), n = 1;
+            var parEtape = {}, tuiles = vignette(n++, REPART ? REPART.ctl : hors.filter(function (f) { return !echue(f); }).concat(horsGcl), 'Sous contrôle', REPART ? 'D’après EDOF : session en cours, rien à réclamer pour l’instant.' : 'Avant échéance, dans aucune étape du circuit' + (horsGcl.length ? ', ou sous prélèvement GoCardless validé (' + horsGcl.length + ')' : '') + '.', 'rien à faire pour l’instant', 'sous-controle');
             (OPX.CIRCUIT || []).forEach(function (e) {
                 var lot = dans(e.k), quoi = 'Groupes Monday de l’étape « ' + e.n + ' » (' + e.svc + ').';
                 var qui = e.svc + ' · cible ' + e.cible + ' j';
