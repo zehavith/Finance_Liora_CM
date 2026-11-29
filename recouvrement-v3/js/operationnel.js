@@ -515,6 +515,36 @@
     // monday.com, tableau par tableau, sur le mois en cours.
     const etapeDuTitre = t => { const c = categorieDuGroupe(t); return (c && ETAPE[c]) ? ((c === 'rec' && estPoleAdv(t)) ? 'adv' : c) : null; };
 
+    // Les tableaux Monday, d'après le numéro qui ouvre le titre de leurs groupes (« 1.2.1 … » appartient au tableau 1.2).
+    const TABLEAUX_MVT = { '0.1': '0.1. Factures payées', '1.0': '1.0. Entreprise - Zone tampon', '1.1': '1.1. Entreprise - ADV', '1.2': '1.2. Entreprise - Recouvrement',
+        '1.3': '1.3. Entreprise - OPCO', '2.1': '2.1. Financement personnel', '2.2': '2.2. Financement CPF', '2.3': '2.3. Financement Pôle emploi', '2.4': '2.4. Financement complexe' };
+    const numTableau = t => { const m = /^\s*(\d)\.(\d+)/.exec(String(t || '')); return m ? m[1] + '.' + m[2] : ''; };
+    // Où la facture se trouve aujourd'hui (tableau), d'après son identifiant Monday ou, à défaut, son numéro.
+    let TA_CACHE = null, TA_ETAT = null;
+    function tableauActuel(id) {
+        const st = global.__recouvrement || {};
+        if (TA_ETAT !== st.factures) { TA_ETAT = st.factures; TA_CACHE = { item: {}, cle: {} };
+            (st.factures || []).forEach(f => { if (f.cle) TA_CACHE.cle[f.cle] = f; if (f.itemId) TA_CACHE.item[String(f.itemId)] = f; });
+            (st.brutes || []).forEach(b => { if (b.itemId && b.cle && TA_CACHE.cle[b.cle] && !TA_CACHE.item[String(b.itemId)]) TA_CACHE.item[String(b.itemId)] = TA_CACHE.cle[b.cle]; }); }
+        const noms = (MVT && MVT.noms) || {}, FK = global.LioraIngest && global.LioraIngest.factureKey;
+        const f = TA_CACHE.item[id] || (noms[id] && FK ? TA_CACHE.cle[FK(noms[id])] : null);
+        if (!f) return '';
+        const n = numTableau(f.board);
+        // Déjà en « Factures payées » : le groupe des payées dit par quel service elle est passée.
+        if (n === '0.1') { const g = String(f.groupe || ''); return /opco/i.test(g) ? '1.3' : /recouvr/i.test(g) ? '1.2' : /adv/i.test(g) ? '1.1' : ''; }
+        return n;
+    }
+    function tableauDuMouvement(depT, arrT, tableauArr, bascule, id) {
+        const dep = numTableau(depT); let arr = numTableau(tableauArr) || numTableau(arrT);
+        // Un groupe « Technique » de la zone tampon n'est qu'un passage : la facture est en réalité partie vers le tableau ADV,
+        // Recouvrement ou OPCO, ce que dit la colonne « Basculement ».
+        if ((arr === '1.0' || !arr) && bascule) { const b = String(bascule); arr = /opco/i.test(b) ? '1.3' : /recouvr/i.test(b) ? '1.2' : /adv/i.test(b) ? '1.1' : arr; }
+        // Sans basculement renseigné, un groupe « Technique » de la zone tampon se lit d'après le tableau où la facture se trouve aujourd'hui.
+        if (arr === '1.0' && /technique/i.test(String(arrT || '')) && id) { const a = tableauActuel(String(id)); if (a === '1.1' || a === '1.2' || a === '1.3') arr = a; }
+        if (!arr) return tableauArr ? String(tableauArr) : 'Autre tableau';
+        const nom = TABLEAUX_MVT[arr] || ('Tableau ' + arr);
+        return arr === dep ? nom + ' — même tableau, autre étape' : nom;
+    }
     // Un déplacement : il sort d'une étape, il entre dans une autre.
     function compterMouvement(par, evenement, d, ligne) {
         const depT = d.source_group && d.source_group.title, arrT = d.dest_group && d.dest_group.title;
@@ -529,12 +559,9 @@
             par[dep].s++;
             // Une facture partie vers le tableau ou un groupe « Factures payées » est passée en payée.
             const versPayees = /factures? pay[ée]es?/i.test(String(arrT || '') + ' ' + String((d.dest_board && d.dest_board.name) || ''));
-            const ou = arr ? ETAPE[arr].n
-                : versPayees ? 'Passées en payées'
-                // Un groupe « Technique » n'est qu'un passage : la colonne « Basculement » de Monday dit où la facture va ensuite.
-                : (arrT && estTechnique(arrT) && ligne && ligne.bascule) ? 'Basculement : ' + ligne.bascule
-                : arrT ? arrT
-                : ((d.dest_board && d.dest_board.name) || 'Autre tableau');
+            // LA DESTINATION SE LIT AU NIVEAU DU TABLEAU Monday (et non du groupe, ni de la qualification ou du basculement) :
+            // c'est le tableau d'arrivée qui dit à quel service la facture est passée.
+            const ou = versPayees ? TABLEAUX_MVT['0.1'] : tableauDuMouvement(depT, arrT, d.dest_board && d.dest_board.name, ligne && ligne.bascule, ligne && ligne.id);
             par[dep].dest[ou] = (par[dep].dest[ou] || 0) + 1;
             if (ligne && par[dep].sL) { par[dep].sL.push(ligne); (par[dep].destL[ou] = par[dep].destL[ou] || []).push(ligne); }
         }
