@@ -58,7 +58,7 @@
         '1.2.1': 'rec', '1.2.2': 'rec', '1.2.3': 'rec', '1.2.4': 'fin', '1.2.5': 'fin',
         '1.2.6': 'rec', '1.2.7': 'rec', '1.2.8': 'cor',
         '1.3.1': 'adv', '1.3.5': 'cours',
-        '2.1.1': 'rec', '2.1.1.1': 'rec', '2.1.2': 'cor', '2.1.3': 'cor', '2.1.4': 'rec',
+        '2.1.1': 'adv', '2.1.1.1': 'adv', '2.1.2': 'cor', '2.1.3': 'cor', '2.1.4': 'rec',
         '2.1.5': 'rec', '2.1.6': 'fin', '2.1.7': 'cours', '2.1.8': 'cor',
         '2.2.1': 'adv', '2.2.2': 'rec', '2.2.3': 'cor', '2.2.4': 'cor', '2.2.5': 'cours',
         '2.2.6': 'cor', '2.2.9': 'cor', '2.2.10': 'cor',
@@ -88,6 +88,9 @@
         '2.2.8': 'cor',     // Comptabilité : Avoir non rapproché à la facture
         '2.1.11': 'cor', '2.3.11': 'cor', '2.4.11': 'cor', '1.1.8': 'cor',
         '2.3.12': 'cor', '2.4.12': 'cor',   // En traitement Comptabilité, créé sur Pôle emploi et Financement complexe   // le même groupe, créé sur les autres tableaux
+        // Financement personnel : « Factures à qualifier » et « Factures à suivre » sont encore à rendre payables (service ADV),
+        // tant qu'aucun paiement n'est trouvé dans Pennylane.
+        // (ces deux groupes sont réglés plus haut, dans la table d'origine)
         '2.3.2': 'adv',     // Factures avec action partielle à faire
         '2.3.4': 'rec',     // Factures déposées
         '2.3.8': 'fin',     // Factures qualifiées en perte

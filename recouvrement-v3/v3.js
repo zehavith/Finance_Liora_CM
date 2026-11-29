@@ -1005,10 +1005,13 @@
                     lot = lot.concat(payFin);
                 }
                 var encart = '';
-                if (!REPART && e.k === 'rec' && horsEchues.length) {
+                // Financement personnel : une facture échue restée dans « Facture en cours » est encore à rendre payable (service ADV),
+                // et non à relancer, tant qu'aucun paiement n'est trouvé dans Pennylane.
+                var etapeEchues = CIRCUIT_FIN === 'BTC_PERSO' ? 'adv' : 'rec';
+                if (!REPART && e.k === etapeEchues && horsEchues.length) {
                     // Échues mais restées dans un groupe « en cours » : elles relèvent du recouvrement, et le disent en rouge.
                     EDOF_LOTS.push({ titre: nom + ' — échues, encore dans un groupe « en cours »', its: horsEchues,
-                        note: 'Échéance passée, mais le groupe Monday n’est rangé dans aucune étape du circuit : à déplacer en recouvrement dans Monday.', code: 'circuit-' + CIRCUIT_FIN.toLowerCase() + '-echues-hors-etape' });
+                        note: etapeEchues === 'adv' ? 'Échéance passée, encore dans « Facture en cours », aucun paiement trouvé dans Pennylane : à rendre payable par le service ADV.' : 'Échéance passée, mais le groupe Monday n’est rangé dans aucune étape du circuit : à déplacer en recouvrement dans Monday.', code: 'circuit-' + CIRCUIT_FIN.toLowerCase() + '-echues-hors-etape' });
                     var ih = EDOF_LOTS.length - 1;
                     var gcl = horsEchues.map(gclDe), nSolde = gcl.filter(function (x) { return x && x.etat === 'solde'; }).length, nCours = gcl.filter(function (x) { return x && x.etat === 'encours'; }).length;
                     EDOF_LOTS[ih].motifs = true;
