@@ -156,7 +156,14 @@
     // Les groupes reclassés à la main dans l'onglet « Règles d'application » :
     // titre du groupe → catégorie choisie (« aucune » = non classé).
     const SURCHARGES = {};
-    const categorieOrigine = titre => GROUPE_ETAPE[prefixe(titre)] || TITRE_ETAPE[cleTitre(titre)] || null;
+    // VERSION 3 — LE TITRE PASSE AVANT LE NUMÉRO pour les groupes que Monday renumérote. Le 29/11/2026, un groupe
+    // « 2.2.5. Facture Traité / Service fait validé, facture déposée » a été créé sur le CPF : « Factures en cours » est
+    // devenu 2.2.6 et « En traitement Comptabilité » 2.2.7. Lus par leur titre, ils gardent leur étape quel que soit le numéro.
+    const TITRES_REGLES = [
+        [/^\s*2\.2\..*(service fait valid|facture d[ée]pos[ée]e|facture trait[ée])/i, 'cours'],   // déposée sur EDOF : on attend le versement
+        [/^\s*2\.2\..*factures? en cours/i, 'cours'],
+        [/en traitement comptabilit/i, 'cor']];
+    const categorieOrigine = titre => { const r = TITRES_REGLES.find(x => x[0].test(String(titre || ''))); return (r && r[1]) || GROUPE_ETAPE[prefixe(titre)] || TITRE_ETAPE[cleTitre(titre)] || null; };
     function categorieDuGroupe(titre) {
         if (estTechnique(titre)) return 'technique';
         const s = SURCHARGES[cleTitre(titre)];
