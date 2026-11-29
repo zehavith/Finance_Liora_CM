@@ -540,7 +540,7 @@
      *  4. les lignes Sellsy au montant aberrant ou négatif (avoirs, erreurs
      *     de saisie) sont écartées des factures ajoutées depuis Sellsy.
      */
-    var GL = null, GL_INFO = null, ANCIENNES = null, RAPPRO = null, RAPPRO_INFO = null, AVOIRS_NR = {}, CONTROLES = [], EDOF = null;
+    var GL = null, GL_INFO = null, ANCIENNES = null, RAPPRO = null, RAPPRO_INFO = null, AVOIRS_NR = {}, PL_DIRECT = null, CONTROLES = [], EDOF = null;
     var BILAN = { gl: null, anciennes: 0, anciennesSansDate: 0, montantsDossier: 0, sellsyEcartees: [] };
     var PLAFOND_SELLSY = 500000;
 
@@ -1024,7 +1024,7 @@
                 + (parEtape.cor || '') + '<span class="op-fl op-fl-h op-fl-g" aria-hidden="true">←</span>' + (parEtape.fin || '') + '</div>';
             };
             var REPART_LIB = { adv: 'service fait à déclarer ou à faire valider, facture à déposer, ou déposée depuis moins de 60 jours après la fin de formation',
-                rec: 'facture déposée, fin de formation + 60 jours dépassée, toujours pas versée', fin: 'aucune règle EDOF ne range une facture en clôture',
+                rec: 'facture déposée, fin de formation + 60 jours dépassée, toujours pas versée', fin: 'dossier sous contrôle de la Caisse des Dépôts, paiement suspendu',
                 cor: 'versée, payée ou annulée par avoir ; et les factures potentiellement à annuler : doublon possible, dossier introuvable, facture non annulée sur un dossier annulé, facture rejetée' };
             monterParcours();
         }
@@ -1445,6 +1445,9 @@
         var placer = function (f, etape, situation) { var id = f.cle || f.numero; if (vues[id]) return; vues[id] = 1;
             var m = colDe(f); (REPART[etape] = REPART[etape] || []).push(f);
             if (m !== etape) { f.__attendu = (situation ? situation + ' → ' : '') + 'dans Monday : « ' + (nomCol[m] || m) + ' »'; if (!f.__motif) { f.__motif = 'Étape Monday différente de l’étape EDOF'; f.__autresMotifs = f.__autresMotifs || []; } ailleurs[etape].push(f); } };
+        // DOSSIER SOUS CONTRÔLE EDOF : la Caisse des Dépôts contrôle le dossier, les paiements sont suspendus. La facture
+        // non payée va en « Clôture », avant toute autre règle.
+        nonVersees.forEach(function (f) { if ((f.edofDossier && f.edofDossier.controle) || (f.edof && f.edof.controle)) placer(f, 'fin', 'Dossier sous contrôle EDOF'); });
         // À ANNULER, POTENTIELLEMENT : les doublons (même apprenant et même montant, ou même dossier sur plusieurs factures)
         // vont dans « Corriger », avant toute autre règle. Les dossiers introuvables ou annulés y vont déjà par leur ligne EDOF.
         [['doublon-possible', 'Doublon possible : même nom et même montant sur une autre facture'], ['doublon-dossier', 'Même dossier CPF sur plusieurs factures non payées']].forEach(function (d) {
@@ -1523,7 +1526,8 @@
         } catch (e) { return null; }
     }
     async function chargerComplements() {
-        var res = await Promise.all([lireJson('donnees/reglements.json'), lireJson('donnees/anciennes-factures.json'), lireJson('donnees/rapprochements.json')]);
+        var res = await Promise.all([lireJson('donnees/reglements.json'), lireJson('donnees/anciennes-factures.json'), lireJson('donnees/rapprochements.json'), lireJson('donnees/pennylane.json')]);
+        PL_DIRECT = null; if (res[3] && res[3].factures) { PL_DIRECT = { releve: res[3].releve, par: {} }; Object.keys(res[3].factures).forEach(function (n) { PL_DIRECT.par[I.factureKey(n)] = res[3].factures[n]; }); }
         var opcoPub = await lireJson('donnees/opco.json');
         if (opcoPub && opcoPub.factures) { OPCO_PAR_CLE = {}; Object.keys(opcoPub.factures).forEach(function (n) { OPCO_PAR_CLE[I.factureKey(n)] = opcoPub.factures[n]; }); }
         var edof = await lireJson('donnees/edof.json');
@@ -1877,6 +1881,22 @@
                     if (!f.soldeeParAvoir && /certaine|forte/.test(a[2]) && a[0] >= a[1] - 1) {
                         f.soldeeParAvoir = true; f.dateAvoir = R.parseDate(a[3]) || null; f.avoirsGrandLivre = [{ numero: a[4], montant: a[0], date: a[3] }];
                         f.originePaiement = 'Avoir non rattaché à la facture (grand livre) — ' + a[4]; f.avoirNonRattache = true; } });
+                // PENNYLANE EN DIRECT : le grand livre reste la base, mais l'état relu dans Pennylane le met à jour.
+                // Une facture « annulée » dans Pennylane est annulée par un avoir (lettré ou non) ; une facture « payée »
+                // est soldée. Une facture que Pennylane tient encore pour due garde l'état du grand livre, et le signale.
+                if (PL_DIRECT) { var jr = String(PL_DIRECT.releve).split('-').reverse().join('/');
+                    factures.forEach(function (f) { var x = f.cle && PL_DIRECT.par[f.cle]; f.pennylane = null; if (!x) return;
+                        var solde = x[0] === 'paid' || (x[0] === 'partially_paid' && x[1] === 0);
+                        f.pennylane = { statut: x[0], reste: x[1], lettree: !!x[2], releve: PL_DIRECT.releve };
+                        if (x[0] === 'cancelled') {
+                            if (!f.soldeeParAvoir) { f.soldeeParAvoir = true; f.avoirsGrandLivre = f.avoirsGrandLivre || []; f.dateAvoir = f.dateAvoir || R.parseDate(x[3]) || null; }
+                            f.avoirNonRattache = !x[2];
+                            f.originePaiement = 'Annulée par un avoir dans Pennylane (relevé du ' + jr + ')' + (x[2] ? '' : ' — avoir non lettré');
+                        } else if (solde) {
+                            if (f.soldeeParAvoir && !f.avoirsGrandLivre) f.soldeeParAvoir = false;
+                            if (f.grandLivreSoldee !== true) { f.grandLivreSoldee = true; f.originePaiement = 'Payée dans Pennylane (relevé du ' + jr + ')'; f.payeeViaPennylane = true; }
+                        } else if (f.grandLivreSoldee === true || f.soldeeParAvoir) f.pennylaneEncoreDue = true;
+                    }); }
                 appliquerMontantsDossiers(factures, st);
                 appliquerEdof(factures);
                 appliquerAnciennes(factures);
@@ -1953,7 +1973,7 @@
         if ((st.grandLivre || []).length) t.push('Règlements : votre grand livre déposé');
         else if (BILAN.gl && GL_INFO) {
             var j = String(GL_INFO.arrete || '').split('-').reverse().join('/');
-            t.push('Règlements : grand livre arrêté au ' + j);
+            t.push('Règlements : grand livre arrêté au ' + j + (PL_DIRECT ? ', mis à jour par Pennylane en direct le ' + String(PL_DIRECT.releve).split('-').reverse().join('/') : ''));
         }
         if (EDOF && EDOF.periodes.length) t.push('CPF : EDOF fait foi (factures émises du '
             + EDOF.periodes[0][0].split('-').reverse().join('/') + ' au ' + EDOF.periodes[EDOF.periodes.length - 1][1].split('-').reverse().join('/') + ')');
