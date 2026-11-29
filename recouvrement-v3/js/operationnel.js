@@ -552,23 +552,41 @@
                                               dest_board: T[l[4]] ? { name: T[l[4]] } : null },
                              { jour: l[0], de: T[l[2]] || '', vers: T[l[3]] || (T[l[4]] ? 'tableau ' + T[l[4]] : ''), id: String(l[5] || ''), bascule: (MVT.bascule || {})[String(l[5] || '')] || '' });
         }
-        // UNE FACTURE PAYÉE EST SORTIE DE L'ÉTAPE, même si elle n'a pas encore été déplacée dans Monday.
-        const PAYEE = 'Payées — pas encore déplacées dans Monday';
-        fact.forEach(f => { if (!f.paye || f.role === 'payees') return; const k = etapeDe(f); if (!k || !par[k]) return;
-            const d = f.datePaiement ? isoJour(new Date(f.datePaiement)) : '';
-            const l = { jour: d, de: f.groupe || '', vers: PAYEE, id: String(f.itemId || f.cle || f.numero || ''), bascule: '' };
-            par[k].sL.push(l); (par[k].destL[PAYEE] = par[k].destL[PAYEE] || []).push(l); });
-        // ENTRÉE PAR DÉFAUT : le journal commence le 1er juillet 2026. Une facture déjà dans l'étape à cette date (elle en
-        // sort, ou elle y est encore, sans entrée connue) reçoit une entrée datée du début du journal.
+        // ENTRÉES − SORTIES = STOCK. On raisonne par FACTURE (et non par ligne Monday : une même facture peut porter
+        // plusieurs identifiants), et on ne retient que ce qui explique le stock d'aujourd'hui :
+        //   · entrée : la facture est arrivée dans l'étape (date du journal), ou elle y était déjà au début du journal ;
+        //   · sortie : la facture est passée par l'étape et n'y est plus — elle a changé d'étape, elle est payée, ou annulée.
+        // Une facture sortie puis revenue est dans le stock : elle ne compte pas comme sortie.
+        const FK = global.LioraIngest && global.LioraIngest.factureKey, idCle = {}, noms = MVT.noms || {};
+        const cleFact = f => String(f.cle || f.numero || f.itemId || '');
+        fact.forEach(f => { if (f.itemId) idCle[String(f.itemId)] = cleFact(f); });
+        ((global.__recouvrement || {}).brutes || []).forEach(b0 => { if (b0.itemId && b0.cle && !idCle[String(b0.itemId)]) idCle[String(b0.itemId)] = String(b0.cle); });
+        const cleDe = id => idCle[id] || (noms[id] && FK ? String(FK(noms[id])) : '') || id;
         const DEFAUT = 'Déjà dans l’étape au ' + String(MVT.depuis).split('-').reverse().join('/') + ' (entrée par défaut)';
-        CIRCUIT.forEach(e => { const fl = par[e.k], connues = {}; fl.eL.forEach(x => { if (x.id) connues[x.id] = 1; });
-            const ajoute = (id, vers) => { if (!id || connues[id]) return; connues[id] = 1; fl.eL.push({ jour: MVT.depuis, de: DEFAUT, vers: vers || '', id: id, bascule: '' }); };
-            fl.sL.forEach(x => ajoute(x.id, x.de));
-            fact.forEach(f => { if (f.role !== 'payees' && etapeDe(f) === e.k) ajoute(String(f.itemId || f.cle || f.numero || ''), f.groupe); }); });
-        // On compte des FACTURES, pas des déplacements : une facture qui entre ou sort deux fois de l'étape ne compte qu'une fois.
-        const uniques = L => new Set(L.map(x => x.id || (x.jour + x.de + x.vers))).size;
-        CIRCUIT.forEach(e => { const fl = par[e.k]; fl.e = uniques(fl.eL); fl.s = uniques(fl.sL);
-            Object.keys(fl.destL).forEach(k => { fl.dest[k] = uniques(fl.destL[k]); }); });
+        const PAYEE = 'Payées — pas encore déplacées dans Monday', AVOIR = 'Annulées par un avoir — encore dans Monday', PERDUE = 'Sortie sans date connue (plus dans l’étape)';
+        CIRCUIT.forEach(e => { const fl = par[e.k];
+            fl.eL.forEach(x => { x.k = cleDe(x.id); }); fl.sL.forEach(x => { x.k = cleDe(x.id); });
+            const stock = {}, ici = {};
+            fact.forEach(f => { if (f.role === 'payees' || etapeDe(f) !== e.k) return; const k = cleFact(f); ici[k] = f; if (!f.paye && !f.soldeeParAvoir) stock[k] = f; });
+            // entrées : une par facture — la première du journal, sinon une entrée par défaut au début du journal
+            const entree = {}; fl.eL.slice().sort((x, y) => x.jour < y.jour ? -1 : 1).forEach(x => { if (x.k && !entree[x.k]) entree[x.k] = x; });
+            const defaut = (k, f, vers) => { if (!k || entree[k]) return; entree[k] = { jour: MVT.depuis, de: DEFAUT, vers: vers || '', id: f ? String(f.itemId || '') : k, k: k, bascule: '' }; };
+            fl.sL.forEach(x => defaut(x.k, null, x.de)); Object.keys(ici).forEach(k => defaut(k, ici[k], ici[k].groupe));
+            // sorties : la dernière sortie connue de chaque facture qui n'est plus dans le stock
+            const sortie = {}; fl.sL.slice().sort((x, y) => x.jour < y.jour ? -1 : 1).forEach(x => { if (x.k && !stock[x.k]) sortie[x.k] = x; });
+            fl.revenues = new Set(fl.sL.filter(x => stock[x.k]).map(x => x.k)).size;
+            const destDe = {}; Object.keys(fl.destL).forEach(d => fl.destL[d].forEach(x => { destDe[x.jour + '|' + x.id + '|' + x.vers] = d; }));
+            Object.keys(entree).forEach(k => { if (stock[k]) return; const f = ici[k];
+                // encore dans un groupe de l'étape, mais payée ou annulée : c'est cela, sa sortie
+                if (f && f.paye) sortie[k] = { jour: f.datePaiement ? isoJour(new Date(f.datePaiement)) : '', de: f.groupe || '', vers: PAYEE, id: String(f.itemId || ''), k: k, bascule: '', dest: PAYEE };
+                else if (f && f.soldeeParAvoir) sortie[k] = { jour: f.dateAvoir ? isoJour(new Date(f.dateAvoir)) : '', de: f.groupe || '', vers: AVOIR, id: String(f.itemId || ''), k: k, bascule: '', dest: AVOIR };
+                else if (!sortie[k]) sortie[k] = { jour: '', de: '', vers: PERDUE, id: entree[k].id, k: k, bascule: '', dest: PERDUE }; });
+            fl.eL = Object.keys(entree).map(k => entree[k]);
+            fl.sL = Object.keys(sortie).map(k => sortie[k]);
+            fl.destL = {}; fl.dest = {};
+            fl.sL.forEach(x => { const d = x.dest || destDe[x.jour + '|' + x.id + '|' + x.vers] || x.vers || 'Autre'; (fl.destL[d] = fl.destL[d] || []).push(x); });
+            Object.keys(fl.destL).forEach(d => { fl.dest[d] = fl.destL[d].length; });
+            fl.e = fl.eL.length; fl.s = fl.sL.length; fl.stock = Object.keys(stock).length; });
         HIST = { mois: HIST_DU.slice(0, 7), de: HIST_DU, au: HIST_AU, le: MVT.releve, par, lus, tronque: false, publie: true, regles: REGLES_VERSION, nFact: fact.length };
     }
     // ═════════ VERSION 3 — PAR SERVICE ═════════
@@ -1252,7 +1270,7 @@
                'ces tableaux ne portent pas de colonne de paiement promis'];
         const tuilesFocus = '<div class="kpi-grid">'
             + tuile(choisi ? 'Stock de ce groupe' : 'Stock de l’étape', (choisi ? ouvrableEtape(nb(sF.st), k, choisi.t, choisi.g) : ouvrableEtape(nb(s.st), k)) + ' · ' + eur(sF.mt),
-                choisi ? 'factures non réglées de ce groupe' : HIST ? '<b class="' + (HIST.par[k].e - HIST.par[k].s > 0 ? 'op-net-plus' : 'op-net-moins') + '">net ' + (HIST.par[k].e - HIST.par[k].s > 0 ? '+' : '') + nb(HIST.par[k].e - HIST.par[k].s) + '</b> depuis le début du journal · ' + (HIST.par[k].e ? '<button type="button" class="op-lien" data-mvt="' + k + '|e" title="Voir les factures entrées">' + nb(HIST.par[k].e) + ' entrées</button>' : '0 entrée') + ', ' + (HIST.par[k].s ? '<button type="button" class="op-lien" data-mvt="' + k + '|s" title="Voir les factures sorties">' + nb(HIST.par[k].s) + ' sorties</button>' : '0 sortie')
+                choisi ? 'factures non réglées de ce groupe' : HIST ? (HIST.par[k].e ? '<button type="button" class="op-lien" data-mvt="' + k + '|e" title="Voir les factures entrées">' + nb(HIST.par[k].e) + ' entrées</button>' : '0 entrée') + ' − ' + (HIST.par[k].s ? '<button type="button" class="op-lien" data-mvt="' + k + '|s" title="Voir les factures sorties">' + nb(HIST.par[k].s) + ' sorties</button>' : '0 sortie') + ' = ' + nb(HIST.par[k].e - HIST.par[k].s) + ' en stock, depuis le début du journal'
                      : 'factures non réglées de cette étape')
             + tuile('Âge médian du traitement', (sF.a == null ? '—' : nb(sF.a) + ' j'),
                 'cible ' + e.cible + ' j · ' + (sF.h == null ? '—' : nb(sF.h) + ' % hors délai'))
