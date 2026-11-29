@@ -848,7 +848,8 @@
             // Une facture dont le payeur est un OPCO (d'après son nom) est rangée en OPCO, quel que soit le type saisi dans Monday.
             var o = k === 'CPF' ? '' : nomOpco(f); f.opcoNom = o || null;
             // Deux familles seulement, d'après le type de la facture : alternance, ou corporate pour tout le reste.
-            if (o) return /ALTERNANCE/.test(k) ? 'OPCO_ALTERNANCE' : 'OPCO_CORPORATE';
+            // Une facture rangée dans le tableau « 1.3. Entreprise - OPCO » est une facture OPCO, même si le nom du payeur n'est pas reconnu.
+            if (o || (k !== 'CPF' && /^\s*1\.3\b|entreprise\s*-\s*opco/i.test(String(f.board || '')))) return /ALTERNANCE/.test(k) ? 'OPCO_ALTERNANCE' : 'OPCO_CORPORATE';
             if (k === 'OPCO') return 'OPCO_CORPORATE';
             return k === 'B2B' && /^\s*2\.3\b|p[oô]le emploi/i.test(String(f.board || '')) ? 'B2B_POLE_EMPLOI' : k; };
         var cleRegle = function (k) { return k === 'B2B_POLE_EMPLOI' ? 'B2B' : k === 'OPCO_CORPORATE' ? 'OPCO' : k; };
@@ -862,7 +863,7 @@
         nonReglees.concat(payeesADeplacer).forEach(function (f) { var k = finDe(f); parFin[k] = (parFin[k] || 0) + 1; });
         var fins = Object.keys(parFin).sort(function (a, b) { return (b === 'CPF') - (a === 'CPF') || parFin[b] - parFin[a]; });
         if (fins.indexOf(CIRCUIT_FIN) < 0) CIRCUIT_FIN = fins[0] || 'CPF';
-        var nomFin = function (k) { return k === 'B2B_POLE_EMPLOI' ? 'B2B - Pôle emploi' : k === 'OPCO_CORPORATE' ? 'OPCO - Corporate' : k === 'OPCO_ALTERNANCE' ? 'OPCO - Alternance' : (libelles[k] || (k === 'INCONNU' ? 'Non renseigné' : k)); };
+        var nomFin = function (k) { return k === 'B2B_POLE_EMPLOI' ? 'B2B - Pôle emploi' : k === 'OPCO_CORPORATE' ? 'OPCO - Corporate' : k === 'OPCO_ALTERNANCE' ? 'OPCO - Alternance' : k === 'ALTERNANCE' ? 'Alternance - Corporate' : (libelles[k] || (k === 'INCONNU' ? 'Non renseigné' : k)); };
         var tete = '<details class="v3-pli v3-pli-carte" id="v3-pli-circuit"' + (PLI_CIRCUIT ? ' open' : '') + '><summary><h3>Circuit par financement</h3></summary>'
             + '<div class="v3-circuit-tete"><label for="v3-circuit-fin">Financement :</label><select id="v3-circuit-fin" class="v3-circuit-choix">' + fins.map(function (k) {
             return '<option value="' + esc(k) + '"' + (k === CIRCUIT_FIN ? ' selected' : '') + '>' + esc(nomFin(k)) + ' — ' + parFin[k].toLocaleString('fr-FR') + ' factures</option>'; }).join('') + '</select></div>';
