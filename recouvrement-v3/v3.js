@@ -851,6 +851,9 @@
             // Une facture rangée dans le tableau « 1.3. Entreprise - OPCO » est une facture OPCO, même si le nom du payeur n'est pas reconnu.
             if (o || (k !== 'CPF' && /^\s*1\.3\b|entreprise\s*-\s*opco/i.test(String(f.board || '')))) return /ALTERNANCE/.test(k) ? 'OPCO_ALTERNANCE' : 'OPCO_CORPORATE';
             if (k === 'OPCO') return 'OPCO_CORPORATE';
+            // Une facture rangée dans un tableau « Entreprise » (1.0, 1.1, 1.2) n'est pas du financement personnel, même si Monday
+            // porte « B2C » dans « Type client » : elle suit son tableau et compte en B2C-Entreprise.
+            if (k === 'BTC_PERSO' && /^\s*1\.[0-2]\b/.test(String(f.board || ''))) return 'BTC_ENTREPRISE';
             return k === 'B2B' && /^\s*2\.3\b|p[oô]le emploi/i.test(String(f.board || '')) ? 'B2B_POLE_EMPLOI' : k; };
         var cleRegle = function (k) { return k === 'B2B_POLE_EMPLOI' ? 'B2B' : k === 'OPCO_CORPORATE' ? 'OPCO' : k; };
         // « Le circuit : » puis une vignette par financement. Le CPF se lit
