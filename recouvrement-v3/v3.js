@@ -1114,7 +1114,7 @@
             var echuesEnCoursF = itsF.filter(function (f) { return echue(f) && etapeM(f) === 'cours'; });
             echuesEnCoursF.forEach(function (f) { f.__gcl = gclDe(f); });
             var VER = [
-                ['Payée, mais encore relancée', 'La facture est réglée ; elle est pourtant dans une étape de relance ou de clôture.',
+                ['Payée, mais encore rangée en recouvrement dans Monday', 'La facture est réglée ; elle est pourtant dans une étape de relance ou de clôture.',
                     payF.filter(function (f) { var k = etapeM(f); return k === 'rec' || k === 'fin'; }), 'payee-encore-relancee'],
                 ['Règlement reçu en comptabilité, non lettré', 'Un règlement non lettré correspond probablement à cette facture : à pointer.',
                     itsF.filter(function (f) { return f.reglementPropose; }), 'reglement-non-lettre'],
@@ -1374,11 +1374,11 @@
             ['Dossier annulé ou refusé — aucune autre facture ni autre dossier', 'EDOF indique que le dossier est annulé, refusé ou non réalisé, et rien d’autre n’existe au nom de l’apprenant : la facture ne sera pas payée par le CPF.',
                 lots.annuleSeul, 'dossier-annule-seul'],
             ['Service fait validé, facture pas déposée sur EDOF', 'Le dossier est facturable dans EDOF, mais aucune facture n’y a été déposée sous ce numéro.', lots.aDeposer, 'service-fait-non-depose'],
-            ['Relancée, alors que la session n’est pas terminée dans EDOF', 'La facture est dans une étape de relance, mais la session du dossier EDOF est encore en cours : rien n’est dû pour l’instant.',
+            ['Rangée en recouvrement dans Monday, alors que la session n’est pas terminée dans EDOF', 'La facture est dans une étape de relance, mais la session du dossier EDOF est encore en cours : rien n’est dû pour l’instant.',
                 lots.sessionEnCours.filter(enRelance), 'relance-session-en-cours'],
-            ['Relancée, session terminée mais service fait pas validé dans EDOF', 'La session est terminée, mais le dossier est toujours « en formation » dans EDOF : tant que la sortie de formation n’est pas déclarée, la facture ne peut pas être déposée ni payée.',
+            ['Rangée en recouvrement dans Monday : session terminée, mais service fait pas validé dans EDOF', 'La session est terminée, mais le dossier est toujours « en formation » dans EDOF : tant que la sortie de formation n’est pas déclarée, la facture ne peut pas être déposée ni payée.',
                 lots.sessionFinie.filter(enRelance), 'relance-service-fait-a-declarer'],
-            ['Session terminée, service fait pas validé dans EDOF', 'Même situation, pour une facture qui n’est pas encore relancée : la sortie de formation est à déclarer sur EDOF.',
+            ['Session terminée, service fait pas validé dans EDOF', 'Même situation, pour une facture qui n’est pas encore rangée en recouvrement dans Monday : la sortie de formation est à déclarer sur EDOF.',
                 lots.sessionFinie.filter(function (f) { return !enRelance(f); }), 'service-fait-a-declarer'],
             ['Montant de la facture différent du montant facturable EDOF', 'Le montant de la facture Monday s’écarte de plus d’un euro du montant facturable du dossier EDOF (avance déduite ou non).',
                 nonVersees.filter(function (f) { var d = f.edofDossier, m = f.montant || 0; if (!d || d.montantFacturable == null || !m) return false;
