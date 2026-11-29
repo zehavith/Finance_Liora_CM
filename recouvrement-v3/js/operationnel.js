@@ -86,7 +86,8 @@
         '1.3.9': 'cor',     // Comptabilité : Pennylane non pointé / paiement non remonté
         '2.1.9': 'cor', '2.1.10': 'cor',
         '2.2.8': 'cor',     // Comptabilité : Avoir non rapproché à la facture
-        '2.1.11': 'cor', '2.3.11': 'cor', '2.4.11': 'cor', '1.1.8': 'cor',   // le même groupe, créé sur les autres tableaux
+        '2.1.11': 'cor', '2.3.11': 'cor', '2.4.11': 'cor', '1.1.8': 'cor',
+        '2.3.12': 'cor', '2.4.12': 'cor',   // En traitement Comptabilité, créé sur Pôle emploi et Financement complexe   // le même groupe, créé sur les autres tableaux
         '2.3.2': 'adv',     // Factures avec action partielle à faire
         '2.3.4': 'rec',     // Factures déposées
         '2.3.8': 'fin',     // Factures qualifiées en perte
