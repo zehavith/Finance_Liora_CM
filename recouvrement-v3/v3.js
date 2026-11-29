@@ -1350,7 +1350,9 @@
                 verse.filter(function (f) { var m = f.montant || 0, v = f.edof.montant, av = f.edofAvance ? f.edofAvance.montant : 0; return m > 0 && Math.abs(v - m) > 1 && Math.abs(v + av - m) > 1; }), 'ecart-montant'],
             ['Rejetée par EDOF', 'Statut « Rejeté » dans EDOF : à corriger et redéposer.', lots.rejet, 'rejet'],
             ['Dossier en contrôle dans EDOF', 'EDOF signale un contrôle sur le dossier.', tous.filter(function (f) { return (f.edof && f.edof.controle) || (f.edofDossier && f.edofDossier.controle); }), 'dossier-en-controle'],
-            ['Dossier introuvable dans EDOF', 'Ni le numéro de dossier ni le nom de l’apprenant ne permettent de retrouver le dossier dans EDOF.', lots.introuvable, 'dossier-introuvable']
+            ['Dossier introuvable dans EDOF', 'Ni le numéro de dossier ni le nom de l’apprenant ne permettent de retrouver le dossier dans EDOF.', lots.introuvable, 'dossier-introuvable'],
+            ['Dossier EDOF retrouvé par déduction — à confirmer', 'Monday ne porte pas le numéro de dossier. Le dossier a été retrouvé par un nom proche, par le choix du dossier non annulé parmi plusieurs au même nom, ou par des dates de session et un montant identiques.',
+                tous.filter(function (f) { return f.edofDossier && (f.dossierParDates || f.dossierNomProche || f.dossierChoisiParmi); }), 'dossier-deduit']
         ];
         // UNE FACTURE, UN MOTIF. Chaque facture est rangée sous son motif le plus important (l'ordre ci-dessous) ;
         // ses autres motifs éventuels sont gardés à côté. Les nombres s'additionnent donc sans doublon.
@@ -1563,7 +1565,23 @@
             if (estCpf && (!dossier || !EDOF.dossiers[dossier]) && f.apprenant) {
                 var cands = EDOF.parNom[nomCle(f.apprenant)] || [];
                 if (cands.length > 1 && f.montant) { var memeMontant = cands.filter(function (k) { var x = EDOF.dossiers[k]; return Math.abs((x[4] != null ? x[4] : x[3] || 0) - f.montant) <= 1; }); if (memeMontant.length === 1) cands = memeMontant; }
-                if (cands.length === 1) { dossier = cands[0]; if (!f.numeroDossier) { f.numeroDossier = dossier; f.dossierVientEdof = true; nDossiers++; } }
+                // Plusieurs dossiers au même nom : on écarte d'abord ceux qui sont annulés ou refusés (un apprenant qui annule
+                // puis se réinscrit a deux dossiers), puis on garde celui dont la session commence au plus près de la formation.
+                // Nom proche : Monday ou EDOF porte un prénom ou un nom de plus (« Pierre Antoine » / « Pierre »). On accepte
+                // quand tous les mots du nom le plus court sont dans le plus long, avec au moins deux mots communs, et un seul candidat.
+                if (!cands.length) { var mots = nomCle(f.apprenant).split(' ').filter(Boolean);
+                    if (mots.length >= 2 && !/NON TROUVE/.test(mots.join(' '))) { var proches = [];
+                        (EDOF.noms || (EDOF.noms = Object.keys(EDOF.parNom))).forEach(function (n) { var m2 = n.split(' '), court = m2.length < mots.length ? m2 : mots, long = m2.length < mots.length ? mots : m2;
+                            if (court.length >= 2 && court.every(function (w) { return long.indexOf(w) >= 0; })) proches.push(n); });
+                        if (proches.length === 1) { cands = EDOF.parNom[proches[0]].slice(); f.dossierNomProche = true; } } }
+                var nCands = cands.length;
+                if (cands.length > 1) { var vivants = cands.filter(function (k) { return !/annul|refus|non r[ée]alis/i.test(EDOF.dossiers[k][0] || ''); }); if (vivants.length >= 1) cands = vivants; }
+                if (cands.length > 1 && f.dateDebutFormation) {
+                    var t0 = new Date(f.dateDebutFormation).getTime(), ecart = function (k) { var d = EDOF.dossiers[k][1]; return d ? Math.abs(new Date(d).getTime() - t0) / 86400000 : 9999; };
+                    var tri = cands.slice().sort(function (a, b) { return ecart(a) - ecart(b); });
+                    if (ecart(tri[0]) <= 45 && ecart(tri[1]) - ecart(tri[0]) >= 15) cands = [tri[0]];
+                }
+                if (cands.length === 1) { dossier = cands[0]; if (nCands > 1) f.dossierChoisiParmi = nCands; if (!f.numeroDossier) { f.numeroDossier = dossier; f.dossierVientEdof = true; nDossiers++; } }
             }
             var dd = dossier && EDOF.dossiers[dossier];
             f.edofDossier = dd ? { numero: dossier, statut: dd[0], debut: dd[1], fin: dd[2], montantFormation: dd[3], montantFacturable: dd[4], derniereAction: dd[5], controle: !!dd[6] } : null;
@@ -1574,6 +1592,24 @@
             }
             var a = dossier && EDOF.avances[dossier];
             f.edofAvance = (a && a[2] === 'Versé') ? { montant: a[0], date: a[1] } : null;
+        });
+        // DERNIER RECOURS, quand Monday n'a ni numéro de dossier ni nom d'apprenant exploitable : le dossier EDOF dont la
+        // session a exactement les mêmes dates de début et de fin, le même montant, et qu'aucune autre facture n'utilise.
+        // Le rapprochement n'est retenu que s'il ne reste qu'un seul dossier possible ; il est signalé « à confirmer ».
+        var pris = {}; factures.forEach(function (f) { if (f.edofDossier) pris[f.edofDossier.numero] = 1; var d0 = String(f.numeroDossier || '').replace(/\s+/g, ''); if (d0) pris[d0] = 1; });
+        var parDates = null, isoJ = function (d) { if (!d) return ''; var x = new Date(d); return isNaN(x) ? '' : x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+        factures.forEach(function (f) {
+            if (f.edofDossier || f.role === 'payees') return;
+            if (!(f.financement === 'CPF' || /cpf/i.test(String(f.board || '')))) return;
+            var a = isoJ(f.dateDebutFormation), z = isoJ(f.dateFinFormation); if (!a || !z) return;
+            if (!parDates) { parDates = {}; Object.keys(EDOF.dossiers).forEach(function (k) { var x = EDOF.dossiers[k]; if (x[1] && x[2]) (parDates[x[1] + '|' + x[2]] = parDates[x[1] + '|' + x[2]] || []).push(k); }); }
+            var c = (parDates[a + '|' + z] || []).filter(function (k) { var x = EDOF.dossiers[k]; return !pris[k] && !/annul|refus|non r[ée]alis/i.test(x[0] || '')
+                && [x[3], x[4]].some(function (m) { return m != null && [f.montant, f.montantFacture, f.resteDu].some(function (v) { return v != null && Math.abs(m - v) <= 1; }); }); });
+            if (c.length !== 1) return;
+            var dd = EDOF.dossiers[c[0]]; pris[c[0]] = 1;
+            f.edofDossier = { numero: c[0], statut: dd[0], debut: dd[1], fin: dd[2], montantFormation: dd[3], montantFacturable: dd[4], derniereAction: dd[5], controle: !!dd[6] };
+            f.dossierParDates = true; if (!f.numeroDossier) { f.numeroDossier = c[0]; f.dossierVientEdof = true; nDossiers++; }
+            var av = EDOF.avances[c[0]]; f.edofAvance = (av && av[2] === 'Versé') ? { montant: av[0], date: av[1] } : null;
         });
         BILAN.edofDossiers = nDossiers; BILAN.edofDates = nDates;
         BILAN.edof = n;
