@@ -953,7 +953,10 @@
             var cles = {}; (OPX.CIRCUIT || []).forEach(function (e) { cles[e.k] = e; });
             var dans = function (k) { return its.filter(function (f) { return OPX.etapeDe(f) === k; }); };
             var hors = its.filter(function (f) { return !cles[OPX.etapeDe(f)]; });
-            var echue = function (f) { return f.retardJours != null ? f.retardJours > 0 : f.etat === 'En retard'; };
+            // Sans date de début ni de fin de formation, l'échéance ne peut pas se calculer : on prend alors la date d'échéance
+            // de la facture elle-même (colonne « Date échéance » de Monday, la même que celle de Pennylane).
+            var echue = function (f) { if (f.retardJours != null) return f.retardJours > 0; if (f.etat === 'En retard') return true;
+                var d = f.dateEcheanceSource ? new Date(f.dateEcheanceSource) : null; return !!(d && !isNaN(d) && d < new Date()); };
             var nom = nomFin(CIRCUIT_FIN);
             // La règle d'échéance qui fait entrer une facture dans chaque étape, écrite en petit sous l'étape.
             var regleFin = (st.rules || []).filter(function (x) { return x.key === cleRegle(CIRCUIT_FIN); })[0] || {};
