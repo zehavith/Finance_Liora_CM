@@ -457,8 +457,55 @@
         cibles: ['Opérationnel', ''],
         exclus: ['toutes les pages qui lisent Monday : Tableau de bord, Opérationnel, Balance âgée, Financements, Factures', ''],
         etats: ['toutes les pages', ''],
+        rangementCpf: ['le rangement des factures CPF dans les groupes Monday', 'les chiffres de l’application'],
+        rangementPerso: ['l’onglet Opérationnel, financement personnel, et le rangement dans Monday', ''],
+        prudence: ['tout déplacement de facture dans Monday', 'les chiffres de l’application'],
         sources: ['Tableau de bord, Opérationnel, Balance âgée, Financements, Factures, Contrôles', 'le Pilotage, qui lit déjà le grand livre'],
     };
+    // ── Rangement dans Monday : les règles données par le service Recouvrement le 29/11/2026. Elles disent dans quel groupe
+    //    Monday une facture doit se trouver ; l'application ne déplace rien d'elle-même.
+    function lexique(lignes) { return '<dl class="v3-lexique">' + lignes.map(function (l) { return '<div><dt>' + esc(l[0]) + '</dt><dd>' + esc(l[1]) + '</dd></div>'; }).join('') + '</dl>'; }
+    function blocRangementCpf() {
+        return bloc('rangementCpf', 'CPF : dans quel groupe Monday va une facture, d’après EDOF', '11 cas', 'lecture seule',
+            lexique([
+                ['Dossier annulé ou refusé', '« Factures CPF à annuler », avec un commentaire.'],
+                ['Facture déposée, en attente de règlement', '« Facture Traité / Service fait validé, facture déposée », avec la date de paiement prévue par EDOF dans la colonne « Date paiement prévue ».'],
+                ['Dossier introuvable dans EDOF', '« Facture à Traiter », avec un commentaire.'],
+                ['Facture rejetée par EDOF, ou annulée par un avoir', '« Facture à Traiter », avec un commentaire.'],
+                ['Dossier encore « En formation », session pas terminée', '« Factures en cours ».'],
+                ['Dossier encore « En formation », session finie depuis 60 jours ou moins', '« Facture à Traiter ».'],
+                ['Dossier encore « En formation », session finie depuis plus de 60 jours', '« Factures CPF recouvrement », avec un commentaire.'],
+                ['Dossier sous contrôle EDOF', '« Factures CPF recouvrement » si fin de formation + 60 jours est dépassée, sinon « Facture à Traiter » ; avec un commentaire.'],
+                ['Service fait validé, aucune facture versée', '« Factures CPF recouvrement » si fin de formation + 60 jours est dépassée, sinon « Facture Traité / Service fait validé, facture déposée » ; avec un commentaire.'],
+                ['EDOF a versé exactement le montant de la facture, rien de pointé', '« Facture En traitement Comptabilité ».'],
+                ['EDOF a versé un autre montant que la facture', '« Facture à Traiter », avec un commentaire qui explique l’écart.']
+            ]) + '<p class="op-pied">La date de fin de formation est celle du dossier EDOF, à défaut celle de Monday. Ces règles sont un rappel : elles ne se règlent pas ici.</p>');
+    }
+    function blocRangementPerso() {
+        return bloc('rangementPerso', 'Financement personnel : ce qui est à rendre payable, à relancer, sous contrôle', '8 règles', 'lecture seule',
+            lexique([
+                ['Échéance', 'Date de début de formation, sans délai. Sans date de formation, la date d’échéance de la facture.'],
+                ['« Factures à qualifier », « Factures à suivre », échues restées dans « Facture en cours »', 'Rendre payable, sauf si le paiement est trouvé dans Pennylane.'],
+                ['Prélèvement GoCardless validé', 'Sous contrôle, tant que GoCardless ne signale ni rejet ni arrêt.'],
+                ['Échue depuis plus de 10 jours, sans paiement', 'À passer en recouvrement, sauf Sofinco, GoCardless en cours et « Differed payment ».'],
+                ['Passage en recouvrement', 'Les relances sont bloquées au moment du déplacement, sauf décision contraire.'],
+                ['Doublon possible', '« À traiter » (groupe « Factures à qualifier »), avec un commentaire qui nomme l’autre facture.'],
+                ['UMANITY, Alma', 'Organismes de financement personnel : la facture reste du financement personnel.'],
+                ['Payeur entreprise, OPCO ou France Travail', 'Pas du financement personnel : la facture suit le tableau de son payeur.']
+            ]));
+    }
+    function blocPrudence() {
+        return bloc('prudence', 'Ce qui ne se déplace pas, et ce qui vaut preuve de paiement', '7 règles', 'lecture seule',
+            lexique([
+                ['Sans certitude', 'Aucun déplacement : ce qui est constaté est écrit en commentaire dans Monday.'],
+                ['Facture qualifiée par l’équipe (à annuler, doublon, perdu, session repoussée…)', 'N’est pas déplacée.'],
+                ['Facture déjà en recouvrement', 'N’est pas déplacée.'],
+                ['Peuvent évoluer', 'Les factures sans qualification, les GoCardless, les « Differed payment ».'],
+                ['Preuve de paiement suffisante', 'Payée et lettrée dans Pennylane ; payée sur Sellsy ; EDOF « versé » du même montant que la facture ; paiement confirmé par le service Recouvrement.'],
+                ['Preuve insuffisante', 'Un règlement non lettré du même montant sur le compte client.'],
+                ['Passage en « Factures payées »', 'Par le statut de paiement du tableau (l’automatisation Monday déplace), jamais par un déplacement direct.']
+            ]));
+    }
     function bloc(id, titre, resume, mode, corps) {
         var po = PORTEES[id];
         if (po) corps = '<p class="v3-regle-portee"><b>S’applique à :</b> ' + esc(po[0]) + '.'
@@ -488,7 +535,9 @@
             + famille('Circuit de l’onglet Opérationnel', 'Ce qui range une facture dans une vignette : Sous contrôle, Rendre payable, Relancer, Clôture, Corriger.',
                 [blocControle(), blocCpf(), blocGroupes(), blocCibles(), blocExclus()])
             + famille('Qualification des factures', 'Ce que veulent dire les états affichés partout dans l’application.',
-                [blocSources(), blocEtats()]);
+                [blocSources(), blocEtats()])
+            + famille('Rangement dans Monday', 'Dans quel groupe Monday une facture doit se trouver, d’après les consignes du service Recouvrement (29/11/2026). L’application ne déplace rien d’elle-même.',
+                [blocRangementCpf(), blocRangementPerso(), blocPrudence()]);
     }
 
     // ── Les gestes ──
