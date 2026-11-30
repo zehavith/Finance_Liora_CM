@@ -906,7 +906,13 @@
     function vignetteControle(c, circuit, oubliees) {
         const dans = new Set((circuit || []).map(f => f.cle));
         const deja = c.its.filter(f => dans.has(f.cle));
-        const proches = c.its.filter(f => joursAvant(f) <= CONTROLE.proche);
+        const proches = c.its.filter(f => { const j = joursAvant(f); return j >= 0 && j <= CONTROLE.proche; });
+        // Avec le rangement par financement : les échues de cette carte sont celles qu'une règle garde sous contrôle ;
+        // les échues restées « en cours » dans Monday sont comptées dans leur étape (Rendre payable ou Relancer).
+        const sc = surcharge(), ici = new Set(c.its);
+        const gardees = sc ? c.its.filter(f => { const r = retard(f); return r != null && r > 0; }) : [];
+        const ailleurs = sc ? (oubliees || []).filter(f => !ici.has(f)) : [];
+        if (sc) oubliees = [];
         const comp = composition(c.its);
         return '<div class="op-fcard op-fcard-ctl" data-carte="ctl">'
             + '<span class="op-ft">' + ouvrableEtape(esc(CONTROLE.n), 'ctl') + '<span>' + esc(CONTROLE.svc) + '</span></span>'
@@ -926,6 +932,14 @@
                 'Factures non réglées dont l’échéance est passée, mais qui sont toujours dans un groupe Monday « en cours » : '
                 + 'elles ne sont ni sous contrôle ni dans une étape du circuit. À déplacer dans Monday.')
                 + ' · ' + eur(somme(oubliees, montantDe)) + '</span>' : '')
+            + (gardees.length ? '<span class="op-chip moyen">' + ouvrable(nb(gardees.length) + ' échues gardées sous contrôle',
+                'Sous contrôle — échues gardées sous contrôle', gardees,
+                'Échéance passée, mais une règle les garde sous contrôle : CPF avant fin de formation + 60 jours, ou prélèvement GoCardless validé.')
+                + ' · ' + eur(somme(gardees, montantDe)) + '</span>' : '')
+            + (ailleurs.length ? '<span class="op-chip">' + ouvrable(nb(ailleurs.length) + ' échues encore « en cours » dans Monday',
+                'Échues encore dans un groupe « en cours » de Monday', ailleurs,
+                'Échéance passée, toujours dans un groupe Monday « en cours ». Elles ne sont pas dans les factures de cette carte : elles sont comptées dans leur étape (Rendre payable ou Relancer). À déplacer dans Monday.')
+                + ' — comptées dans leur étape, pas ici</span>' : '')
             + (deja.length ? '<span class="op-chip">' + ouvrable(nb(deja.length) + ' déjà dans une étape',
                 'Sous contrôle — déjà dans une étape du circuit', deja,
                 'Factures pas encore échues mais déjà rangées dans un groupe du circuit (à rendre payable, à corriger…). '
