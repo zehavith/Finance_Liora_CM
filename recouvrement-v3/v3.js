@@ -969,10 +969,32 @@
                     rec: 'le CPF n’a pas de recouvrement : rien à relancer', fin: 'dossier sous contrôle de la Caisse des Dépôts', cor: 'facture payée, ou à rectifier' }
                 : { ctl: 'avant l’échéance : ' + minus, adv: 'par principe échue, mais du ressort de l’ADV : la facture doit d’abord être rendue payable', rec: 'après l’échéance : ' + minus,
                     fin: 'après relance restée sans effet', cor: 'facture payée, ou à rectifier' };
+            // CE QUE CONTIENT CHAQUE VIGNETTE, affiché au survol du petit numéro de l'étape.
+            var CONTENU_ETAPE = CIRCUIT_FIN === 'CPF' ? {
+                ctl: ['Facture en cours (avant la fin de formation)', 'Facture dont la fin de formation + ' + jReco + ' jours n’est pas révolue, en cours de traitement (service fait à déclarer, facture à déposer, facture déposée en attente)', '« Facture à Traiter » en parcours classique, ni à annuler ni à modifier'],
+                adv: ['Fin de formation + ' + jReco + ' jours dépassée : service fait à déclarer ou à faire valider', 'Fin de formation + ' + jReco + ' jours dépassée : facture à déposer sur EDOF', 'Fin de formation + ' + jReco + ' jours dépassée : facture déposée, toujours pas versée'],
+                rec: ['Aucune facture : le CPF n’a pas de recouvrement, rien à relancer'],
+                fin: ['Dossier sous contrôle de la Caisse des Dépôts'],
+                cor: ['Service ADV — doublon possible ou même dossier sur plusieurs factures', 'Service ADV — dossier introuvable dans EDOF', 'Service ADV — dossier annulé ou refusé', 'Service ADV — facture rejetée par EDOF', 'Service ADV — aucune information EDOF', 'Comptabilité — facture versée ou payée', 'Comptabilité — facture annulée par un avoir']
+            } : CIRCUIT_FIN === 'BTC_PERSO' ? {
+                ctl: ['Facture avant échéance (début de formation pas encore atteint)', 'Facture sous prélèvement GoCardless validé, sans rejet ni arrêt'],
+                adv: ['Groupes « Factures à qualifier » et « Factures à suivre »', 'Facture en cours dont l’échéance est dépassée, pas encore passée en recouvrement'],
+                rec: ['Facture rangée dans les groupes de recouvrement'],
+                fin: ['Contentieux, perdu, attente de décision de passage en perte'],
+                cor: ['Paiement reçu non pointé', 'Facture à annuler ou à rectifier']
+            } : {
+                ctl: ['Facture avant échéance, dans aucune étape du circuit'],
+                adv: ['Facture non conforme ou incomplète, à rendre payable'],
+                rec: ['Facture échue à relancer'],
+                fin: ['Contentieux, perdu, attente de décision de passage en perte'],
+                cor: ['Paiement reçu non lettré', 'Facture à annuler, toute autre clôture']
+            };
+            var bulle = function (code, titre) { var c = CONTENU_ETAPE[code === 'sous-controle' ? 'ctl' : code]; if (!c) return '';
+                return '<span class="v3-edof-bulle" role="tooltip"><b>' + esc(titre) + ' — factures concernées</b>' + c.map(function (x) { return '<span>• ' + esc(x) + '</span>'; }).join('') + '</span>'; };
             var vignette = function (n, l, titre, quoi, faire, code, classe, encart) {
                 EDOF_LOTS.push({ titre: nom + ' — ' + titre, its: l, note: quoi, code: 'circuit-' + CIRCUIT_FIN.toLowerCase() + '-' + code });
                 var i = EDOF_LOTS.length - 1;
-                return '<div class="v3-edof-tuile ' + (classe || '') + '"><span class="v3-edof-rang">' + n + '</span><span class="v3-edof-nb">'
+                return '<div class="v3-edof-tuile ' + (classe || '') + '"><span class="v3-edof-rang" tabindex="0">' + n + bulle(code, titre) + '</span><span class="v3-edof-nb">'
                     + (l.length ? '<button type="button" class="op-lien" data-edof-lot="' + i + '" title="Voir ces factures"><b>' + l.length.toLocaleString('fr-FR') + '</b></button>' : '<b>0</b>')
                     + '</span><span class="v3-edof-titre">' + esc(titre) + '</span><span class="v3-edof-mt">' + somme(l)
                     + (l.length ? ' <button type="button" class="v3-edof-exp" data-edof-export="' + i + '">exporter</button>' : '') + '</span>'

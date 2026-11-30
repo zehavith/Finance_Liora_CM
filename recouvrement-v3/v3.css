@@ -603,3 +603,12 @@ tr.op-pers-vide td:first-child b { color: var(--red, #b3261e); }
 .v3-tri-liste{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 12px;font-size:13px}
 .v3-tri-liste label{display:inline-flex;align-items:center;gap:6px;color:var(--muted,#6b6b6b)}
 .v3-tri-liste select{max-width:340px}
+
+/* Au survol du petit numéro d'une étape du circuit : la liste des factures que contient la vignette. */
+.v3-edof-rang { cursor: help; }
+.v3-edof-bulle { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: min(22rem, 78vw); padding: 0.6rem 0.75rem; border-radius: 8px;
+    background: var(--bg-secondary, #fff); color: var(--text-primary, #222); border: 1px solid var(--border, #e6e2da); box-shadow: 0 6px 20px rgba(0,0,0,0.14);
+    font-size: 0.8rem; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; }
+.v3-edof-bulle b { display: block; margin-bottom: 0.3rem; font-weight: 600; }
+.v3-edof-bulle span { display: block; margin-top: 0.15rem; }
+.v3-edof-rang:hover .v3-edof-bulle, .v3-edof-rang:focus .v3-edof-bulle { display: block; }
