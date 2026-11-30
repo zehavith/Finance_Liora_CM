@@ -1289,7 +1289,10 @@
         const ech = tousOuverts.filter(f => { const r = retard(f); return r != null && r > 0; });
         const nonEch = tousOuverts.filter(f => { const r = retard(f); return r != null && r <= 0; });
         const sans = tousOuverts.filter(f => retard(f) == null);
-        const tot = somme(tousOuverts, montantDe);
+        // Une facture payée ou annulée par un avoir, encore dans Monday, compte dans le nombre mais plus rien n'est à encaisser dessus.
+        const montantDu = f => (f.paye || f.soldeeParAvoir) ? 0 : montantDe(f);
+        const soldees = tousOuverts.filter(f => f.paye || f.soldeeParAvoir).length;
+        const tot = somme(tousOuverts, montantDu);
         // Le libellé, la valeur et la ligne du dessous s'empilent dans .kpi-data :
         // posés à même la carte, ils s'alignaient sur une ligne et se coupaient.
         const tuile = (l, v, s, ton) => '<div class="kpi-card op-tuile' + (ton ? ' ' + ton : '') + '">'
@@ -1299,12 +1302,12 @@
         const portefeuille = '<div class="kpi-grid">'
             + tuile('Reste à encaisser', eur(tot), ouvrable(nb(tousOuverts.length) + ' factures',
                 'Reste à encaisser — le circuit', tousOuverts,
-                'Toutes les factures non réglées suivies, échues ou non, y compris celles sous contrôle.') + ' ouvertes, sous contrôle compris')
-            + tuile('En recouvrement', eur(somme(ech, montantDe)), ouvrable(nb(ech.length) + ' factures',
+                'Toutes les factures non réglées suivies, échues ou non, y compris celles sous contrôle.') + ' dans Monday' + (soldees ? ', dont ' + nb(soldees) + ' payées ou annulées par avoir à sortir' : ''))
+            + tuile('En recouvrement', eur(somme(ech, montantDu)), ouvrable(nb(ech.length) + ' factures',
                 'En recouvrement — échues et non réglées', ech,
                 'Factures du circuit dont l’échéance calculée est dépassée et qui ne sont pas réglées.')
-                + ' échues · ' + nb(tot ? somme(ech, montantDe) / tot * 100 : 0) + ' % du reste')
-            + tuile('Non échu', eur(somme(nonEch, montantDe)), ouvrable(nb(nonEch.length) + ' factures',
+                + ' échues · ' + nb(tot ? somme(ech, montantDu) / tot * 100 : 0) + ' % du reste')
+            + tuile('Non échu', eur(somme(nonEch, montantDu)), ouvrable(nb(nonEch.length) + ' factures',
                 'Non échu', nonEch, 'Factures dont l’échéance n’est pas encore passée : celles sous contrôle, et celles déjà rangées dans une étape du circuit.')
                 + ' pas encore exigibles')
             // À zéro, la tuile n'a rien à dire : elle ne s'affiche que s'il y

@@ -1444,7 +1444,10 @@
         case 'pilotage':     if (window.LioraPilotage) window.LioraPilotage.rendre(); break;
         // L'opérationnel lit les factures Monday, comme le reste : il reçoit
         // donc `data`, filtré par la barre du haut.
-        case 'operationnel': if (window.LioraOperationnel) window.LioraOperationnel.rendre(data); break;
+        // L'opérationnel montre TOUTES les factures des tableaux Monday des non payées : celles annulées par un avoir,
+        // encore présentes dans Monday, y sont donc toujours (étape « Corriger »), quel que soit le filtre du haut.
+        case 'operationnel': if (window.LioraOperationnel) window.LioraOperationnel.rendre(
+            X.filtrer(state.factures, { ...state.filtres, inclureAvoirs: true, masquerTechnique: state.options.masquerTechnique })); break;
             case 'aging':        rendreAging(data); rendreAgingSource(); rendreBoutonsPrecision(); break;
             case 'financements': rendreFinancements(data); break;
             case 'factures':     rendreFactures(data); break;
