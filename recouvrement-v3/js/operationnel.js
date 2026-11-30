@@ -163,9 +163,14 @@
     // « 2.2.5. Facture Traité / Service fait validé, facture déposée » a été créé sur le CPF : « Factures en cours » est
     // devenu 2.2.6 et « En traitement Comptabilité » 2.2.7. Lus par leur titre, ils gardent leur étape quel que soit le numéro.
     const TITRES_REGLES = [
+        // Tableau CPF : les groupes ont été renumérotés dans Monday, on les reconnaît donc à leur nom, pas à leur numéro.
+        [/^\s*2\.2\..*recouvrement/i, 'rec'],
+        [/^\s*2\.2\..*(probl[ée]matique|[àa] annuler|remboursement)/i, 'cor'],
         [/^\s*2\.2\..*(service fait valid|facture d[ée]pos[ée]e|facture trait[ée])/i, 'cours'],   // déposée sur EDOF : on attend le versement
         [/^\s*2\.2\..*factures? en cours/i, 'cours'],
-        [/en traitement comptabilit/i, 'cor']];
+        [/en traitement comptabilit/i, 'cor'],
+        [/^\s*2\.2\..*comptabilit/i, 'cor'],
+        [/^\s*2\.2\..*[àa] traiter/i, 'adv']];
     const categorieOrigine = titre => { const r = TITRES_REGLES.find(x => x[0].test(String(titre || ''))); return (r && r[1]) || GROUPE_ETAPE[prefixe(titre)] || TITRE_ETAPE[cleTitre(titre)] || null; };
     function categorieDuGroupe(titre) {
         if (estTechnique(titre)) return 'technique';
