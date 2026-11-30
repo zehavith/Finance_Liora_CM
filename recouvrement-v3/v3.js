@@ -838,7 +838,46 @@
         }, 60);
     }
 
+    // LES CARTES DU CIRCUIT GÉNÉRAL REPRENNENT LA SOMME DES CIRCUITS PAR FINANCEMENT. Sans cela, « Corriger » ne comptait que les
+    // factures non réglées rangées dans un groupe Monday de l'étape, et oubliait les payées à déplacer et la lecture EDOF du CPF.
+    var TOTAUX = {}, FINS_CONNUS = [], EN_TOTAL = false;
+    function poserTotaux() {
+        var OPX = G.LioraOperationnel; if (!OPX || !OPX.montrerFactures) return;
+        var NOMS = { ctl: 'Sous contrôle', adv: 'Rendre payable', rec: 'Relancer', cor: 'Corriger', fin: 'Clôture' };
+        Object.keys(NOMS).forEach(function (k) {
+            var carte = document.querySelector('.op-fcard[data-carte="' + k + '"]'); if (!carte) return;
+            var vus = {}, its = [];
+            FINS_CONNUS.forEach(function (fin) { ((TOTAUX[fin] || {})[k] || []).forEach(function (f) { var c = f.id || f.cle || f.numero; if (c && vus[c]) return; if (c) vus[c] = 1; its.push(f); }); });
+            var gros = carte.querySelector('.op-fbig'), ancien = gros ? parseInt(gros.textContent.replace(/[^0-9]/g, ''), 10) || 0 : 0;
+            if (!gros) return;
+            var note = 'Somme des circuits par financement pour l’étape « ' + NOMS[k] + ' » : factures des groupes Monday de l’étape, lecture EDOF pour le CPF' + (k === 'cor' ? ', et factures payées ou annulées par avoir encore présentes dans les tableaux des non payées' : '') + '.';
+            var ouvrir = function (titre, l) { return function () { OPX.montrerFactures(titre, l, note); }; };
+            gros.innerHTML = '<button type="button" class="op-lien" title="Voir ces factures"><b>' + its.length.toLocaleString('fr-FR') + '</b></button> <small>factures</small>';
+            gros.querySelector('button').onclick = ouvrir('Circuit — ' + NOMS[k], its);
+            var mt = gros.nextElementSibling; if (mt && /€/.test(mt.textContent)) mt.textContent = Math.round(its.reduce(function (t, f) { return t + (f.montant || 0); }, 0)).toLocaleString('fr-FR') + ' € au total';
+            var parT = {}; its.forEach(function (f) { var t = f.board || '—'; (parT[t] = parT[t] || []).push(f); });
+            var ou = carte.querySelector('.op-ou');
+            if (ou) { [].slice.call(ou.querySelectorAll('.op-ou-l')).forEach(function (x) { x.remove(); });
+                Object.keys(parT).sort(function (a, b) { return parT[b].length - parT[a].length; }).forEach(function (t) {
+                    var l = document.createElement('span'); l.className = 'op-ou-l'; l.innerHTML = '<span>' + esc(t) + '</span><button type="button" class="op-lien">' + parT[t].length.toLocaleString('fr-FR') + '</button>';
+                    l.querySelector('button').onclick = ouvrir('Circuit — ' + NOMS[k] + ' — ' + t, parT[t]); ou.appendChild(l); }); }
+            var vieux = carte.querySelector('.v3-total-note'); if (vieux) vieux.remove();
+            if (ancien !== its.length) { var n = document.createElement('span'); n.className = 'op-fs v3-total-note';
+                n.textContent = 'Somme des circuits par financement. Âge et délai ci-dessus : calculés sur les ' + ancien.toLocaleString('fr-FR') + ' factures rangées dans les groupes Monday de l’étape.';
+                var bt = carte.querySelector('.op-fdetail'); carte.insertBefore(n, ou || bt); }
+        });
+    }
     function carteEdofOperationnel() {
+        if (EN_TOTAL) return carteEdofBrute();
+        var garde = CIRCUIT_FIN; TOTAUX = {}; carteEdofBrute(); garde = CIRCUIT_FIN;
+        EN_TOTAL = true;
+        try { FINS_CONNUS.slice().forEach(function (k) { if (k !== garde) { CIRCUIT_FIN = k; carteEdofBrute(); } }); }
+        catch (e) { /* le total reste partiel : la carte du financement choisi est redessinée ci-dessous */ }
+        CIRCUIT_FIN = garde; EN_TOTAL = false;
+        var t = TOTAUX; TOTAUX = {}; carteEdofBrute(); Object.keys(TOTAUX).forEach(function (k) { t[k] = TOTAUX[k]; }); TOTAUX = t;
+        try { poserTotaux(); } catch (e) { /* les cartes gardent leur nombre d'origine */ }
+    }
+    function carteEdofBrute() {
         var st = etat(), OPX = G.LioraOperationnel, hote = $('#v3-op-edof');
         if (!hote || !st || !OPX) return;
         var hp = function (f) { return f.role !== 'sellsy' && (f.presenceRoles || [f.role]).indexOf('payees') < 0; };
@@ -869,7 +908,7 @@
         var payeesADeplacer = (st.factures || []).filter(function (f) { return hp(f) && (f.paye || f.soldeeParAvoir) && !f.groupeTechnique && f.role !== 'technique' && f.role !== 'ignore'; });
         var parFin = {};
         nonReglees.concat(payeesADeplacer).forEach(function (f) { var k = finDe(f); parFin[k] = (parFin[k] || 0) + 1; });
-        var fins = Object.keys(parFin).sort(function (a, b) { return (b === 'CPF') - (a === 'CPF') || parFin[b] - parFin[a]; });
+        var fins = FINS_CONNUS = Object.keys(parFin).sort(function (a, b) { return (b === 'CPF') - (a === 'CPF') || parFin[b] - parFin[a]; });
         if (fins.indexOf(CIRCUIT_FIN) < 0) CIRCUIT_FIN = fins[0] || 'CPF';
         var nomFin = function (k) { return k === 'B2B_POLE_EMPLOI' ? 'B2B - Pôle emploi' : k === 'OPCO_CORPORATE' ? 'OPCO - Corporate' : k === 'OPCO_ALTERNANCE' ? 'OPCO - Alternance' : k === 'ALTERNANCE' ? 'Alternance - Corporate' : (libelles[k] || (k === 'INCONNU' ? 'Non renseigné' : k)); };
         var tete = '<details class="v3-pli v3-pli-carte" id="v3-pli-circuit"' + (PLI_CIRCUIT ? ' open' : '') + '><summary><h3>Circuit par financement</h3></summary>'
@@ -993,6 +1032,7 @@
                 return '<span class="v3-edof-bulle" role="tooltip"><b>' + esc(titre) + ' — factures concernées</b>' + c.map(function (x) { return '<span>• ' + esc(x) + '</span>'; }).join('') + '</span>'; };
             var vignette = function (n, l, titre, quoi, faire, code, classe, encart) {
                 EDOF_LOTS.push({ titre: nom + ' — ' + titre, its: l, note: quoi, code: 'circuit-' + CIRCUIT_FIN.toLowerCase() + '-' + code });
+                (TOTAUX[CIRCUIT_FIN] = TOTAUX[CIRCUIT_FIN] || {})[code === 'sous-controle' ? 'ctl' : code] = l;
                 var i = EDOF_LOTS.length - 1;
                 return '<div class="v3-edof-tuile ' + (classe || '') + '"><span class="v3-edof-rang" tabindex="0">' + n + bulle(code, titre) + '</span><span class="v3-edof-nb">'
                     + (l.length ? '<button type="button" class="op-lien" data-edof-lot="' + i + '" title="Voir ces factures"><b>' + l.length.toLocaleString('fr-FR') + '</b></button>' : '<b>0</b>')
@@ -1948,19 +1988,22 @@
             var barre = document.createElement('p'); barre.className = 'v3-tri-liste'; barre.hidden = true;
             var colonne = function (re) { var ths = corps.querySelectorAll('thead th'); for (var i = 0; i < ths.length; i++) if (re.test(ths[i].textContent.trim())) return i; return -1; };
             var valeur = function (tr, i) { var c = tr.children[i]; return c ? c.textContent.trim().replace(/\s+/g, ' ') : ''; };
-            var choix = {}, signature = '';
+            var choix = {}, signature = '', menus = [];
+            var sigDe = function (lignes) { var noms = lignes.map(function (tr) { return tr.textContent.slice(0, 24); }).sort();
+                return titre.textContent + '|' + lignes.length + '|' + corps.querySelectorAll('thead th').length + '|' + ((corps.querySelector('#v3-cas-corriger') || {}).value || '') + '|' + (noms[0] || '') + '|' + (noms[noms.length - 1] || ''); };
             var monterTris = function () {
-                var lignes = [].slice.call(corps.querySelectorAll('tbody tr')), sig = titre.textContent + '|' + lignes.length + '|' + corps.querySelectorAll('thead th').length;
-                if (sig === signature) return; signature = sig; choix = {}; barre.innerHTML = '';
+                var lignes = [].slice.call(corps.querySelectorAll('tbody tr')), sig = sigDe(lignes);
+                if (sig === signature) return; signature = sig; choix = {}; menus = []; barre.innerHTML = '';
                 TRIS.forEach(function (t) { var i = colonne(t[1]); if (i < 0) return; var cpt = {}; lignes.forEach(function (tr) { var v = valeur(tr, i) || '—'; cpt[v] = (cpt[v] || 0) + 1; });
                     var vals = Object.keys(cpt).sort(function (a, b) { return cpt[b] - cpt[a] || a.localeCompare(b); }); if (vals.length < 2) return;
                     var lab = document.createElement('label'); lab.textContent = t[0] + ' : ';
                     var sel = document.createElement('select'); sel.className = 'v3-circuit-choix'; sel.setAttribute('aria-label', 'Filtrer par ' + t[0]);
                     sel.innerHTML = '<option value="">tous — ' + lignes.length + '</option>' + vals.map(function (v) { return '<option value="' + esc(v) + '">' + esc(v.length > 70 ? v.slice(0, 68) + '…' : v) + ' — ' + cpt[v] + '</option>'; }).join('');
                     sel.onchange = function () { choix[i] = sel.value; filtrer(); };
+                    menus.push({ i: i, sel: sel });
                     var tri = document.createElement('button'); tri.type = 'button'; tri.className = 'btn btn-ghost btn-sm'; tri.textContent = 'Trier'; tri.title = 'Regrouper les lignes par ' + t[0];
                     tri.onclick = function () { var tb = corps.querySelector('tbody'); if (!tb) return; signature = ''; var ls = [].slice.call(tb.querySelectorAll('tr'));
-                        ls.sort(function (a, b) { return valeur(a, i).localeCompare(valeur(b, i)); }).forEach(function (tr) { tb.appendChild(tr); }); signature = titre.textContent + '|' + ls.length + '|' + corps.querySelectorAll('thead th').length; };
+                        ls.sort(function (a, b) { return valeur(a, i).localeCompare(valeur(b, i)); }).forEach(function (tr) { tb.appendChild(tr); }); signature = sigDe(ls); };
                     lab.appendChild(sel); barre.appendChild(lab); barre.appendChild(tri); });
                 barre.hidden = !barre.children.length;
                 if (!barre.hidden && barre.parentNode !== corps) corps.insertBefore(barre, corps.firstChild);
@@ -1971,6 +2014,13 @@
                     var ok = !q || R.norm(tr.textContent).indexOf(q) >= 0 || (tr.dataset.v3Plus || '').indexOf(q) >= 0;
                     if (ok) ok = actifs.every(function (i) { return (valeur(tr, +i) || '—') === choix[i]; });
                     tr.hidden = !ok; if (ok) vus++; });
+                menus.forEach(function (m) { var cpt = {}, tot = 0;
+                    lignes.forEach(function (tr) { var ok = !q || R.norm(tr.textContent).indexOf(q) >= 0 || (tr.dataset.v3Plus || '').indexOf(q) >= 0;
+                        if (ok) ok = actifs.every(function (i) { return +i === m.i || (valeur(tr, +i) || '—') === choix[i]; });
+                        if (ok) { var v = valeur(tr, m.i) || '—'; cpt[v] = (cpt[v] || 0) + 1; tot++; } });
+                    var vals = Object.keys(cpt).sort(function (a, b) { return cpt[b] - cpt[a] || a.localeCompare(b); }), cur = choix[m.i] || '';
+                    var h = '<option value="">tous — ' + tot + '</option>' + vals.map(function (v) { return '<option value="' + esc(v) + '">' + esc(v.length > 70 ? v.slice(0, 68) + '…' : v) + ' — ' + cpt[v] + '</option>'; }).join('');
+                    if (m.html !== h) { m.html = h; m.sel.innerHTML = h; m.sel.value = cur; } });
                 compte.textContent = (q || actifs.length) ? vus + ' sur ' + lignes.length : '';
             };
             champ.addEventListener('input', filtrer);
