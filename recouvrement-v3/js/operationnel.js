@@ -1283,7 +1283,9 @@
         const horsCircuit = nonClassees(factures);
 
         // ── le portefeuille ──
-        const tousOuverts = items;
+        // Le portefeuille compte aussi les factures sous contrôle : elles sont non réglées, la plupart pas encore échues.
+        const dejaVues = new Set(items);
+        const tousOuverts = items.concat((st.ctl.its || []).filter(f => !dejaVues.has(f)));
         const ech = tousOuverts.filter(f => { const r = retard(f); return r != null && r > 0; });
         const nonEch = tousOuverts.filter(f => { const r = retard(f); return r != null && r <= 0; });
         const sans = tousOuverts.filter(f => retard(f) == null);
@@ -1297,13 +1299,13 @@
         const portefeuille = '<div class="kpi-grid">'
             + tuile('Reste à encaisser', eur(tot), ouvrable(nb(tousOuverts.length) + ' factures',
                 'Reste à encaisser — le circuit', tousOuverts,
-                'Toutes les factures non réglées que le circuit suit, échues ou non.') + ' ouvertes dans le circuit')
+                'Toutes les factures non réglées suivies, échues ou non, y compris celles sous contrôle.') + ' ouvertes, sous contrôle compris')
             + tuile('En recouvrement', eur(somme(ech, montantDe)), ouvrable(nb(ech.length) + ' factures',
                 'En recouvrement — échues et non réglées', ech,
                 'Factures du circuit dont l’échéance calculée est dépassée et qui ne sont pas réglées.')
                 + ' échues · ' + nb(tot ? somme(ech, montantDe) / tot * 100 : 0) + ' % du reste')
             + tuile('Non échu', eur(somme(nonEch, montantDe)), ouvrable(nb(nonEch.length) + ' factures',
-                'Non échu', nonEch, 'Factures du circuit dont l’échéance n’est pas encore passée.')
+                'Non échu', nonEch, 'Factures dont l’échéance n’est pas encore passée : celles sous contrôle, et celles déjà rangées dans une étape du circuit.')
                 + ' pas encore exigibles')
             // À zéro, la tuile n'a rien à dire : elle ne s'affiche que s'il y
             // a des dates à compléter, et elle s'ouvre alors sur leur saisie.
