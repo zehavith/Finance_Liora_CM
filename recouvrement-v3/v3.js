@@ -1281,7 +1281,10 @@
                 + '<details class="v3-pli v3-pli-tableau"' + (PLI_TABLEAU ? ' open' : '') + '><summary><h3 class="v3-circuit-sous">' + esc(nomF) + ' — ancienneté du retard croisée avec les étapes du circuit</h3></summary>'
                 + matrice + '</details>' };
         }
-        var cpf = (st.factures || []).filter(function (f) { return f.role !== 'sellsy' && (f.financement === 'CPF' || f.edof); });
+        // Les contrôles CPF ne portent que sur les factures CPF. Une facture d'un autre financement dont le numéro existe aussi dans EDOF
+        // (part CPF déposée sous le même numéro, le reste étant à la charge de l'apprenant, d'une Région, de Transitions Pro…)
+        // suit son propre financement : sa ligne Monday n'est pas la part CPF.
+        var cpf = (st.factures || []).filter(function (f) { return f.role !== 'sellsy' && f.financement === 'CPF'; });
         var ouvertes = cpf.filter(hp);
         var verse = ouvertes.filter(function (f) { return f.edofVerse; });
         var nonVersees = ouvertes.filter(function (f) { return !f.edofVerse && !f.paye && !f.soldeeParAvoir; });
