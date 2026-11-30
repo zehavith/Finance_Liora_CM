@@ -639,6 +639,10 @@
     function absenceJustifiee(l) {
         const m = montantSommable(l);
         if (m != null && Math.abs(m) <= 1) return 'montant nul ou symbolique';
+        // Il ne reste plus qu'un euro ou moins à encaisser : rien à suivre dans Monday.
+        if (!l.paye && l.resteDu != null && m != null && Math.abs(m) > 1 && Math.abs(l.resteDu) <= 1) return 'reste dû nul ou symbolique';
+        // Les frais d'alternance de 450 € ne sont pas suivis dans Monday.
+        if (m != null && Math.abs(m - 450) < 0.01 && /alternance/i.test(String(l.typeClient || ''))) return 'frais d’alternance de 450 € — non suivis dans Monday';
         const c = R.norm(l.client || l.clientNom || '');
         if (c && CLIENTS_HORS_CIRCUIT.some(x => c.indexOf(x) !== -1)) return 'client hors du circuit Monday';
         return null;
