@@ -475,7 +475,7 @@
         // CPF à rendre payable : l'étape commence à la fin de formation + 45 jours (réglable dans les règles d'application).
         if (k === 'adv' && f.dateFinFormation && /cpf/i.test(String(f.financement || '') + ' ' + String(f.board || ''))) {
             const reg = (global.LioraV3Regles && global.LioraV3Regles.reglages && global.LioraV3Regles.reglages()) || {};
-            const jp = +((reg.controle || {}).cpfPayable) > 0 ? +reg.controle.cpfPayable : 45;
+            const jp = +((reg.controle || {}).cpfPayable) > 0 ? +reg.controle.cpfPayable : 60;
             const debut = new Date(new Date(f.dateFinFormation).getTime() + jp * 86400000);
             return { j: Math.max(0, jours(debut, t)), src: 'ref' };
         }

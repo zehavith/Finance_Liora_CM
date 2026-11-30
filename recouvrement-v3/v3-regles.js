@@ -414,7 +414,7 @@
     }
 
     function blocCpf() {
-        var payable = +(REG.controle && REG.controle.cpfPayable) > 0 ? +REG.controle.cpfPayable : 45;
+        var payable = +(REG.controle && REG.controle.cpfPayable) > 0 ? +REG.controle.cpfPayable : 60;
         var st = etat() || {}, r = (st.rules || []).filter(function (x) { return x.key === 'CPF'; })[0] || {};
         var reco = r.jours != null ? r.jours : 60;
         return bloc('cpf', 'Circuit CPF — à quelle date une facture change d’étape',
@@ -592,7 +592,7 @@
         if (d.action === 'hors') { REG.controle.horsEtapes = c.checked; appliquer(); await garder(); rendre(); dire('Règle « Sous contrôle » enregistrée.'); return; }
         if (d.action === 'cpf-payable') {
             var cp = parseInt(c.value, 10);
-            if (cp >= 0 && cp !== 45) REG.controle.cpfPayable = cp; else delete REG.controle.cpfPayable;
+            if (cp >= 0 && cp !== 60) REG.controle.cpfPayable = cp; else delete REG.controle.cpfPayable;
             await garder(); rendre(); dire('Règle du circuit CPF enregistrée.');
             return;
         }

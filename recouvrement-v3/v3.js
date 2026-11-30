@@ -963,10 +963,10 @@
             var noteEch = String(regleFin.note || 'échéance calculée').replace(/\s+—.*$/, '');
             var minus = noteEch.charAt(0).toLowerCase() + noteEch.slice(1);
             var regV3 = (G.LioraV3Regles && G.LioraV3Regles.reglages && G.LioraV3Regles.reglages()) || {};
-            var jPayable = +((regV3.controle || {}).cpfPayable) > 0 ? +regV3.controle.cpfPayable : 45, jReco = regleFin.jours != null ? regleFin.jours : 60;
+            var jPayable = +((regV3.controle || {}).cpfPayable) > 0 ? +regV3.controle.cpfPayable : 60, jReco = regleFin.jours != null ? regleFin.jours : 60;
             var REGLE_ETAPE = CIRCUIT_FIN === 'CPF'
-                ? { ctl: 'avant fin de formation + ' + jPayable + ' jours', adv: 'de fin de formation + ' + jPayable + ' jours à + ' + jReco + ' jours',
-                    rec: 'à partir de fin de formation + ' + jReco + ' jours', fin: 'après relance restée sans effet', cor: 'facture payée, ou à rectifier' }
+                ? { ctl: 'avant fin de formation + ' + jReco + ' jours', adv: 'à partir de fin de formation + ' + jReco + ' jours',
+                    rec: 'le CPF n’a pas de recouvrement : rien à relancer', fin: 'dossier sous contrôle de la Caisse des Dépôts', cor: 'facture payée, ou à rectifier' }
                 : { ctl: 'avant l’échéance : ' + minus, adv: 'par principe échue, mais du ressort de l’ADV : la facture doit d’abord être rendue payable', rec: 'après l’échéance : ' + minus,
                     fin: 'après relance restée sans effet', cor: 'facture payée, ou à rectifier' };
             var vignette = function (n, l, titre, quoi, faire, code, classe, encart) {
@@ -1320,13 +1320,14 @@
         ];
         var regCpf0 = (st.rules || []).filter(function (r0) { return r0.key === 'CPF'; })[0] || {};
         var regl0 = (G.LioraV3Regles && G.LioraV3Regles.reglages && G.LioraV3Regles.reglages()) || {};
-        var jPay0 = +((regl0.controle || {}).cpfPayable) > 0 ? +regl0.controle.cpfPayable : 45, jRec0 = regCpf0.jours != null ? regCpf0.jours : 60;
+        var jPay0 = +((regl0.controle || {}).cpfPayable) > 0 ? +regl0.controle.cpfPayable : 60, jRec0 = regCpf0.jours != null ? regCpf0.jours : 60;
         var joursDepuisFin = function (f) { var x = finCpf(f); return x ? Math.floor((+jourArrete - +x) / 86400000) : null; };
         LIGNES.forEach(function (L) {
-            if (L.code === 'edof-3-attente') {
-                // Facture déposée : à rendre payable jusqu'à fin de formation + 60 jours, à relancer ensuite.
-                L.admis = function (f) { var j = joursDepuisFin(f); return j == null ? ['adv', 'rec'] : j < jRec0 ? ['ctl', 'adv'] : ['rec']; };
-                L.lib = 'Rendre payable, puis Relancer après fin de formation + ' + jRec0 + ' jours';
+            if (/^edof-(2a|2b|3)-/.test(L.code)) {
+                // LA RÈGLE CPF : jusqu'à fin de formation + 60 jours, la facture suit son parcours normal, elle est sous contrôle ;
+                // au-delà, elle est à rendre payable (le CPF n'a pas de recouvrement).
+                L.admis = function (f) { var j = joursDepuisFin(f); return j == null ? ['adv'] : j < jRec0 ? ['ctl'] : ['adv']; };
+                L.lib = 'Sous contrôle jusqu’à fin de formation + ' + jRec0 + ' jours, puis Rendre payable';
             } else { var adm = [L.att]; L.admis = function () { return adm; }; L.lib = (COLS.filter(function (c) { return c.k === L.att; })[0] || {}).n; }
         });
         var cellule = function (l, titre, code, attendue, mal) { if (!l.length) return '<td class="n v3-vide' + (attendue ? ' v3-attendue' : '') + '">—</td>';
@@ -1357,7 +1358,7 @@
         var regleCpf = (st.rules || []).filter(function (r) { return r.key === 'CPF'; })[0] || {};
         var delaiCpf = regleCpf.jours != null ? regleCpf.jours : 60;
         var reglagesV3 = (G.LioraV3Regles && G.LioraV3Regles.reglages && G.LioraV3Regles.reglages()) || {};
-        var delaiPayable = +((reglagesV3.controle || {}).cpfPayable) > 0 ? +reglagesV3.controle.cpfPayable : 45;
+        var delaiPayable = +((reglagesV3.controle || {}).cpfPayable) > 0 ? +reglagesV3.controle.cpfPayable : 60;
         var jourRef = (st.filtres && st.filtres.dateRef && R.parseDate(st.filtres.dateRef)) || new Date();
         // L'étape attendue d'après la date de fin de formation : sous contrôle, puis rendre payable, puis recouvrement.
         var attendue = function (f) { var fin = finCpf(f); if (!fin) return null;
