@@ -1412,9 +1412,34 @@
             ['Dossier introuvable dans EDOF', 'Ni le numéro de dossier ni le nom de l’apprenant ne permettent de retrouver le dossier dans EDOF.', lots.introuvable, 'dossier-introuvable'],
             ['Dossier EDOF retrouvé par déduction — à confirmer', 'Monday ne porte pas le numéro de dossier. Le dossier a été retrouvé par un nom proche, par le choix du dossier non annulé parmi plusieurs au même nom, ou par des dates de session et un montant identiques.',
                 tous.filter(function (f) { return f.edofDossier && (f.dossierParDates || f.dossierNomProche || f.dossierChoisiParmi); }), 'dossier-deduit'],
-            ['Facture non annulée sur dossier CPF annulé, sans dossier de remplacement', 'Le dossier EDOF est annulé ou refusé, l’apprenant n’a aucun autre dossier valide dans EDOF, et la facture n’est ni payée ni annulée par un avoir : elle est toujours dans Monday. À annuler, ou à refaire hors CPF.',
+            ['Dossier CPF annulé — facture en cours', 'Le dossier EDOF est annulé ou refusé, l’apprenant n’a aucun autre dossier valide dans EDOF, et la facture n’est ni payée ni annulée par un avoir : elle est toujours dans Monday. À annuler, ou à refaire hors CPF.',
                 lots.annuleAutreFacture.concat(lots.annuleSeul), 'dossier-annule-sans-autre']
         ];
+        // FACTURES MANQUANTES D'APRÈS EDOF : un dossier EDOF valide, dont la session est terminée, et pour lequel on ne trouve
+        // aucune facture dans Monday (payées comprises), ni par le numéro de dossier ni par le nom de l'apprenant.
+        // Seules les sessions finies depuis le 01/01/2025 sont retenues : avant, les factures ne sont pas toutes dans Monday.
+        var carteDossiersSansFacture = function () {
+            if (!EDOF || !EDOF.dossiers || !G.__dossiersSansFacture) return '';
+            var retenus = G.__dossiersSansFacture;
+            var chiffres = function (x) { return String(x || '').replace(/\D/g, ''); }, parDos = {}, parNom = {};
+            (st.factures || []).forEach(function (f) { var d = chiffres(f.numeroDossier || (f.edofDossier && f.edofDossier.numero) || (f.edof && f.edof.dossier)); if (d) parDos[d] = 1;
+                [f.apprenant, f.client].forEach(function (n) { var k = n && n !== '—' ? nomCle(n) : ''; if (k) parNom[k] = 1; }); });
+            var lignesDe = function (k) { return ((EDOF.parDossier || {})[String(k).replace(/\s+/g, '')] || []).map(function (n) { return EDOF.factures[I.factureKey(n)]; }).filter(Boolean); };
+            var debutSuivi = new Date(2025, 0, 1), liste = [];
+            Object.keys(EDOF.dossiers).forEach(function (k) { var d = EDOF.dossiers[k]; if (!retenus[chiffres(k)] || !d || /annul|refus|non r[ée]alis/i.test(d[0] || '')) return;
+                var fin = d[2] && R.parseDate(d[2]); if (!fin || +fin >= +jourArrete || +fin < +debutSuivi) return;
+                if (parDos[chiffres(k)] || (d[7] && parNom[d[7]])) return;
+                var v = lignesDe(k).filter(function (y) { return y[2] === 'Versé'; }), tv = v.reduce(function (t, y) { return t + (+y[0] || 0); }, 0);
+                liste.push({ numero: 'Dossier EDOF ' + k, cle: 'EDOFDOS' + k, client: d[7] || '—', apprenant: d[7] || '', board: 'EDOF — aucune facture dans Monday', groupe: d[0], financement: 'CPF',
+                    montant: d[3] || 0, resteDu: d[4] != null ? d[4] : (d[3] || 0), numeroDossier: k, dateDebutFormation: d[1] ? R.parseDate(d[1]) : null, dateFinFormation: fin,
+                    edofDossier: { numero: k, statut: d[0], debut: d[1], fin: d[2], montantFormation: d[3], montantFacturable: d[4], derniereAction: d[5], controle: d[6] },
+                    __motif: v.length ? 'EDOF a versé ' + Math.round(tv).toLocaleString('fr-FR') + ' € : aucune facture trouvée' : 'Aucune facture trouvée, aucun versement EDOF', __autresMotifs: [] }); });
+            if (!liste.length) return '';
+            liste.sort(function (a, b) { return +b.dateFinFormation - +a.dateFinFormation; });
+            var i = poser(liste, 'Factures manquantes d’après les dossiers EDOF', 'Dossiers EDOF valides (ni annulés ni refusés), session terminée depuis le 01/01/2025, pour lesquels aucune facture n’est trouvée ni dans Sellsy ni dans Monday, payées comprises, ni par le numéro de dossier ni par le nom de l’apprenant. Un nom saisi différemment peut faire croire à tort qu’il manque une facture.', 'dossiers-edof-sans-facture');
+            EDOF_LOTS[i].motifs = true;
+            return '<span class="v3-important-carte"><span class="v3-important-nb">' + nbLien(liste, i) + '</span><span class="v3-important-lib">Factures manquantes d’après les dossiers EDOF</span>'
+                + '<span class="op-pied">' + eur0(liste) + exp(liste, i) + '</span></span>'; };
         // UNE FACTURE, UN MOTIF. Chaque facture est rangée sous son motif le plus important (l'ordre ci-dessous) ;
         // ses autres motifs éventuels sont gardés à côté. Les nombres s'additionnent donc sans doublon.
         // Les cinq motifs que l'utilisatrice juge les plus importants passent en premier.
@@ -1456,7 +1481,7 @@
             var i = poser(v[2], 'Important — ' + v[0], v[1], 'a-reverifier-important-' + k); EDOF_LOTS[i].motifs = true;
             if (!v[2].length && k !== 'doublon-possible') return '';
             return '<span class="v3-important-carte' + (v[2].length ? '' : ' vide') + '"><span class="v3-important-nb">' + nbLien(v[2], i) + '</span><span class="v3-important-lib">' + esc(v[0]) + '</span>'
-                + '<span class="op-pied">' + (v[2].length ? eur0(v[2]) + exp(v[2], i) : 'aucune') + '</span></span>'; }).join('') + carteContentieux(nonVersees, 'CPF') + '</div>';
+                + '<span class="op-pied">' + (v[2].length ? eur0(v[2]) + exp(v[2], i) : 'aucune') + '</span></span>'; }).join('') + carteContentieux(nonVersees, 'CPF') + carteDossiersSansFacture() + '</div>';
         var aVerifier = bandeau + '<p class="v3-averif-boutons"><b>' + toutes.length.toLocaleString('fr-FR') + ' factures à revérifier</b> (' + eur0(toutes) + '), signalées en rouge dans les vignettes. '
             + '<button type="button" class="btn btn-ghost btn-sm" data-edof-lot="' + iToutes + '">Voir la liste triée par motif</button> '
             + '<button type="button" class="btn btn-ghost btn-sm" data-edof-export="' + iToutes + '">Exporter le tout (Excel)</button></p>';
@@ -1476,6 +1501,12 @@
         // vont dans « Corriger », avant toute autre règle. Les dossiers introuvables ou annulés y vont déjà par leur ligne EDOF.
         [['doublon-possible', 'Doublon possible : même nom et même montant sur une autre facture'], ['doublon-dossier', 'Même dossier CPF sur plusieurs factures non payées']].forEach(function (d) {
             var v = VERIFS.filter(function (x) { return x[3] === d[0]; })[0]; if (v) v[2].forEach(function (f) { if (!f.paye && !f.edofVerse) { f.__corAdv = d[1]; placer(f, 'cor', d[1]); } }); });
+        // « FACTURE À TRAITER », PARCOURS CLASSIQUE : une facture de ce groupe dont la fin de formation + 60 jours n'est pas
+        // dépassée, et qui n'est pas potentiellement à annuler ou à modifier (doublon, dossier introuvable, annulé, rejet),
+        // suit le circuit normal : elle est « Sous contrôle ».
+        var aCorriger = {}; [lots.introuvable, lots.annuleDossierEtFacture, lots.annuleDossierSansFacture, lots.annuleAutreFacture, lots.annuleSeul, lots.rejet].forEach(function (l) { (l || []).forEach(function (f) { aCorriger[f.cle || f.numero] = 1; }); });
+        ouvertes.forEach(function (f) { if (f.paye || f.soldeeParAvoir || aCorriger[f.cle || f.numero] || !/factures?\s+[àa]\s+traiter/i.test(String(f.groupe || ''))) return;
+            var j = joursDepuisFin(f); if (j != null && j < jRec0) placer(f, 'ctl', 'Facture à Traiter, parcours classique : fin de formation + ' + jRec0 + ' jours non dépassée'); });
         LIGNES.forEach(function (L) { var adv = /^edof-(0|1|4)/.test(L.code); L.l.forEach(function (f) { var adm = L.admis(f), m = colDe(f); if (adv && !vues[f.cle || f.numero]) f.__corAdv = L.n; placer(f, adm.indexOf(m) >= 0 ? m : (adm.indexOf(L.att) >= 0 ? L.att : adm[adm.length - 1]), L.n); }); });
         ouvertes.forEach(function (f) { if (f.soldeeParAvoir && !f.paye) placer(f, 'cor', 'Annulée par un avoir, encore dans Monday'); else placer(f, colDe(f), ''); });   // celles qu'aucune ligne EDOF ne décrit gardent leur étape Monday
         monterParcours();
@@ -1556,6 +1587,8 @@
         // le contrôle Sellsy ne doit pas les croire absentes.
         var tech = await lireJson('donnees/techniques.json');
         G.__lignesTechniques = null; if (tech && tech.factures) { G.__lignesTechniques = { releve: tech.releve, par: {} }; Object.keys(tech.factures).forEach(function (n) { G.__lignesTechniques.par[I.factureKey(n)] = tech.factures[n]; }); }
+        var dsf = await lireJson('donnees/dossiers-sans-facture.json');
+        G.__dossiersSansFacture = null; if (dsf && dsf.dossiers) { G.__dossiersSansFacture = {}; dsf.dossiers.forEach(function (k) { G.__dossiersSansFacture[String(k).replace(/\D/g, '')] = 1; }); }
         var opcoPub = await lireJson('donnees/opco.json');
         if (opcoPub && opcoPub.factures) { OPCO_PAR_CLE = {}; Object.keys(opcoPub.factures).forEach(function (n) { OPCO_PAR_CLE[I.factureKey(n)] = opcoPub.factures[n]; }); }
         var edof = await lireJson('donnees/edof.json');

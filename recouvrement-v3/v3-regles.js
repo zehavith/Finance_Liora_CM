@@ -480,7 +480,7 @@
                 ['EDOF a versé exactement le montant de la facture, rien de pointé', '« Facture En traitement Comptabilité ».'],
                 ['EDOF a versé un autre montant que la facture', '« Facture à Traiter », avec un commentaire qui explique l’écart.'],
                 ['Doublon possible', '« Facture à Traiter » dans Monday, pour que le service ADV confirme ; dans le suivi, étape « Corriger », service ADV.']
-            ]) + '<p class="op-pied">La date de fin de formation retenue est la plus tardive des deux : celle de Monday et celle du dossier EDOF. Dans le suivi, les doublons possibles, les dossiers introuvables et les factures rejetées comptent dans « Corriger », traités par le service ADV et non par la comptabilité. Ces règles sont un rappel : elles ne se règlent pas ici.</p>');
+            ]) + '<p class="op-pied">La date de fin de formation retenue est la plus tardive des deux : celle de Monday et celle du dossier EDOF. Dans le suivi, une facture du groupe « Facture à Traiter » qui suit le parcours classique (fin de formation + 60 jours non dépassée, ni à annuler ni à modifier) compte en « Sous contrôle ». Les doublons possibles, les dossiers introuvables et les factures rejetées comptent dans « Corriger », traités par le service ADV et non par la comptabilité. Ces règles sont un rappel : elles ne se règlent pas ici.</p>');
     }
     function blocRangementPerso() {
         return bloc('rangementPerso', 'Financement personnel : ce qui est à rendre payable, à relancer, sous contrôle', '8 règles', 'lecture seule',
