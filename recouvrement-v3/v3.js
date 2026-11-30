@@ -1916,17 +1916,43 @@
                     for (var i = 0; i < morceaux.length && !f; i++) { var n = String(morceaux[i] || '').trim().split(/\s/)[0].toUpperCase(); if (n) f = index[n]; } }
                 return f ? [f.apprenant, f.numeroDossier, (f.edofDossier || {}).numero, f.client].filter(Boolean).join(' ') : '';
             };
+            // TRI ET FILTRE PAR COLONNE : dans chaque liste, deux menus quand la colonne existe — le point à revérifier
+            // et le groupe Monday. Choisir une valeur ne garde que ses lignes ; un bouton regroupe les lignes par cette colonne.
+            var TRIS = [['Point à revérifier', /point [àa] rev[ée]rifier/i], ['Groupe Monday', /^groupe monday/i], ['Tableau Monday', /^tableau monday/i]];
+            var barre = document.createElement('p'); barre.className = 'v3-tri-liste'; barre.hidden = true;
+            var colonne = function (re) { var ths = corps.querySelectorAll('thead th'); for (var i = 0; i < ths.length; i++) if (re.test(ths[i].textContent.trim())) return i; return -1; };
+            var valeur = function (tr, i) { var c = tr.children[i]; return c ? c.textContent.trim().replace(/\s+/g, ' ') : ''; };
+            var choix = {}, signature = '';
+            var monterTris = function () {
+                var lignes = [].slice.call(corps.querySelectorAll('tbody tr')), sig = titre.textContent + '|' + lignes.length + '|' + corps.querySelectorAll('thead th').length;
+                if (sig === signature) return; signature = sig; choix = {}; barre.innerHTML = '';
+                TRIS.forEach(function (t) { var i = colonne(t[1]); if (i < 0) return; var cpt = {}; lignes.forEach(function (tr) { var v = valeur(tr, i) || '—'; cpt[v] = (cpt[v] || 0) + 1; });
+                    var vals = Object.keys(cpt).sort(function (a, b) { return cpt[b] - cpt[a] || a.localeCompare(b); }); if (vals.length < 2) return;
+                    var lab = document.createElement('label'); lab.textContent = t[0] + ' : ';
+                    var sel = document.createElement('select'); sel.className = 'v3-circuit-choix'; sel.setAttribute('aria-label', 'Filtrer par ' + t[0]);
+                    sel.innerHTML = '<option value="">tous — ' + lignes.length + '</option>' + vals.map(function (v) { return '<option value="' + esc(v) + '">' + esc(v.length > 70 ? v.slice(0, 68) + '…' : v) + ' — ' + cpt[v] + '</option>'; }).join('');
+                    sel.onchange = function () { choix[i] = sel.value; filtrer(); };
+                    var tri = document.createElement('button'); tri.type = 'button'; tri.className = 'btn btn-ghost btn-sm'; tri.textContent = 'Trier'; tri.title = 'Regrouper les lignes par ' + t[0];
+                    tri.onclick = function () { var tb = corps.querySelector('tbody'); if (!tb) return; signature = ''; var ls = [].slice.call(tb.querySelectorAll('tr'));
+                        ls.sort(function (a, b) { return valeur(a, i).localeCompare(valeur(b, i)); }).forEach(function (tr) { tb.appendChild(tr); }); signature = titre.textContent + '|' + ls.length + '|' + corps.querySelectorAll('thead th').length; };
+                    lab.appendChild(sel); barre.appendChild(lab); barre.appendChild(tri); });
+                barre.hidden = !barre.children.length;
+                if (!barre.hidden && barre.parentNode !== corps) corps.insertBefore(barre, corps.firstChild);
+            };
             var filtrer = function () {
-                var q = R.norm(champ.value || ''), lignes = corps.querySelectorAll('tbody tr'), vus = 0;
+                var q = R.norm(champ.value || ''), lignes = corps.querySelectorAll('tbody tr'), vus = 0, actifs = Object.keys(choix).filter(function (i) { return choix[i]; });
                 lignes.forEach(function (tr) { if (q && tr.dataset.v3Plus == null) tr.dataset.v3Plus = R.norm(plus(tr));
-                    var ok = !q || R.norm(tr.textContent).indexOf(q) >= 0 || (tr.dataset.v3Plus || '').indexOf(q) >= 0; tr.hidden = !ok; if (ok) vus++; });
-                compte.textContent = q ? vus + ' sur ' + lignes.length : '';
+                    var ok = !q || R.norm(tr.textContent).indexOf(q) >= 0 || (tr.dataset.v3Plus || '').indexOf(q) >= 0;
+                    if (ok) ok = actifs.every(function (i) { return (valeur(tr, +i) || '—') === choix[i]; });
+                    tr.hidden = !ok; if (ok) vus++; });
+                compte.textContent = (q || actifs.length) ? vus + ' sur ' + lignes.length : '';
             };
             champ.addEventListener('input', filtrer);
             new MutationObserver(function () {
                 if (titre.textContent !== dernierTitre) { dernierTitre = titre.textContent; champ.value = ''; }
                 boite.hidden = corps.querySelectorAll('tbody tr').length < 6;
-                filtrer();
+                if (!corps.contains(barre) || barre.parentNode !== corps) signature = '';
+                monterTris(); filtrer();
             }).observe(corps, { childList: true, subtree: true });
         };
         brancherRecherche();
