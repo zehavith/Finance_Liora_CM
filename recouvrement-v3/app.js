@@ -5754,7 +5754,8 @@
         const parCle = Object.fromEntries(buckets.map(b => [b.key, b]));
         const lotDe = cles => cles.flatMap(k => (parCle[k] && parCle[k].items) || []);
         const resteDe = f => (f.resteDu != null && f.resteDu > 0) ? f.resteDu : (f.montant || 0);
-        const totalise = items => ({ items, nb: items.length, euros: X.sum(items, f => f.montant || 0) });
+        // Ce qui reste à encaisser, comme dans l'onglet Opérationnel : le reste dû quand il est connu, sinon le montant.
+        const totalise = items => ({ items, nb: items.length, euros: X.sum(items, f => (f.resteDu != null && isFinite(f.resteDu)) ? f.resteDu : (f.montant || 0)) });
 
         const VIEUX = ['m12_18', 'm18_24', 'm24_36', 'm36_48', 'm48p'];
         const nonEchuBrut = lotDe(['nonEchu']);
