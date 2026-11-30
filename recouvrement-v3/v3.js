@@ -1748,7 +1748,11 @@
         BILAN.edof = 0; BILAN.edofDossiers = 0; BILAN.edofDates = 0;
         if (!EDOF) return;
         factures.forEach(function (f) {
-            var e = f.cle && EDOF.factures[f.cle];
+            // Une facture se classe d'après SON financement. Un dossier CPF au nom de l'apprenant, ou une facture EDOF du même
+            // numéro, ne fait pas d'une facture personnelle, entreprise, Région ou Transitions Pro une facture CPF :
+            // EDOF ne s'applique qu'aux factures CPF (financement CPF ou tableau CPF).
+            var factCpf = f.financement === 'CPF' || /cpf/i.test(String(f.board || ''));
+            var e = factCpf && f.cle && EDOF.factures[f.cle];
             f.edof = null;
             if (e) {
                 f.edof = { montant: e[0], date: e[1], statut: e[2], dossier: e[3], controle: !!e[5] };
@@ -1763,7 +1767,7 @@
             }
             // Le dossier EDOF de la facture : par son numéro, sinon par le nom de l'apprenant quand il n'y a pas d'ambiguïté.
             var dossier = String(f.numeroDossier || (f.edof && f.edof.dossier) || '').replace(/\s+/g, '');
-            var estCpf = f.financement === 'CPF' || /cpf/i.test(String(f.board || '')) || !!f.edof;
+            var estCpf = factCpf;
             if (estCpf && (!dossier || !EDOF.dossiers[dossier]) && f.apprenant) {
                 var cands = EDOF.parNom[nomCle(f.apprenant)] || [];
                 if (cands.length > 1 && f.montant) { var memeMontant = cands.filter(function (k) { var x = EDOF.dossiers[k]; return Math.abs((x[4] != null ? x[4] : x[3] || 0) - f.montant) <= 1; }); if (memeMontant.length === 1) cands = memeMontant; }
