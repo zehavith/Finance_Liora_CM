@@ -1417,7 +1417,7 @@
         ];
         // FACTURES MANQUANTES D'APRÈS EDOF : un dossier EDOF valide, dont la session est terminée, et pour lequel on ne trouve
         // aucune facture dans Monday (payées comprises), ni par le numéro de dossier ni par le nom de l'apprenant.
-        // Seules les sessions finies depuis le 01/01/2025 sont retenues : avant, les factures ne sont pas toutes dans Monday.
+        // Seules les sessions commencées depuis le 01/09/2023 sont retenues : c'est le début de la facturation dans Sellsy.
         var carteDossiersSansFacture = function () {
             if (!EDOF || !EDOF.dossiers || !G.__dossiersSansFacture) return '';
             var retenus = G.__dossiersSansFacture;
@@ -1425,9 +1425,9 @@
             (st.factures || []).forEach(function (f) { var d = chiffres(f.numeroDossier || (f.edofDossier && f.edofDossier.numero) || (f.edof && f.edof.dossier)); if (d) parDos[d] = 1;
                 [f.apprenant, f.client].forEach(function (n) { var k = n && n !== '—' ? nomCle(n) : ''; if (k) parNom[k] = 1; }); });
             var lignesDe = function (k) { return ((EDOF.parDossier || {})[String(k).replace(/\s+/g, '')] || []).map(function (n) { return EDOF.factures[I.factureKey(n)]; }).filter(Boolean); };
-            var debutSuivi = new Date(2025, 0, 1), liste = [];
+            var debutSuivi = new Date(2023, 8, 1), liste = [];   // début de la facturation Sellsy
             Object.keys(EDOF.dossiers).forEach(function (k) { var d = EDOF.dossiers[k]; if (!retenus[chiffres(k)] || !d || /annul|refus|non r[ée]alis/i.test(d[0] || '')) return;
-                var fin = d[2] && R.parseDate(d[2]); if (!fin || +fin >= +jourArrete || +fin < +debutSuivi) return;
+                var fin = d[2] && R.parseDate(d[2]), deb = d[1] && R.parseDate(d[1]); if (!fin || +fin >= +jourArrete || !deb || +deb < +debutSuivi) return;
                 if (parDos[chiffres(k)] || (d[7] && parNom[d[7]])) return;
                 var v = lignesDe(k).filter(function (y) { return y[2] === 'Versé'; }), tv = v.reduce(function (t, y) { return t + (+y[0] || 0); }, 0);
                 liste.push({ numero: 'Dossier EDOF ' + k, cle: 'EDOFDOS' + k, client: d[7] || '—', apprenant: d[7] || '', board: 'EDOF — aucune facture dans Monday', groupe: d[0], financement: 'CPF',
@@ -1436,7 +1436,7 @@
                     __motif: v.length ? 'EDOF a versé ' + Math.round(tv).toLocaleString('fr-FR') + ' € : aucune facture trouvée' : 'Aucune facture trouvée, aucun versement EDOF', __autresMotifs: [] }); });
             if (!liste.length) return '';
             liste.sort(function (a, b) { return +b.dateFinFormation - +a.dateFinFormation; });
-            var i = poser(liste, 'Factures manquantes d’après les dossiers EDOF', 'Dossiers EDOF valides (ni annulés ni refusés), session terminée depuis le 01/01/2025, pour lesquels aucune facture n’est trouvée ni dans Sellsy ni dans Monday, payées comprises, ni par le numéro de dossier ni par le nom de l’apprenant. Un nom saisi différemment peut faire croire à tort qu’il manque une facture.', 'dossiers-edof-sans-facture');
+            var i = poser(liste, 'Factures manquantes d’après les dossiers EDOF', 'Dossiers EDOF valides (ni annulés ni refusés), session commencée depuis le 01/09/2023 (début de la facturation Sellsy) et terminée, pour lesquels aucune facture n’est trouvée ni dans Sellsy, ni dans Pennylane, ni dans Monday : ni par le numéro de dossier, ni par le nom de l’apprenant, ni par le montant et les dates. Un nom saisi différemment peut faire croire à tort qu’il manque une facture.', 'dossiers-edof-sans-facture');
             EDOF_LOTS[i].motifs = true;
             return '<span class="v3-important-carte"><span class="v3-important-nb">' + nbLien(liste, i) + '</span><span class="v3-important-lib">Factures manquantes d’après les dossiers EDOF</span>'
                 + '<span class="op-pied">' + eur0(liste) + exp(liste, i) + '</span></span>'; };
