@@ -384,7 +384,7 @@
             + champ + '">Enregistrer</button></span></td>';
     }
 
-    const LIGNES_MAX = 300;
+    const LIGNES_MAX = 2000;
     function montrerLot(l) {
         const its = l.its.slice().sort((a, b) => montantDe(b) - montantDe(a));
         const comp = composition(its);

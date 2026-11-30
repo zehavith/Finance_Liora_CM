@@ -768,8 +768,8 @@
         if (a1('__autresFactures')) cols.push({ key: '__autresFactures', label: 'Autre facture Monday de l’apprenant', width: '280px', format: function (v) { return liste(v) || '—'; } });
         var somme = l.its.reduce(function (t, f) { return t + (f.montant || 0); }, 0);
         u.modal(l.titre, '<p class="pil-note">' + l.its.length.toLocaleString('fr-FR') + ' facture' + (l.its.length > 1 ? 's' : '') + ' · ' + Math.round(somme).toLocaleString('fr-FR') + ' €. ' + esc(l.note || '')
-            + (l.its.length > 400 ? ' Les 400 premières sont affichées ; l’export les donne toutes.' : '') + '</p><div class="table-wrap-tall v3-table-libre">'
-            + u.table(cols, l.its.slice(0, 400), { vide: 'Aucune facture.' }) + '</div>',
+            + (l.its.length > 2000 ? ' Les 2 000 premières sont affichées ; l’export les donne toutes.' : '') + '</p><div class="table-wrap-tall v3-table-libre">'
+            + u.table(cols, l.its.slice(0, 2000), { vide: 'Aucune facture.' }) + '</div>',
             [{ label: 'Exporter cette liste (Excel)', action: function () { exporterControle({ code: l.code, items: l.its }); } }, { label: 'Fermer' }], { large: true });
         // Si la fenêtre ne sait pas porter un bouton d'action, l'export est ajouté à la main.
         setTimeout(function () { var pied = document.querySelector('#modal-overlay .modal-foot'); if (!pied) return;
@@ -803,7 +803,7 @@
         var somme = its.reduce(function (t, f) { return t + (f.montant || 0); }, 0);
         u.modal(l.titre, '<p class="pil-note">' + its.length.toLocaleString('fr-FR') + ' facture' + (its.length > 1 ? 's' : '') + ' · ' + Math.round(somme).toLocaleString('fr-FR') + ' €. '
             + 'Pour chaque facture : le dossier qu’elle porte (annulé ou refusé), le nouveau dossier trouvé au nom du même apprenant, et son montant.</p><div class="table-wrap-tall v3-table-libre">'
-            + u.table(cols, its.slice(0, 400), { vide: 'Aucune facture.' }) + '</div>', [{ label: 'Fermer' }], { large: true });
+            + u.table(cols, its.slice(0, 2000), { vide: 'Aucune facture.' }) + '</div>', [{ label: 'Fermer' }], { large: true });
         setTimeout(function () { var pied = document.querySelector('#modal-overlay .modal-foot'); if (!pied || pied.querySelector('.v3-export-lot')) return;
             var e = document.createElement('button'); e.type = 'button'; e.className = 'btn btn-ghost btn-sm v3-export-lot'; e.textContent = 'Exporter cette liste (Excel)';
             e.onclick = function () { exporterControle({ code: l.code, items: its }); }; pied.insertBefore(e, pied.firstChild); }, 60);
@@ -1497,7 +1497,11 @@
         var placer = function (f, etape, situation) { var id = f.cle || f.numero; if (vues[id]) return; vues[id] = 1;
             if (etape === 'rec') etape = 'adv';
             var m = colDe(f); if (m === 'rec') m = 'adv'; (REPART[etape] = REPART[etape] || []).push(f);
-            if (m !== etape) { f.__attendu = (situation ? situation + ' → ' : '') + 'dans Monday : « ' + (nomCol[m] || m) + ' »'; if (!f.__motif) { f.__motif = 'Étape Monday différente de l’étape EDOF'; f.__autresMotifs = f.__autresMotifs || []; } ailleurs[etape].push(f); } };
+            // Une facture n'est « rangée ailleurs » que si son groupe Monday ne convient pas à son étape, d'après les règles
+            // de rangement du service Recouvrement (un même groupe peut servir à plusieurs étapes).
+            var g = String(f.groupe || ''), convient = { ctl: /factures? en cours|service fait valid|facture d[ée]pos[ée]e|[àa] traiter/i, adv: /[àa] traiter|recouvrement|service fait valid|facture d[ée]pos[ée]e/i,
+                cor: /annuler|[àa] traiter|comptabilit|remboursement/i, fin: /recouvrement|[àa] traiter/i }[etape];
+            if (m !== etape && !(convient && convient.test(g))) { f.__attendu = (situation ? situation + ' → ' : '') + 'dans Monday : « ' + (g || nomCol[m] || m) + ' »'; if (!f.__motif) { f.__motif = 'Étape Monday différente de l’étape EDOF'; f.__autresMotifs = f.__autresMotifs || []; } ailleurs[etape].push(f); } };
         // DOSSIER SOUS CONTRÔLE EDOF : la Caisse des Dépôts contrôle le dossier, les paiements sont suspendus. La facture
         // non payée va en « Clôture », avant toute autre règle.
         nonVersees.forEach(function (f) { if ((f.edofDossier && f.edofDossier.controle) || (f.edof && f.edof.controle)) placer(f, 'fin', 'Dossier sous contrôle EDOF'); });
