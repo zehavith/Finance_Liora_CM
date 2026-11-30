@@ -989,7 +989,7 @@
                 var g = gclDe(f); return !(g && (g.etat === 'rejet' || g.etat === 'arrete')); };
             var horsGcl = hors.filter(function (f) { return echue(f) && gclValide(f); });
             var horsEchues = hors.filter(function (f) { return echue(f) && !gclValide(f); }), n = 1;
-            var parEtape = {}, tuiles = vignette(n++, REPART ? REPART.ctl : hors.filter(function (f) { return !echue(f); }).concat(horsGcl), 'Sous contrôle', REPART ? 'D’après EDOF : session en cours, rien à réclamer pour l’instant.' : 'Avant échéance, dans aucune étape du circuit' + (horsGcl.length ? ', ou sous prélèvement GoCardless validé (' + horsGcl.length + ')' : '') + '.', 'rien à faire pour l’instant', 'sous-controle');
+            var parEtape = {}, tuiles = vignette(n++, REPART ? REPART.ctl : hors.filter(function (f) { return !echue(f); }).concat(horsGcl), 'Sous contrôle', REPART ? 'D’après EDOF : session en cours, rien à réclamer pour l’instant.' : 'Avant échéance, dans aucune étape du circuit' + (horsGcl.length ? ', ou sous prélèvement GoCardless validé (' + horsGcl.length + ')' : '') + '.', REPART ? 'Service ADV' : 'rien à faire pour l’instant', 'sous-controle');
             (OPX.CIRCUIT || []).forEach(function (e) {
                 var lot = dans(e.k), quoi = 'Groupes Monday de l’étape « ' + e.n + ' » (' + e.svc + ').';
                 var qui = e.svc + ' · cible ' + e.cible + ' j';
@@ -1512,7 +1512,8 @@
         ouvertes.forEach(function (f) { if (f.paye || f.soldeeParAvoir || aCorriger[f.cle || f.numero] || !/factures?\s+[àa]\s+traiter/i.test(String(f.groupe || ''))) return;
             var j = joursDepuisFin(f); if (j != null && j < jRec0) placer(f, 'ctl', 'Facture à Traiter, parcours classique : fin de formation + ' + jRec0 + ' jours non dépassée'); });
         LIGNES.forEach(function (L) { var adv = /^edof-(0|1|4)/.test(L.code); L.l.forEach(function (f) { var adm = L.admis(f), m = colDe(f); if (adv && !vues[f.cle || f.numero]) f.__corAdv = L.n; placer(f, adm.indexOf(m) >= 0 ? m : (adm.indexOf(L.att) >= 0 ? L.att : adm[adm.length - 1]), L.n); }); });
-        ouvertes.forEach(function (f) { if (f.soldeeParAvoir && !f.paye) placer(f, 'cor', 'Annulée par un avoir, encore dans Monday'); else placer(f, colDe(f), ''); });   // celles qu'aucune ligne EDOF ne décrit gardent leur étape Monday
+        // Une facture qu'aucune information EDOF ne décrit va en « Corriger », à traiter par le service ADV.
+        ouvertes.forEach(function (f) { if (f.soldeeParAvoir && !f.paye) placer(f, 'cor', 'Annulée par un avoir, encore dans Monday'); else if (f.paye) placer(f, 'cor', ''); else { if (!vues[f.cle || f.numero]) f.__corAdv = 'Aucune information EDOF sur cette facture'; placer(f, 'cor', 'Aucune information EDOF sur cette facture'); } });   // celles qu'aucune ligne EDOF ne décrit gardent leur étape Monday
         monterParcours();
         var rougeCpf = {};
         COLS.forEach(function (c) { rougeCpf[c.k] = ligneRouge(ailleurs[c.k] || [], 'CPF — ' + c.n, 'circuit-cpf-' + c.k + '-mal-placees', true); });

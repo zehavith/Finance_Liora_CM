@@ -457,6 +457,7 @@
         cibles: ['Opérationnel', ''],
         exclus: ['toutes les pages qui lisent Monday : Tableau de bord, Opérationnel, Balance âgée, Financements, Factures', ''],
         etats: ['toutes les pages', ''],
+        circuitCpf: ['Opérationnel — carte « Circuit par financement », financement CPF', ''],
         rangementCpf: ['le rangement des factures CPF dans les groupes Monday', 'les chiffres de l’application'],
         rangementPerso: ['l’onglet Opérationnel, financement personnel, et le rangement dans Monday', ''],
         prudence: ['tout déplacement de facture dans Monday', 'les chiffres de l’application'],
@@ -481,6 +482,28 @@
                 ['EDOF a versé un autre montant que la facture', '« Facture à Traiter », avec un commentaire qui explique l’écart.'],
                 ['Doublon possible', '« Facture à Traiter » dans Monday, pour que le service ADV confirme ; dans le suivi, étape « Corriger », service ADV.']
             ]) + '<p class="op-pied">La date de fin de formation retenue est la plus tardive des deux : celle de Monday et celle du dossier EDOF. Le CPF n’a pas de recouvrement : dans le suivi, rien ne compte en « Relancer » pour ce financement, ces factures comptent en « Rendre payable ». Dans le suivi, une facture du groupe « Facture à Traiter » qui suit le parcours classique (fin de formation + 60 jours non dépassée, ni à annuler ni à modifier) compte en « Sous contrôle ». Les doublons possibles, les dossiers introuvables et les factures rejetées comptent dans « Corriger », traités par le service ADV et non par la comptabilité. Ces règles sont un rappel : elles ne se règlent pas ici.</p>');
+    }
+    function blocCircuitCpf() {
+        return bloc('circuitCpf', 'CPF : dans quelle étape du circuit va une facture', '13 cas, 3 règles générales', 'lecture seule',
+            '<p><b>Trois règles générales.</b></p>' + lexique([
+                ['Pas de « Relancer » pour le CPF', 'Il n’y a pas de recouvrement. Tout ce qui serait à relancer compte en « Rendre payable ».'],
+                ['Date de fin de formation', 'La plus tardive entre celle de Monday et celle du dossier EDOF.'],
+                ['Seuil', '60 jours après la fin de formation. Il n’y a plus de seuil à 45 jours.']
+            ]) + '<p><b>Les cas, dans l’ordre : le premier qui correspond l’emporte.</b></p>' + lexique([
+                ['1 · Dossier sous contrôle de la Caisse des Dépôts', 'Clôture.'],
+                ['2 · Doublon possible, ou même dossier sur plusieurs factures non payées', 'Corriger — service ADV.'],
+                ['3 · Groupe « Facture à Traiter », parcours classique (fin de formation + 60 jours non dépassée, ni à annuler ni à modifier)', 'Sous contrôle — service ADV.'],
+                ['4 · Dossier introuvable dans EDOF', 'Corriger — service ADV.'],
+                ['5 · Dossier annulé ou refusé dans EDOF', 'Corriger — service ADV.'],
+                ['6 · Facture rejetée par EDOF', 'Corriger — service ADV.'],
+                ['7 · Dossier en formation, session en cours', 'Sous contrôle — service ADV.'],
+                ['8 · Session terminée, service fait pas encore validé', 'Sous contrôle jusqu’à fin de formation + 60 jours, puis Rendre payable — service ADV.'],
+                ['9 · Service fait validé, facture pas encore déposée', 'Sous contrôle jusqu’à fin de formation + 60 jours, puis Rendre payable — service ADV.'],
+                ['10 · Facture déposée, en attente de règlement', 'Sous contrôle jusqu’à fin de formation + 60 jours, puis Rendre payable — service ADV.'],
+                ['11 · Facture versée par EDOF, ou payée en comptabilité, encore dans Monday', 'Corriger — comptabilité.'],
+                ['12 · Facture annulée par un avoir, encore dans Monday', 'Corriger — comptabilité.'],
+                ['13 · Aucune information EDOF sur la facture', 'Corriger — service ADV.']
+            ]) + '<p class="op-pied">Règles données par le service Recouvrement le 30/11/2026. Elles ne se règlent pas ici.</p>');
     }
     function blocRangementPerso() {
         return bloc('rangementPerso', 'Financement personnel : ce qui est à rendre payable, à relancer, sous contrôle', '8 règles', 'lecture seule',
@@ -534,7 +557,7 @@
             + famille('Balance âgée', 'Comment le reste dû est rangé par ancienneté et par financement.',
                 [blocTranches(st), blocClassement(st)])
             + famille('Circuit de l’onglet Opérationnel', 'Ce qui range une facture dans une vignette : Sous contrôle, Rendre payable, Relancer, Clôture, Corriger.',
-                [blocControle(), blocCpf(), blocGroupes(), blocCibles(), blocExclus()])
+                [blocControle(), blocCpf(), blocCircuitCpf(), blocGroupes(), blocCibles(), blocExclus()])
             + famille('Qualification des factures', 'Ce que veulent dire les états affichés partout dans l’application.',
                 [blocSources(), blocEtats()])
             + famille('Rangement dans Monday', 'Dans quel groupe Monday une facture doit se trouver, d’après les consignes du service Recouvrement (29/11/2026). L’application ne déplace rien d’elle-même.',
