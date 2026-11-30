@@ -1491,8 +1491,11 @@
         ouvertes.forEach(function (f) { f.__corAdv = null; });
         REPART = { ctl: [], adv: [], rec: [], fin: [], cor: [] };
         var vues = {}, ailleurs = { ctl: [], adv: [], rec: [], fin: [], cor: [] };
+        // LE CPF N'A PAS DE RECOUVREMENT : personne à relancer, la Caisse des Dépôts paie quand le dossier est en ordre.
+        // Ce qui serait « Relancer » compte donc en « Rendre payable », et la vignette « Relancer » reste vide.
         var placer = function (f, etape, situation) { var id = f.cle || f.numero; if (vues[id]) return; vues[id] = 1;
-            var m = colDe(f); (REPART[etape] = REPART[etape] || []).push(f);
+            if (etape === 'rec') etape = 'adv';
+            var m = colDe(f); if (m === 'rec') m = 'adv'; (REPART[etape] = REPART[etape] || []).push(f);
             if (m !== etape) { f.__attendu = (situation ? situation + ' → ' : '') + 'dans Monday : « ' + (nomCol[m] || m) + ' »'; if (!f.__motif) { f.__motif = 'Étape Monday différente de l’étape EDOF'; f.__autresMotifs = f.__autresMotifs || []; } ailleurs[etape].push(f); } };
         // DOSSIER SOUS CONTRÔLE EDOF : la Caisse des Dépôts contrôle le dossier, les paiements sont suspendus. La facture
         // non payée va en « Clôture », avant toute autre règle.
