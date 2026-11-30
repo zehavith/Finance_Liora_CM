@@ -1046,7 +1046,7 @@
             };
             var REPART_LIB = { adv: 'service fait à déclarer ou à faire valider, facture à déposer, ou déposée depuis moins de 60 jours après la fin de formation',
                 rec: 'facture déposée, fin de formation + 60 jours dépassée, toujours pas versée', fin: 'dossier sous contrôle de la Caisse des Dépôts, paiement suspendu',
-                cor: 'versée, payée ou annulée par avoir ; et les factures potentiellement à annuler : doublon possible, dossier introuvable, facture non annulée sur un dossier annulé, facture rejetée' };
+                cor: 'versée, payée ou annulée par avoir ; et les factures potentiellement à annuler : dossier introuvable, facture non annulée sur un dossier annulé, facture rejetée' };
             monterParcours();
         }
         if (CIRCUIT_FIN !== 'CPF' || !EDOF) {
@@ -1221,7 +1221,10 @@
             return 'encours'; };
         // La session du dossier est-elle terminée à la date d'arrêté ? (fin de session EDOF)
         var jourArrete = (st.filtres && st.filtres.dateRef && R.parseDate(st.filtres.dateRef)) || new Date();
-        var sessionFinie = function (f) { var d = f.edofDossier, x = d && d.fin && R.parseDate(d.fin); return !!x && +x < +jourArrete; };
+        // LA DATE DE FIN DE FORMATION d'une facture CPF est la plus tardive des deux : celle de Monday et celle du dossier EDOF.
+        var finCpf = function (f) { var a = f.dateFinFormation && R.parseDate(f.dateFinFormation), d = f.edofDossier, b = d && d.fin && R.parseDate(d.fin);
+            if (a && isNaN(+a)) a = null; if (b && isNaN(+b)) b = null; return a && b ? (+a > +b ? a : b) : (a || b || null); };
+        var sessionFinie = function (f) { var x = finCpf(f); return !!x && +x < +jourArrete; };
         var lots = {
             rien: nonVersees.filter(function (f) { return !f.edof && !f.edofAvance; }),
             avance: nonVersees.filter(function (f) { return !f.edof && f.edofAvance; }),
@@ -1318,7 +1321,7 @@
         var regCpf0 = (st.rules || []).filter(function (r0) { return r0.key === 'CPF'; })[0] || {};
         var regl0 = (G.LioraV3Regles && G.LioraV3Regles.reglages && G.LioraV3Regles.reglages()) || {};
         var jPay0 = +((regl0.controle || {}).cpfPayable) > 0 ? +regl0.controle.cpfPayable : 45, jRec0 = regCpf0.jours != null ? regCpf0.jours : 60;
-        var joursDepuisFin = function (f) { var x = f.dateFinFormation && R.parseDate(f.dateFinFormation); return x ? Math.floor((+jourArrete - +x) / 86400000) : null; };
+        var joursDepuisFin = function (f) { var x = finCpf(f); return x ? Math.floor((+jourArrete - +x) / 86400000) : null; };
         LIGNES.forEach(function (L) {
             if (L.code === 'edof-3-attente') {
                 // Facture déposée : à rendre payable jusqu'à fin de formation + 60 jours, à relancer ensuite.
@@ -1357,7 +1360,7 @@
         var delaiPayable = +((reglagesV3.controle || {}).cpfPayable) > 0 ? +reglagesV3.controle.cpfPayable : 45;
         var jourRef = (st.filtres && st.filtres.dateRef && R.parseDate(st.filtres.dateRef)) || new Date();
         // L'étape attendue d'après la date de fin de formation : sous contrôle, puis rendre payable, puis recouvrement.
-        var attendue = function (f) { var fin = f.dateFinFormation && R.parseDate(f.dateFinFormation); if (!fin) return null;
+        var attendue = function (f) { var fin = finCpf(f); if (!fin) return null;
             var j = Math.floor((+jourRef - +fin) / 86400000); return j < delaiPayable ? 'ctl' : j < delaiCpf ? 'adv' : 'rec'; };
         var etapeMonday = function (f) { var k = OPX.etapeDe(f); return cles[k] ? k : 'cours'; };
         var VERIFS = [
@@ -1468,11 +1471,15 @@
             if (m !== etape) { f.__attendu = (situation ? situation + ' → ' : '') + 'dans Monday : « ' + (nomCol[m] || m) + ' »'; if (!f.__motif) { f.__motif = 'Étape Monday différente de l’étape EDOF'; f.__autresMotifs = f.__autresMotifs || []; } ailleurs[etape].push(f); } };
         // DOSSIER SOUS CONTRÔLE EDOF : la Caisse des Dépôts contrôle le dossier, les paiements sont suspendus. La facture
         // non payée va en « Clôture », avant toute autre règle.
+        // LE GROUPE « FACTURE À TRAITER » de Monday compte en « Rendre payable », quelle que soit la situation EDOF :
+        // la facture y attend d'être traitée par le service ADV.
+        ouvertes.forEach(function (f) { if (!f.paye && !f.soldeeParAvoir && /factures?\s+[àa]\s+traiter/i.test(String(f.groupe || ''))) placer(f, 'adv', 'Dans « Facture à Traiter »'); });
         nonVersees.forEach(function (f) { if ((f.edofDossier && f.edofDossier.controle) || (f.edof && f.edof.controle)) placer(f, 'fin', 'Dossier sous contrôle EDOF'); });
         // À ANNULER, POTENTIELLEMENT : les doublons (même apprenant et même montant, ou même dossier sur plusieurs factures)
         // vont dans « Corriger », avant toute autre règle. Les dossiers introuvables ou annulés y vont déjà par leur ligne EDOF.
         [['doublon-possible', 'Doublon possible : même nom et même montant sur une autre facture'], ['doublon-dossier', 'Même dossier CPF sur plusieurs factures non payées']].forEach(function (d) {
-            var v = VERIFS.filter(function (x) { return x[3] === d[0]; })[0]; if (v) v[2].forEach(function (f) { if (!f.paye && !f.edofVerse) { f.__corAdv = d[1]; placer(f, 'cor', d[1]); } }); });
+            // UN DOUBLON POSSIBLE va dans « Rendre payable » (groupe « Facture à Traiter ») : c'est au service ADV de le confirmer.
+            var v = VERIFS.filter(function (x) { return x[3] === d[0]; })[0]; if (v) v[2].forEach(function (f) { if (!f.paye && !f.edofVerse) placer(f, 'adv', d[1] + ' — à confirmer par le service ADV'); }); });
         LIGNES.forEach(function (L) { var adv = /^edof-(0|1|4)/.test(L.code); L.l.forEach(function (f) { var adm = L.admis(f), m = colDe(f); if (adv && !vues[f.cle || f.numero]) f.__corAdv = L.n; placer(f, adm.indexOf(m) >= 0 ? m : (adm.indexOf(L.att) >= 0 ? L.att : adm[adm.length - 1]), L.n); }); });
         ouvertes.forEach(function (f) { if (f.soldeeParAvoir && !f.paye) placer(f, 'cor', 'Annulée par un avoir, encore dans Monday'); else placer(f, colDe(f), ''); });   // celles qu'aucune ligne EDOF ne décrit gardent leur étape Monday
         monterParcours();

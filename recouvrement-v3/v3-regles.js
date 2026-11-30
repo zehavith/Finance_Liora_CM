@@ -466,7 +466,7 @@
     //    Monday une facture doit se trouver ; l'application ne déplace rien d'elle-même.
     function lexique(lignes) { return '<dl class="v3-lexique">' + lignes.map(function (l) { return '<div><dt>' + esc(l[0]) + '</dt><dd>' + esc(l[1]) + '</dd></div>'; }).join('') + '</dl>'; }
     function blocRangementCpf() {
-        return bloc('rangementCpf', 'CPF : dans quel groupe Monday va une facture, d’après EDOF', '11 cas', 'lecture seule',
+        return bloc('rangementCpf', 'CPF : dans quel groupe Monday va une facture, d’après EDOF', '12 cas', 'lecture seule',
             lexique([
                 ['Dossier annulé ou refusé', '« Factures CPF à annuler », avec un commentaire.'],
                 ['Facture déposée, en attente de règlement', '« Facture Traité / Service fait validé, facture déposée », avec la date de paiement prévue par EDOF dans la colonne « Date paiement prévue ».'],
@@ -478,8 +478,9 @@
                 ['Dossier sous contrôle EDOF', '« Factures CPF recouvrement » si fin de formation + 60 jours est dépassée, sinon « Facture à Traiter » ; avec un commentaire.'],
                 ['Service fait validé, aucune facture versée', '« Factures CPF recouvrement » si fin de formation + 60 jours est dépassée, sinon « Facture Traité / Service fait validé, facture déposée » ; avec un commentaire.'],
                 ['EDOF a versé exactement le montant de la facture, rien de pointé', '« Facture En traitement Comptabilité ».'],
-                ['EDOF a versé un autre montant que la facture', '« Facture à Traiter », avec un commentaire qui explique l’écart.']
-            ]) + '<p class="op-pied">La date de fin de formation est celle du dossier EDOF, à défaut celle de Monday. Ces règles sont un rappel : elles ne se règlent pas ici.</p>');
+                ['EDOF a versé un autre montant que la facture', '« Facture à Traiter », avec un commentaire qui explique l’écart.'],
+                ['Doublon possible', '« Facture à Traiter », pour que le service ADV confirme.']
+            ]) + '<p class="op-pied">La date de fin de formation retenue est la plus tardive des deux : celle de Monday et celle du dossier EDOF. Le groupe « Facture à Traiter » compte dans l’étape « Rendre payable ». Ces règles sont un rappel : elles ne se règlent pas ici.</p>');
     }
     function blocRangementPerso() {
         return bloc('rangementPerso', 'Financement personnel : ce qui est à rendre payable, à relancer, sous contrôle', '8 règles', 'lecture seule',
@@ -489,7 +490,7 @@
                 ['Prélèvement GoCardless validé', 'Sous contrôle, tant que GoCardless ne signale ni rejet ni arrêt.'],
                 ['Échue depuis plus de 10 jours, sans paiement', 'À passer en recouvrement, sauf Sofinco, GoCardless en cours et « Differed payment ».'],
                 ['Passage en recouvrement', 'Les relances sont bloquées au moment du déplacement, sauf décision contraire.'],
-                ['Doublon possible', '« À traiter » (groupe « Factures à qualifier »), avec un commentaire qui nomme l’autre facture.'],
+                ['Doublon possible', '« À traiter » (groupe « Factures à qualifier »), pour que le service ADV confirme ; avec un commentaire qui nomme l’autre facture.'],
                 ['UMANITY, Alma', 'Organismes de financement personnel : la facture reste du financement personnel.'],
                 ['Payeur entreprise, OPCO ou France Travail', 'Pas du financement personnel : la facture suit le tableau de son payeur.']
             ]));
