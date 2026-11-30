@@ -844,6 +844,12 @@
     function poserTotaux() {
         var OPX = G.LioraOperationnel; if (!OPX || !OPX.montrerFactures) return;
         var NOMS = { ctl: 'Sous contrôle', adv: 'Rendre payable', rec: 'Relancer', cor: 'Corriger', fin: 'Clôture' };
+        // Les cartes 2 et 3 suivent le journal des mouvements Monday : elles comptent par groupe Monday, et le disent.
+        [].slice.call(document.querySelectorAll('.chart-card')).forEach(function (c) { var h = c.querySelector('h2, h3, .chart-title'), t = h ? h.textContent.trim() : '';
+            if (!/^(2 · Focus|3 · Par service)/.test(t) || c.querySelector('.v3-note-groupes')) return;
+            var n = document.createElement('p'); n.className = 'pil-note v3-note-groupes';
+            n.innerHTML = '<b>Comptage par groupe Monday.</b> Cette carte suit le journal des mouvements : elle ne compte que les factures non réglées rangées dans les groupes Monday de l’étape. Le nombre complet de chaque étape (avec les factures payées encore à déplacer et la lecture EDOF du CPF) est dans la carte « 1 · Le circuit ».';
+            h.parentNode.insertBefore(n, h.nextSibling); });
         Object.keys(NOMS).forEach(function (k) {
             var carte = document.querySelector('.op-fcard[data-carte="' + k + '"]'); if (!carte) return;
             var vus = {}, its = [];
