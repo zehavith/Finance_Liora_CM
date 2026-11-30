@@ -1046,7 +1046,7 @@
             };
             var REPART_LIB = { adv: 'service fait à déclarer ou à faire valider, facture à déposer, ou déposée depuis moins de 60 jours après la fin de formation',
                 rec: 'facture déposée, fin de formation + 60 jours dépassée, toujours pas versée', fin: 'dossier sous contrôle de la Caisse des Dépôts, paiement suspendu',
-                cor: 'versée, payée ou annulée par avoir ; et les factures potentiellement à annuler : dossier introuvable, facture non annulée sur un dossier annulé, facture rejetée' };
+                cor: 'versée, payée ou annulée par avoir ; et les factures potentiellement à annuler, à traiter par le service ADV : doublon possible, dossier introuvable, facture non annulée sur un dossier annulé, facture rejetée' };
             monterParcours();
         }
         if (CIRCUIT_FIN !== 'CPF' || !EDOF) {
@@ -1471,15 +1471,11 @@
             if (m !== etape) { f.__attendu = (situation ? situation + ' → ' : '') + 'dans Monday : « ' + (nomCol[m] || m) + ' »'; if (!f.__motif) { f.__motif = 'Étape Monday différente de l’étape EDOF'; f.__autresMotifs = f.__autresMotifs || []; } ailleurs[etape].push(f); } };
         // DOSSIER SOUS CONTRÔLE EDOF : la Caisse des Dépôts contrôle le dossier, les paiements sont suspendus. La facture
         // non payée va en « Clôture », avant toute autre règle.
-        // LE GROUPE « FACTURE À TRAITER » de Monday compte en « Rendre payable », quelle que soit la situation EDOF :
-        // la facture y attend d'être traitée par le service ADV.
-        ouvertes.forEach(function (f) { if (!f.paye && !f.soldeeParAvoir && /factures?\s+[àa]\s+traiter/i.test(String(f.groupe || ''))) placer(f, 'adv', 'Dans « Facture à Traiter »'); });
         nonVersees.forEach(function (f) { if ((f.edofDossier && f.edofDossier.controle) || (f.edof && f.edof.controle)) placer(f, 'fin', 'Dossier sous contrôle EDOF'); });
         // À ANNULER, POTENTIELLEMENT : les doublons (même apprenant et même montant, ou même dossier sur plusieurs factures)
         // vont dans « Corriger », avant toute autre règle. Les dossiers introuvables ou annulés y vont déjà par leur ligne EDOF.
         [['doublon-possible', 'Doublon possible : même nom et même montant sur une autre facture'], ['doublon-dossier', 'Même dossier CPF sur plusieurs factures non payées']].forEach(function (d) {
-            // UN DOUBLON POSSIBLE va dans « Rendre payable » (groupe « Facture à Traiter ») : c'est au service ADV de le confirmer.
-            var v = VERIFS.filter(function (x) { return x[3] === d[0]; })[0]; if (v) v[2].forEach(function (f) { if (!f.paye && !f.edofVerse) placer(f, 'adv', d[1] + ' — à confirmer par le service ADV'); }); });
+            var v = VERIFS.filter(function (x) { return x[3] === d[0]; })[0]; if (v) v[2].forEach(function (f) { if (!f.paye && !f.edofVerse) { f.__corAdv = d[1]; placer(f, 'cor', d[1]); } }); });
         LIGNES.forEach(function (L) { var adv = /^edof-(0|1|4)/.test(L.code); L.l.forEach(function (f) { var adm = L.admis(f), m = colDe(f); if (adv && !vues[f.cle || f.numero]) f.__corAdv = L.n; placer(f, adm.indexOf(m) >= 0 ? m : (adm.indexOf(L.att) >= 0 ? L.att : adm[adm.length - 1]), L.n); }); });
         ouvertes.forEach(function (f) { if (f.soldeeParAvoir && !f.paye) placer(f, 'cor', 'Annulée par un avoir, encore dans Monday'); else placer(f, colDe(f), ''); });   // celles qu'aucune ligne EDOF ne décrit gardent leur étape Monday
         monterParcours();
