@@ -794,7 +794,7 @@
         const connus = rows.filter(r => r.numero).length, distinctes = new Set(rows.map(r => r.id)).size;
         U().modal(titre, '<p class="pil-note">' + nb(distinctes) + ' facture' + (distinctes > 1 ? 's' : '') + ' · ' + nb(rows.length) + ' déplacement' + (rows.length > 1 ? 's' : '') + ' (une facture déplacée plusieurs fois apparaît sur plusieurs lignes). '
             + nb(connus) + ' ont un numéro de facture connu.</p><div class="table-wrap-tall v3-table-libre">'
-            + U().table(cols, rows.slice(0, 500), { vide: 'Aucun déplacement.' }) + '</div>', [{ label: 'Fermer' }], { large: true });
+            + U().table(cols, rows.slice(0, 2000), { vide: 'Aucun déplacement.' }) + '</div>', [{ label: 'Fermer' }], { large: true });
         setTimeout(() => { const pied = document.querySelector('#modal-overlay .modal-foot'); if (!pied || pied.querySelector('.v3-export-lot') || !global.XLSX) return;
             const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'btn btn-ghost btn-sm v3-export-lot'; bt.textContent = 'Exporter cette liste (Excel)';
             bt.onclick = () => { const X = global.XLSX, wb = X.utils.book_new();
@@ -1428,7 +1428,7 @@
         const pastillesListe = '<div class="pil-vues">' + FILTRES_LISTE.map(x =>
             '<button type="button" class="pil-vue' + (x[0] === filtreListe[0] ? ' active' : '') + '" data-liste-filtre="' + x[0] + '">'
             + x[1] + ' <span class="op-cnt">' + nb(prTout.filter(x[2]).length) + '</span></button>').join('') + '</div>';
-        const pr = prTout, top = prListe.slice(0, 500);
+        const pr = prTout, top = prListe.slice(0, 2000);
         const lien = lienMonday;
         const lignes = top.map(p => { const f = p.f;
             return '<tr><td>' + lien(f)
@@ -1535,7 +1535,7 @@
           + '<span class="op-pied">' + nb(prListe.length) + ' facture' + (prListe.length > 1 ? 's' : '') + ' · '
           + eur(prListe.reduce((t, p) => t + (p.m || 0), 0)) + ', classées par montant et ancienneté du retard. '
           + 'Cinq lignes visibles : faites défiler pour voir les autres.'
-          + (prListe.length > 500 ? ' Les 500 premières sont affichées ; l’export les donne toutes.' : '') + '</span>'
+          + (prListe.length > 2000 ? ' Les 2 000 premières sont affichées ; l’export les donne toutes.' : '') + '</span>'
           + pastillesListe
           + '<p><button type="button" class="btn btn-ghost btn-sm" id="op-export-liste">Exporter cette liste (Excel)</button></p>'
           + (top.length ? '<div class="op-defile"><table class="op-t"><thead><tr><th>Facture · client</th><th>Financement</th>'
