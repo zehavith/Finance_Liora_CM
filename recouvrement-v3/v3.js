@@ -841,19 +841,15 @@
     // LES CARTES DU CIRCUIT GÉNÉRAL REPRENNENT LA SOMME DES CIRCUITS PAR FINANCEMENT. Sans cela, « Corriger » ne comptait que les
     // factures non réglées rangées dans un groupe Monday de l'étape, et oubliait les payées à déplacer et la lecture EDOF du CPF.
     var TOTAUX = {}, FINS_CONNUS = [], EN_TOTAL = false;
+    var SIG_ETAPES = '', EN_REPRISE = false;
+    function sameCles(a, b) { if (a.size !== b.size) return false; var ok = true; b.forEach(function (v, f) { if (ok && a.get(f) !== v) ok = false; }); return ok; }
     function poserTotaux() {
         var OPX = G.LioraOperationnel; if (!OPX || !OPX.montrerFactures) return;
         var NOMS = { ctl: 'Sous contrôle', adv: 'Rendre payable', rec: 'Relancer', cor: 'Corriger', fin: 'Clôture' };
-        // Les cartes 2 et 3 suivent le journal des mouvements Monday : elles comptent par groupe Monday, et le disent.
-        [].slice.call(document.querySelectorAll('.chart-card')).forEach(function (c) { var h = c.querySelector('h2, h3, .chart-title'), t = h ? h.textContent.trim() : '';
-            if (!/^(2 · Focus|3 · Par service)/.test(t) || c.querySelector('.v3-note-groupes')) return;
-            var n = document.createElement('p'); n.className = 'pil-note v3-note-groupes';
-            n.innerHTML = '<b>Comptage par groupe Monday.</b> Cette carte suit le journal des mouvements : elle ne compte que les factures non réglées rangées dans les groupes Monday de l’étape. Le nombre complet de chaque étape (avec les factures payées encore à déplacer et la lecture EDOF du CPF) est dans la carte « 1 · Le circuit ».';
-            h.parentNode.insertBefore(n, h.nextSibling); });
         Object.keys(NOMS).forEach(function (k) {
             var carte = document.querySelector('.op-fcard[data-carte="' + k + '"]'); if (!carte) return;
-            var vus = {}, its = [];
-            FINS_CONNUS.forEach(function (fin) { ((TOTAUX[fin] || {})[k] || []).forEach(function (f) { var c = f.id || f.cle || f.numero; if (c && vus[c]) return; if (c) vus[c] = 1; its.push(f); }); });
+            var vus = {}, its = [], tous = 0, visibles = OPX.dernieres ? new Set(OPX.dernieres()) : null;
+            FINS_CONNUS.forEach(function (fin) { ((TOTAUX[fin] || {})[k] || []).forEach(function (f) { if (G.__etapeCircuit instanceof Map && G.__etapeCircuit.has(f) && G.__etapeCircuit.get(f) !== k) return; var c = f.id || f.cle || f.numero; if (c && vus[c]) return; if (c) vus[c] = 1; tous++; if (!visibles || visibles.has(f)) its.push(f); }); });
             var gros = carte.querySelector('.op-fbig'), ancien = gros ? parseInt(gros.textContent.replace(/[^0-9]/g, ''), 10) || 0 : 0;
             if (!gros) return;
             var note = 'Somme des circuits par financement pour l’étape « ' + NOMS[k] + ' » : factures des groupes Monday de l’étape, lecture EDOF pour le CPF' + (k === 'cor' ? ', et factures payées ou annulées par avoir encore présentes dans les tableaux des non payées' : '') + '.';
@@ -868,8 +864,8 @@
                     var l = document.createElement('span'); l.className = 'op-ou-l'; l.innerHTML = '<span>' + esc(t) + '</span><button type="button" class="op-lien">' + parT[t].length.toLocaleString('fr-FR') + '</button>';
                     l.querySelector('button').onclick = ouvrir('Circuit — ' + NOMS[k] + ' — ' + t, parT[t]); ou.appendChild(l); }); }
             var vieux = carte.querySelector('.v3-total-note'); if (vieux) vieux.remove();
-            if (ancien !== its.length) { var n = document.createElement('span'); n.className = 'op-fs v3-total-note';
-                n.textContent = 'Somme des circuits par financement. Âge et délai ci-dessus : calculés sur les ' + ancien.toLocaleString('fr-FR') + ' factures rangées dans les groupes Monday de l’étape.';
+            if (tous !== its.length) { var n = document.createElement('span'); n.className = 'op-fs v3-total-note';
+                n.textContent = (tous - its.length).toLocaleString('fr-FR') + ' autres factures écartées par les filtres du haut de page (période, factures annulées par avoir) : ' + tous.toLocaleString('fr-FR') + ' au total dans « Circuit par financement ».';
                 var bt = carte.querySelector('.op-fdetail'); carte.insertBefore(n, ou || bt); }
         });
     }
@@ -881,6 +877,15 @@
         catch (e) { /* le total reste partiel : la carte du financement choisi est redessinée ci-dessous */ }
         CIRCUIT_FIN = garde; EN_TOTAL = false;
         var t = TOTAUX; TOTAUX = {}; carteEdofBrute(); Object.keys(TOTAUX).forEach(function (k) { t[k] = TOTAUX[k]; }); TOTAUX = t;
+        G.__totauxCircuit = TOTAUX;
+        // Les cartes 2 et 3 (focus par étape, par service) suivent le même rangement : on le donne à l'onglet, qui se redessine une fois.
+        try { var carteEt = new Map(); FINS_CONNUS.forEach(function (fin) { ['ctl', 'adv', 'rec', 'cor', 'fin'].forEach(function (k) { ((TOTAUX[fin] || {})[k] || []).forEach(function (f) { if (!carteEt.has(f)) carteEt.set(f, k); }); }); });
+            var sigEt = carteEt.size + '|' + ['ctl', 'adv', 'rec', 'cor', 'fin'].map(function (k) { var n = 0; carteEt.forEach(function (v) { if (v === k) n++; }); return n; }).join('|');
+            var change = sigEt !== SIG_ETAPES || !(G.__etapeCircuit instanceof Map) || !sameCles(G.__etapeCircuit, carteEt);
+            G.__etapeCircuit = carteEt; SIG_ETAPES = sigEt;
+            if (change && !EN_REPRISE && G.LioraOperationnel && G.LioraOperationnel.rendre && G.LioraOperationnel.dernieres) { EN_REPRISE = true;
+                try { G.LioraOperationnel.rendre(G.LioraOperationnel.dernieres()); } finally { EN_REPRISE = false; } return; }
+        } catch (e) { /* les cartes gardent le comptage par groupe Monday */ }
         try { poserTotaux(); } catch (e) { /* les cartes gardent leur nombre d'origine */ }
     }
     function carteEdofBrute() {

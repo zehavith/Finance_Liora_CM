@@ -245,6 +245,12 @@
         return (c && c !== 'technique') ? c : null;
     };
 
+    // L'ÉTAPE AFFICHÉE : quand la version 3 a rangé chaque facture dans son circuit par financement (lecture EDOF pour le CPF,
+    // factures payées encore à déplacer dans « Corriger », échues restées « en cours »…), toutes les cartes suivent ce rangement.
+    // Sans lui, l'étape est celle du groupe Monday.
+    const surcharge = () => (global.__etapeCircuit instanceof Map && global.__etapeCircuit.size) ? global.__etapeCircuit : null;
+    const etapeVue = f => { const s = surcharge(); if (!s) return etapeDe(f); const k = s.get(f); return (k && ETAPE[k]) ? k : null; };
+
     // Les factures non réglées qu'aucune catégorie ne range : elles ne sont
     // dans aucune étape, et l'écran doit le dire plutôt que les taire.
     function nonClassees(factures) {
@@ -444,7 +450,7 @@
         const lignes = its.map(f => ({
             'Facture': f.numero, 'Client': f.client, 'Apprenant': f.apprenant || '',
             'Tableau Monday': tableauDe(f), 'Groupe Monday': groupeDe(f),
-            'Étape du circuit': (ETAPE[etapeDe(f)] || {}).n || '',
+            'Étape du circuit': (ETAPE[etapeVue(f)] || {}).n || '',
             'Financement': f.financement || '', 'Problématique': f.problematique || '',
             'Restant dû': montantDe(f), 'Échéance': f.dateEcheance || f.dateEcheanceSource || '',
             'Jours de retard': retard(f) == null ? '' : retard(f),
@@ -459,6 +465,7 @@
     // Les factures que le circuit suit : ni réglées, ni avoirs, ni « en cours ».
     function ouvertes(factures) {
         return (factures || []).filter(f => {
+            if (surcharge()) return !!etapeVue(f);
             if (f.paye) return false;
             if (/^avr/i.test(String(f.numero || ''))) return false;
             const k = etapeDe(f);
@@ -484,7 +491,7 @@
     }
 
     function statsEtape(items, k) {
-        const its = items.filter(f => etapeDe(f) === k);
+        const its = items.filter(f => etapeVue(f) === k);
         const ages = its.map(f => ageEtape(f, k).j).filter(j => j != null);
         const cible = ETAPE[k].cible;
         return {
@@ -615,10 +622,11 @@
         const ctlPaiement = {}; fact.forEach(f => { if (f.dateControlePaiement) { const d = new Date(f.dateControlePaiement); if (!isNaN(d)) ctlPaiement[cleFact(f)] = isoJour(d); } });
         const DEFAUT = 'Déjà dans l’étape au ' + String(MVT.depuis).split('-').reverse().join('/') + ' (entrée par défaut)';
         const PAYEE = 'Payées — pas encore déplacées dans Monday', AVOIR = 'Annulées par un avoir — encore dans Monday', PERDUE = 'Sortie sans date connue (plus dans l’étape)';
+        const VUES = new Set(DERNIERES || []);   // les factures que les filtres du haut de page laissent à l'écran
         CIRCUIT.forEach(e => { const fl = par[e.k];
             fl.eL.forEach(x => { x.k = cleDe(x.id); }); fl.sL.forEach(x => { x.k = cleDe(x.id); });
             const stock = {}, ici = {};
-            fact.forEach(f => { if (f.role === 'payees' || etapeDe(f) !== e.k) return; const k = cleFact(f); ici[k] = f; if (!f.paye && !f.soldeeParAvoir) stock[k] = f; });
+            fact.forEach(f => { if (f.role === 'payees' || etapeVue(f) !== e.k) return; const k = cleFact(f); ici[k] = f; if (surcharge() ? VUES.has(f) : (!f.paye && !f.soldeeParAvoir)) stock[k] = f; });
             // entrées : une par facture — la première du journal, sinon une entrée par défaut au début du journal
             const entree = {}; fl.eL.slice().sort((x, y) => x.jour < y.jour ? -1 : 1).forEach(x => { if (x.k && !entree[x.k]) entree[x.k] = x; });
             const defaut = (k, f, vers) => { if (!k || entree[k]) return; entree[k] = { jour: MVT.depuis, de: DEFAUT, vers: vers || '', id: f ? String(f.itemId || '') : k, k: k, bascule: '' }; };
@@ -664,7 +672,7 @@
     function blocServices(items) {
         const med = a => { if (!a.length) return null; a = a.slice().sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2); };
         const S = {}; SERVICES.forEach(x => { S[x[0]] = { nom: x[0], eq: x[1], its: [], e: {}, s: {}, dest: {}, sem: [] }; });
-        items.forEach(f => { const k = etapeDe(f), sv = serviceDe(k, f.board); if (sv && S[sv]) { S[sv].its.push(f); f.__k = k; } });
+        items.forEach(f => { const k = etapeVue(f), sv = serviceDe(k, f.board); if (sv && S[sv]) { S[sv].its.push(f); f.__k = k; } });
         // les mouvements du journal, ramenés au service
         const CAT = ['Encaissé / passé en payées', 'Transféré vers une autre file', 'Annulé par avoir', 'Passé en perte'];
         const COUL = ['var(--serie-2)', '#a9a39a', '#d39a1c', '#8c2a23'];
@@ -868,6 +876,7 @@
     const etapeOuControle = k => k === 'ctl' ? CONTROLE : ETAPE[k];
     const joursAvant = f => { const r = retard(f); return r == null ? null : -r; };
     function sousControle(factures) {
+        const sc = surcharge(); if (sc) return (factures || []).filter(f => sc.get(f) === 'ctl');
         return (factures || []).filter(f => {
             if (f.paye || f.groupeTechnique) return false;
             if (f.role === 'payees' || f.role === 'technique' || f.role === 'ignore' || f.role === 'sellsy') return false;
@@ -1683,7 +1692,7 @@
         ouvertesParGroupe, cleGroupe, montrerFactures,
         appliquerReglages, categorieDuGroupe, estPropose, estTechnique, cleTitre,
         referentiel: REFERENTIEL, CONTROLE, CIBLES_ORIGINE,
-        rendre, ouvrir, CIRCUIT, GROUPE_ETAPE, etapeDe,
+        rendre, ouvrir, CIRCUIT, GROUPE_ETAPE, etapeDe, dernieres: () => DERNIERES,
         etat: () => ({ F, HIST, histEtat }),
     };
 })(window);
