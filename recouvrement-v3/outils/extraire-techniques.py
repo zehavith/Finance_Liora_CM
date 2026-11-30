@@ -19,17 +19,19 @@ def monday(q, v=None):
         time.sleep(12)
     raise SystemExit('lecture de Monday impossible')
 technique = lambda g: bool(re.search(r'technique|archiv', g, re.I))
-ailleurs, tech = set(), {}
+ailleurs, tech, tampon = set(), {}, set()
 for b in TABLEAUX:
     d = monday('query($b:[ID!]){ boards(ids:$b){ items_page(limit:500){ cursor items{ name group{ title } } } } }', {'b': [b]})['data']['boards'][0]['items_page']
     while True:
         for it in d['items']:
             n = it['name'].strip()
+            if b == '1818713092': tampon.add(n)
             if technique(it['group']['title']): tech.setdefault(n, it['group']['title'])
             else: ailleurs.add(n)
         if not d['cursor']: break
         d = monday('query($c:String!){ next_items_page(limit:500, cursor:$c){ cursor items{ name group{ title } } } }', {'c': d['cursor']})['data']['next_items_page']
-seules = {n: g for n, g in tech.items() if n not in ailleurs}
+# Une copie technique sur les tableaux ADV ou Recouvrement ne suffit pas : la facture doit avoir sa ligne en zone tampon.
+seules = {n: g for n, g in tech.items() if n not in ailleurs and n in tampon}
 json.dump({'releve': datetime.datetime.now().strftime('%Y-%m-%dT%H:%M'), 'source': 'Monday — factures présentes uniquement dans un groupe technique ou d’archive',
            'factures': seules}, open(sys.argv[1], 'w'), ensure_ascii=False)
 print(len(seules), 'factures présentes uniquement dans un groupe technique')

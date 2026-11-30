@@ -1437,7 +1437,7 @@
                     __motif: v.length ? 'EDOF a versé ' + Math.round(tv).toLocaleString('fr-FR') + ' € : aucune facture trouvée' : 'Aucune facture trouvée, aucun versement EDOF', __autresMotifs: [] }); });
             if (!liste.length) return '';
             liste.sort(function (a, b) { return +b.dateFinFormation - +a.dateFinFormation; });
-            var i = poser(liste, 'Factures manquantes d’après les dossiers EDOF', 'Dossiers EDOF valides (ni annulés ni refusés), session commencée depuis le 01/09/2023 (début de la facturation Sellsy) et terminée, pour lesquels aucune facture n’est trouvée ni dans Sellsy, ni dans Pennylane, ni dans Monday : ni par le numéro de dossier, ni par le nom de l’apprenant, ni par le montant et les dates. Un nom saisi différemment peut faire croire à tort qu’il manque une facture.', 'dossiers-edof-sans-facture');
+            var i = poser(liste, 'Factures manquantes d’après les dossiers EDOF', 'Dossiers EDOF valides (ni annulés ni refusés), session commencée depuis le 01/09/2023 (début de la facturation Sellsy) et terminée, pour lesquels aucune facture n’est trouvée ni dans Sellsy, ni dans Pennylane, ni dans l’ancien outil Zoho, ni dans Monday : ni par le numéro de dossier, ni par le nom de l’apprenant, ni par le montant et les dates. Un nom saisi différemment peut faire croire à tort qu’il manque une facture.', 'dossiers-edof-sans-facture');
             EDOF_LOTS[i].motifs = true;
             return '<span class="v3-important-carte"><span class="v3-important-nb">' + nbLien(liste, i) + '</span><span class="v3-important-lib">Factures manquantes d’après les dossiers EDOF</span>'
                 + '<span class="op-pied">' + eur0(liste) + exp(liste, i) + '</span></span>'; };
