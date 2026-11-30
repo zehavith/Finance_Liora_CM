@@ -232,6 +232,8 @@
         const v = k ? String(b[k] || '').trim().toLowerCase() : '';
         return /recouvrement/.test(v) ? 'rec' : /^adv/.test(v) ? 'adv' : /en cours/.test(v) ? 'cours' : '';
     }
+    // Ce qui reste à encaisser : rien sur une facture payée ou annulée par avoir, même encore rangée dans Monday.
+    const resteAEncaisser = f => (f.paye || f.soldeeParAvoir) ? 0 : montantDe(f);
     const etapeDe = f => {
         if (f.groupeTechnique) return null;
         const g = f.groupeOperationnel || f.groupe || '';
@@ -500,7 +502,7 @@
         const ages = its.map(f => ageEtape(f, k).j).filter(j => j != null);
         const cible = ETAPE[k].cible;
         return {
-            its, st: its.length, mt: somme(its, montantDe),
+            its, st: its.length, mt: somme(its, resteAEncaisser),
             a: mediane(ages), c: cible,
             h: ages.length ? ages.filter(j => j > cible).length / ages.length * 100 : null,
         };
@@ -1202,6 +1204,16 @@
            + '<td class="n">' + (HIST ? nb(tE) : '—') + '</td>'
            + '<td class="n">' + (HIST ? nb(tS) : '—') + '</td>'
            + '<td class="n"></td><td class="n"></td><td class="n"></td></tr>';
+        // Le circuit ne compte que ses quatre étapes : on ajoute « Sous contrôle » pour retomber sur toutes les factures de Monday.
+        if (st.ctl && st.ctl.its) {
+            const vus = new Set(items), ctlSeul = st.ctl.its.filter(f => !vus.has(f)), mC = somme(ctlSeul, resteAEncaisser);
+            h += '<tr><td>Sous contrôle<br><span class="op-pied">Avant le circuit : rien à réclamer pour l’instant</span></td><td class="n">'
+               + ouvrable(nb(ctlSeul.length), 'Sous contrôle', ctlSeul, 'Factures sous contrôle, hors des quatre étapes du circuit.') + '</td>'
+               + '<td class="n">' + eur(mC) + '</td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n"></td></tr>'
+               + '<tr class="total"><td>Total des factures dans Monday<br><span class="op-pied">circuit + sous contrôle — le nombre de la tuile « Reste à encaisser »</span></td><td class="n">'
+               + nb(tSt + ctlSeul.length) + '</td><td class="n">' + eur(tMt + mC) + '</td>'
+               + '<td class="n"></td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n"></td></tr>';
+        }
         return h + '</tbody></table>';
     }
 
@@ -1274,7 +1286,7 @@
         const ctl0 = sousControle(factures);
         const ctl = !q ? ctl0 : ctl0.filter(f =>
             [f.numero, f.client, f.apprenant, f.groupe].some(v => String(v || '').toLowerCase().includes(q)));
-        st.ctl = { its: ctl, st: ctl.length, mt: somme(ctl, montantDe) };
+        st.ctl = { its: ctl, st: ctl.length, mt: somme(ctl, resteAEncaisser) };
         const oubliees0 = echuesEnCours(factures);
         const oubliees = !q ? oubliees0 : oubliees0.filter(f =>
             [f.numero, f.client, f.apprenant, f.groupe].some(v => String(v || '').toLowerCase().includes(q)));

@@ -856,7 +856,7 @@
             var ouvrir = function (titre, l) { return function () { OPX.montrerFactures(titre, l, note); }; };
             gros.innerHTML = '<button type="button" class="op-lien" title="Voir ces factures"><b>' + its.length.toLocaleString('fr-FR') + '</b></button> <small>factures</small>';
             gros.querySelector('button').onclick = ouvrir('Circuit — ' + NOMS[k], its);
-            var mt = gros.nextElementSibling; if (mt && /€/.test(mt.textContent)) mt.textContent = Math.round(its.reduce(function (t, f) { return t + (f.montant || 0); }, 0)).toLocaleString('fr-FR') + ' € au total';
+            var mt = gros.nextElementSibling; if (mt && /€/.test(mt.textContent)) mt.textContent = Math.round(its.reduce(function (t, f) { return t + ((f.paye || f.soldeeParAvoir) ? 0 : (f.resteDu != null && isFinite(f.resteDu) ? f.resteDu : (f.montant || 0))); }, 0)).toLocaleString('fr-FR') + ' € de restant dû';
             var parT = {}; its.forEach(function (f) { var t = f.board || '—'; (parT[t] = parT[t] || []).push(f); });
             var ou = carte.querySelector('.op-ou');
             if (ou) { [].slice.call(ou.querySelectorAll('.op-ou-l')).forEach(function (x) { x.remove(); });
