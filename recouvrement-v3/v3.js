@@ -974,6 +974,8 @@
         var jourDe = function (g) { var x = g.dateFacture && R.parseDate(g.dateFacture); return x ? +x : null; };
         var doublonsDe = function (f) { if (!f.montant) return []; var nm = nomDoublon(f); if (!nm) return []; var jf = jourDe(f);
             return (parNomMontant[nm + '|' + Math.round(f.montant)] || []).filter(function (g) { if (g === f || !g.cle || g.cle === f.cle) return false;
+                // La jumelle a déjà été annulée par un avoir : la facture restante est la bonne, ce n'est plus un doublon.
+                if (g.soldeeParAvoir || (g.pennylane && g.pennylane.statut === 'cancelled') || f.soldeeParAvoir) return false;
                 var jg = jourDe(g); return jf == null || jg == null || Math.abs(jf - jg) <= 45 * 86400000; }); };
         var decrire = function (g) { return (g.numero || '?') + ' — ' + Math.round(g.montant || 0).toLocaleString('fr-FR') + ' €, ' + (g.paye ? 'payée' : 'non payée') + ', ' + (g.groupe || g.board || ''); };
         // Les lignes rouges des vignettes sont posées une fois le tableau calculé.
@@ -1304,7 +1306,7 @@
         var lots = {
             rien: nonVersees.filter(function (f) { return !f.edof && !f.edofAvance; }),
             avance: nonVersees.filter(function (f) { return !f.edof && f.edofAvance; }),
-            introuvable: nonVersees.filter(function (f) { return !f.edof && !f.edofDossier; }),
+            introuvable: nonVersees.filter(function (f) { return !f.edof && !f.edofDossier && !f.edofAbsentExport; }),
             annule: nonVersees.filter(function (f) { return !f.edof && statutDossier(f) === 'annule'; }),
             enFormation: nonVersees.filter(function (f) { return !f.edof && statutDossier(f) === 'encours'; }),
             aDeposer: nonVersees.filter(function (f) { return !f.edof && statutDossier(f) === 'servicefait'; }),
@@ -1592,6 +1594,9 @@
         ouvertes.forEach(function (f) { if (f.paye || f.soldeeParAvoir || aCorriger[f.cle || f.numero] || !/factures?\s+[àa]\s+traiter/i.test(String(f.groupe || ''))) return;
             var j = joursDepuisFin(f); if (j != null && j < jRec0) placer(f, 'ctl', 'Facture à Traiter, parcours classique : fin de formation + ' + jRec0 + ' jours non dépassée'); });
         LIGNES.forEach(function (L) { var adv = /^edof-(0|1|4)/.test(L.code); L.l.forEach(function (f) { var adm = L.admis(f), m = colDe(f); if (adv && !vues[f.cle || f.numero]) f.__corAdv = L.n; placer(f, adm.indexOf(m) >= 0 ? m : (adm.indexOf(L.att) >= 0 ? L.att : adm[adm.length - 1]), L.n); }); });
+        // Dossier plus récent que l'export EDOF : la facture suit le parcours normal, d'après la fin de formation de Monday.
+        ouvertes.forEach(function (f) { if (!f.edofAbsentExport || f.paye || f.soldeeParAvoir) return; var j = joursDepuisFin(f);
+            placer(f, j != null && j >= jRec0 ? 'adv' : 'ctl', 'Dossier CPF plus récent que l’export EDOF : suivi d’après les dates de Monday'); });
         // Une facture qu'aucune information EDOF ne décrit va en « Corriger », à traiter par le service ADV.
         ouvertes.forEach(function (f) { if (f.soldeeParAvoir && !f.paye) placer(f, 'cor', 'Annulée par un avoir, encore dans Monday'); else if (f.paye) placer(f, 'cor', ''); else { if (!vues[f.cle || f.numero]) f.__corAdv = 'Aucune information EDOF sur cette facture'; placer(f, 'cor', 'Aucune information EDOF sur cette facture'); } });   // celles qu'aucune ligne EDOF ne décrit gardent leur étape Monday
         monterParcours();
@@ -1768,7 +1773,11 @@
             // Le dossier EDOF de la facture : par son numéro, sinon par le nom de l'apprenant quand il n'y a pas d'ambiguïté.
             var dossier = String(f.numeroDossier || (f.edof && f.edof.dossier) || '').replace(/\s+/g, '');
             var estCpf = factCpf;
-            if (estCpf && (!dossier || !EDOF.dossiers[dossier]) && f.apprenant) {
+            // Monday porte un vrai numéro de dossier que l'export EDOF ne connaît pas : le dossier est plus récent que l'export.
+            // On ne va PAS chercher un autre dossier au même nom (l'apprenant peut en avoir un ancien, annulé ou d'un autre montant).
+            var numValide = dossier.replace(/\D/g, '').length >= 10;
+            f.edofAbsentExport = !!(estCpf && numValide && !EDOF.dossiers[dossier]);
+            if (estCpf && !numValide && f.apprenant) {
                 var cands = EDOF.parNom[nomCle(f.apprenant)] || [];
                 if (cands.length > 1 && f.montant) { var memeMontant = cands.filter(function (k) { var x = EDOF.dossiers[k]; return Math.abs((x[4] != null ? x[4] : x[3] || 0) - f.montant) <= 1; }); if (memeMontant.length === 1) cands = memeMontant; }
                 // Plusieurs dossiers au même nom : on écarte d'abord ceux qui sont annulés ou refusés (un apprenant qui annule
