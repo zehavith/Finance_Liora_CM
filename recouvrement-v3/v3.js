@@ -1758,7 +1758,11 @@
             // EDOF ne s'applique qu'aux factures CPF (financement CPF ou tableau CPF).
             var factCpf = f.financement === 'CPF' || /cpf/i.test(String(f.board || ''));
             var e = factCpf && f.cle && EDOF.factures[f.cle];
-            f.edof = null;
+            f.edof = null; f.__acompte = null;
+            // L'ACOMPTE DE 25 % N'EST PAS UN PAIEMENT : EDOF verse un quart à l'entrée en formation, le solde après le service fait.
+            // Une facture « Versé » pour 25 % de son montant n'est donc ni payée ni en anomalie : elle garde son parcours normal,
+            // avec l'acompte noté comme une avance.
+            if (e && e[2] === 'Versé' && f.montant > 0 && e[0] < f.montant - 1 && Math.abs(e[0] / f.montant - 0.25) < 0.006) { f.__acompte = { montant: e[0], date: e[1] }; e = null; }
             if (e) {
                 f.edof = { montant: e[0], date: e[1], statut: e[2], dossier: e[3], controle: !!e[5] };
                 if (e[2] === 'Versé') {
@@ -1806,7 +1810,7 @@
                 if (!f.dateDebutFormation && dd[1]) { f.dateDebutFormation = R.parseDate(dd[1]); f.datesViennentEdof = true; }
             }
             var a = dossier && EDOF.avances[dossier];
-            f.edofAvance = (a && a[2] === 'Versé') ? { montant: a[0], date: a[1] } : null;
+            f.edofAvance = (a && a[2] === 'Versé') ? { montant: a[0], date: a[1] } : (f.__acompte || null);
         });
         // DERNIER RECOURS, quand Monday n'a ni numéro de dossier ni nom d'apprenant exploitable : le dossier EDOF dont la
         // session a exactement les mêmes dates de début et de fin, le même montant, et qu'aucune autre facture n'utilise.
@@ -1824,7 +1828,7 @@
             var dd = EDOF.dossiers[c[0]]; pris[c[0]] = 1;
             f.edofDossier = { numero: c[0], statut: dd[0], debut: dd[1], fin: dd[2], montantFormation: dd[3], montantFacturable: dd[4], derniereAction: dd[5], controle: !!dd[6] };
             f.dossierParDates = true; if (!f.numeroDossier) { f.numeroDossier = c[0]; f.dossierVientEdof = true; nDossiers++; }
-            var av = EDOF.avances[c[0]]; f.edofAvance = (av && av[2] === 'Versé') ? { montant: av[0], date: av[1] } : null;
+            var av = EDOF.avances[c[0]]; f.edofAvance = (av && av[2] === 'Versé') ? { montant: av[0], date: av[1] } : (f.__acompte || null);
         });
         BILAN.edofDossiers = nDossiers; BILAN.edofDates = nDates;
         BILAN.edof = n;
