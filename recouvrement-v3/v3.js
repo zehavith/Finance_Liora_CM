@@ -1429,6 +1429,8 @@
         // ── Facturation à revérifier : doublons, absences d'EDOF qui étonnent, incohérences.
         var norm = function (x) { return String(x || '').replace(/\s+/g, ''); };
         var tous = nonVersees.concat(verse), parDossier = {};
+        // Toutes les factures de Monday par numéro de dossier, payées comprises : sert à voir si une autre facture complète un dossier.
+        var dossierTout = {}; (st.factures || []).forEach(function (g) { if (g.role === 'sellsy' || g.soldeeParAvoir) return; var k = norm(g.numeroDossier || (g.edofDossier && g.edofDossier.numero)); if (k) (dossierTout[k] = dossierTout[k] || []).push(g); });
         tous.forEach(function (f) { var d = norm(f.numeroDossier || (f.edof && f.edof.dossier)); if (d) (parDossier[d] = parDossier[d] || []).push(f); });
         var enRelance = function (f) { var k = OPX.etapeDe(f); return k === 'rec' || k === 'fin'; };
         // La règle CPF : la facture passe en recouvrement à fin de formation + 60 jours
@@ -1478,7 +1480,15 @@
                 lots.sessionFinie.filter(function (f) { return !enRelance(f); }), 'service-fait-a-declarer'],
             ['Montant de la facture différent du montant facturable EDOF', 'Le montant de la facture Monday s’écarte de plus d’un euro du montant facturable du dossier EDOF (avance déduite ou non).',
                 nonVersees.filter(function (f) { var d = f.edofDossier, m = f.montant || 0; if (!d || d.montantFacturable == null || !m) return false;
-                    var av = f.edofAvance ? f.edofAvance.montant : 0; return Math.abs(m - d.montantFacturable) > 1 && Math.abs(m - (d.montantFacturable - av)) > 1; }), 'ecart-montant-facturable'],
+                    var av = f.edofAvance ? f.edofAvance.montant : 0;
+                    if (!(Math.abs(m - d.montantFacturable) > 1 && Math.abs(m - (d.montantFacturable - av)) > 1)) return false;
+                    // Solde de 75 % après l'acompte EDOF de 25 % : ce n'est pas un écart.
+                    if (Math.abs(m - 0.75 * d.montantFacturable) <= 1) return false;
+                    // Une autre facture du même dossier complète le montant (part CPF + complément) : ce n'est pas un écart.
+                    var nd = norm(f.numeroDossier || d.numero), autres = (dossierTout[nd] || []).filter(function (g) { return g !== f && g.cle !== f.cle; });
+                    if (autres.some(function (g) { return Math.abs(m + (g.montant || 0) - d.montantFacturable) <= 1; })) return false;
+                    var tot = autres.reduce(function (t, g) { return t + (g.montant || 0); }, m); if (Math.abs(tot - d.montantFacturable) <= 1) return false;
+                    return true; }), 'ecart-montant-facturable'],
             ['Date de fin de formation différente entre Monday et EDOF', 'Plus de 7 jours d’écart entre la fin de formation saisie dans Monday et la fin de session du dossier EDOF : l’échéance calculée peut être fausse.',
                 tous.filter(function (f) { var d = f.edofDossier, x = f.dateFinFormation && R.parseDate(f.dateFinFormation), y = d && d.fin && R.parseDate(d.fin);
                     return x && y && !f.datesViennentEdof && Math.abs(+x - +y) > 7 * 86400000; }), 'ecart-date-fin'],
