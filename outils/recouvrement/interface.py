@@ -5282,7 +5282,10 @@ function rendreSuivi() {
   // Deposer un export du tableau pour en tirer trois colonnes est un
   // detour : le tableau est la, et l'application sait le lire.
   if ($("completerMonday")) {
-    $("completerMonday").addEventListener("click", completerDepuisMonday);
+    // Pas la fonction nue : le navigateur lui passerait l'événement du clic
+    // en guise de référence, et le serveur répondrait « Dossier inconnu :
+    // {'isTrusted': True} » au lieu de compléter tous les dossiers.
+    $("completerMonday").addEventListener("click", () => completerDepuisMonday());
   }
   $("oublierComplements").dataset.noms = COMPLEMENTS_RETENUS.join("|");
   majOubliComplements(COMPLEMENTS_RETENUS);

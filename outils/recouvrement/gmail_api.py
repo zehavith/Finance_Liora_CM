@@ -93,8 +93,26 @@ def _identifiants_utilisateur(
         return identifiants
 
     if identifiants and identifiants.expired and identifiants.refresh_token:
-        identifiants.refresh(Request())
-    else:
+        # Un jeton de renouvellement meurt sans prévenir : révoqué, mot de
+        # passe changé, ou sept jours écoulés quand l'accès Google du projet
+        # est resté en mode « test ». Google répond alors `invalid_grant`, et
+        # l'export s'arrêtait là, sur une trace que personne ne sait lire. Le
+        # jeton mort ne vaut pas mieux que pas de jeton : on redemande
+        # l'autorisation, comme au premier lancement.
+        from google.auth.exceptions import RefreshError  # noqa: PLC0415
+
+        try:
+            identifiants.refresh(Request())
+        except RefreshError:
+            print(
+                "L'autorisation enregistrée"
+                + (f" pour {boite}" if boite else "")
+                + " n'est plus valable : Google la refuse. "
+                "Une nouvelle autorisation est demandée."
+            )
+            identifiants = None
+
+    if not (identifiants and identifiants.valid):
         if not fichier_credentials.exists():
             raise ErreurGmail(
                 f"Fichier d'identifiants introuvable : {fichier_credentials}\n"
