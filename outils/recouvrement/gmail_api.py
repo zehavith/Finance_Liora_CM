@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import base64
+import contextlib
+import io
 import os
 import re
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Iterator
@@ -61,12 +64,47 @@ def fichier_token_de_boite(fichier_token: Path, boite: str | None) -> Path:
     return fichier_token.with_name(f"{fichier_token.stem}-{prefixe}{fichier_token.suffix}")
 
 
+class _VersJournal(io.TextIOBase):
+    """Fait remonter au journal ce que la bibliothèque Google écrit à l'écran.
+
+    `google-auth-oauthlib` annonce l'adresse d'autorisation par un `print` nu.
+    Dans un terminal, on la lit. Lancée depuis l'interface, l'application n'a
+    pas de terminal : l'adresse partait dans le vide, et avec « Ne pas ouvrir
+    le navigateur » cochée l'export attendait indéfiniment une autorisation
+    que personne ne pouvait donner. Chaque ligne écrite passe donc au journal.
+    """
+
+    def __init__(self, signaler: Callable[[str], None]):
+        self._signaler = signaler
+        self._ecran = sys.stdout
+        self._reste = ""
+
+    def write(self, texte: str) -> int:
+        self._reste += texte
+        *lignes, self._reste = self._reste.split("\n")
+        for ligne in lignes:
+            self._dire(ligne)
+        return len(texte)
+
+    def flush(self) -> None:
+        if self._reste:
+            self._dire(self._reste)
+            self._reste = ""
+
+    def _dire(self, ligne: str) -> None:
+        # Le journal écrit lui-même à l'écran : on lui rend le vrai le temps
+        # de l'appel, sans quoi sa ligne reviendrait ici, sans fin.
+        with contextlib.redirect_stdout(self._ecran):
+            self._signaler(ligne)
+
+
 def _identifiants_utilisateur(
     fichier_credentials: Path,
     fichier_token: Path,
     boite: str | None = None,
     ouvrir_navigateur: bool = True,
     portees: list[str] | None = None,
+    signaler: Callable[[str], None] | None = None,
 ):
     """Flux OAuth « application de bureau » : ouvre le navigateur au premier
     lancement, puis réutilise le jeton stocké.
@@ -104,7 +142,7 @@ def _identifiants_utilisateur(
         try:
             identifiants.refresh(Request())
         except RefreshError:
-            print(
+            (signaler or print)(
                 "L'autorisation enregistrée"
                 + (f" pour {boite}" if boite else "")
                 + " n'est plus valable : Google la refuse. "
@@ -133,19 +171,23 @@ def _identifiants_utilisateur(
                 f"COPIEZ l'adresse ci-dessous et collez-la dans la fenêtre du\n"
                 f"navigateur déjà connectée{precision} :\n\n"
                 "{url}\n\n"
-                "Le terminal attend ici jusqu'à ce que l'autorisation soit accordée.\n"
+                "L'export attend ici jusqu'à ce que l'autorisation soit accordée.\n"
                 + "=" * 74
             )
 
-        identifiants = flux.run_local_server(
-            port=0,
-            open_browser=ouvrir_navigateur,
-            authorization_prompt_message=invite,
-            success_message=(
-                "Autorisation accordée. Vous pouvez fermer cet onglet et "
-                "revenir au terminal."
-            ),
-        )
+        relais = _VersJournal(signaler) if signaler else None
+        with contextlib.redirect_stdout(relais) if relais else contextlib.nullcontext():
+            identifiants = flux.run_local_server(
+                port=0,
+                open_browser=ouvrir_navigateur,
+                authorization_prompt_message=invite,
+                success_message=(
+                    "Autorisation accordée. Vous pouvez fermer cet onglet et "
+                    "revenir à l'application."
+                ),
+            )
+        if relais:
+            relais.flush()
 
     fichier_token.parent.mkdir(parents=True, exist_ok=True)
     fichier_token.write_text(identifiants.to_json(), encoding="utf-8")
@@ -175,6 +217,7 @@ class ClientGmail:
         fichier_compte_service: Path | None = None,
         boite: str | None = None,
         ouvrir_navigateur: bool = True,
+        signaler: Callable[[str], None] | None = None,
     ):
         build, http_error = _importer_dependances()
         self._http_error = http_error
@@ -192,6 +235,7 @@ class ClientGmail:
                 fichier_token_de_boite(fichier_token, boite),
                 boite,
                 ouvrir_navigateur,
+                signaler=signaler,
             )
 
         self._service = build("gmail", "v1", credentials=identifiants, cache_discovery=False)
@@ -435,6 +479,7 @@ def ouvrir_sources(
                 fichier_compte_service=fichier_compte_service,
                 boite=boite,
                 ouvrir_navigateur=ouvrir_navigateur,
+                signaler=signaler,
             )
         )
     return SourcesGmail(clients)
