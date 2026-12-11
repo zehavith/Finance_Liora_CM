@@ -6,6 +6,9 @@ PandaDoc ne se lit que par son connecteur : c'est donc Claude qui y cherche et q
 téléchargement. Tout le reste est ici, et d'abord le contrôle, qui ne se discute pas : c'est le
 même que celui de la page « Contentieux Liora ».
 
+Le document doit d'abord ÊTRE une convention de formation : son nom le dit, ou à défaut le nom du
+modèle dont il est tiré (les conventions de 2023 ne portent que le nom de l'apprenant).
+
 Une convention n'est déposée que si elle est SIGNÉE et si la PERSONNE est confirmée — même
 adresse mail, ou exactement le même nom. Alors :
 
@@ -132,6 +135,11 @@ def controler(dossier: dict, document: dict) -> dict:
     statut = str(document.get("status") or "")
     motifs = []
 
+    modele = document.get("template") if isinstance(document.get("template"), dict) else {}
+    est_convention = any("convention" in _plat(nom) for nom in (document.get("name"), modele.get("name")))
+    if not est_convention:
+        motifs.append("ce document n'est pas une convention de formation : ni son nom ni celui de son modèle ne le dit")
+
     signee = statut.lower() in ("completed", "document.completed") and bool(signature)
     if not signee:
         motifs.append("marquée terminée sans signature du destinataire" if statut.lower().endswith("completed")
@@ -179,7 +187,7 @@ def controler(dossier: dict, document: dict) -> dict:
     autre_contrat = autre_montant and ecart_jours is not None and ecart_jours > JOURS_AUTRE_CONTRAT
     if autre_contrat:
         motifs.append("autre contrat : ni le montant ni la session de formation ne sont ceux de ce dossier")
-    depot = signee and personne and not autre_contrat
+    depot = est_convention and signee and personne and not autre_contrat
     return {
         "ref": dossier["ref"], "nom": dossier.get("nom", ""),
         "etat": "verifiee" if not motifs else ("averifier" if depot else "ecartee"),

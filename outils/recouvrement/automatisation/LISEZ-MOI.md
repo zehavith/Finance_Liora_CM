@@ -93,15 +93,21 @@ vaut mieux qu'un dossier noté « introuvable » à tort.
 Pour chaque dossier de la liste :
 
 1. **Chercher** dans PandaDoc (`documents_list`) : d'abord le nom complet, puis, si rien de
-   signé n'est sorti, chacun des deux mots les plus longs du nom. Ne retenir qu'un document dont
-   le nom contient « convention » **et** au moins un mot du nom du débiteur (trois lettres ou
-   plus). Trois candidats au plus : les « Completed » d'abord, les plus récents d'abord.
-2. **Lire** les détails de chaque candidat (`documents_details_get`) et les enregistrer, tels
-   quels, dans un fichier JSON.
+   signé n'est sorti, chacun des deux mots les plus longs du nom. Retenir un document dont le
+   nom contient « convention » **et** au moins un mot entier du nom du débiteur (trois lettres ou
+   plus) — ou dont le nom **est** celui du débiteur : les conventions de 2023 ne portent que le
+   nom de l'apprenant, et c'est leur modèle qui dit ce qu'elles sont. Trois candidats au plus :
+   les « Completed » d'abord, les plus récents d'abord. Un document qui porte visiblement le nom
+   d'une autre personne (un seul mot en commun, sorti d'une recherche par mot isolé) n'est pas un
+   candidat : inutile de l'ouvrir.
+2. **Lire** les détails de chaque candidat (`documents_details_get`) et les enregistrer dans un
+   fichier JSON, en recopiant exactement au moins : `id`, `name`, `status`, `template`, `tokens`
+   et `recipients`.
 3. **Contrôler** :
    `python3 outils/recouvrement/automatisation/conventions.py controler --ref FACT-… --details details.json`
-   Le verdict tient en quatre contrôles — signée, même personne, même montant que la facture,
-   même formation (date de début à un mois près). S'arrêter au premier candidat « verifiee » ;
+   Le programme vérifie d'abord que le document est une convention (son nom, ou celui de son
+   modèle, le dit). Le verdict tient ensuite en quatre contrôles — signée, même personne, même
+   montant que la facture, même formation (date de début à un mois près). S'arrêter au premier candidat « verifiee » ;
    sinon garder, parmi ceux dont le verdict porte `"depot": true`, celui qui a le moins de motifs.
 4. **Déposer**, seulement si le verdict porte `"depot": true` : demander le téléchargement
    (`documents_download`), puis

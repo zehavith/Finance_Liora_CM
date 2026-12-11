@@ -9498,6 +9498,15 @@ def test_automatisation_des_pieces() -> None:
         {"name": "Deal.StartDate", "value": "01/07/2025"}]))
     verifier(verdict["etat"] == "averifier" and verdict["depot"] and len(verdict["motifs"]) == 2,
              "autre montant et session à quatre mois : un doute, pas une certitude — déposée « à vérifier »")
+    sans_titre = convention(name="Marie Dupont")
+    verdict = module_conventions.controler(dossier, sans_titre)
+    verifier(verdict["etat"] == "ecartee" and not verdict["depot"]
+             and any("pas une convention" in motif for motif in verdict["motifs"]),
+             "un document signé au nom de la personne, mais que rien ne dit être une convention : rien n'est déposé")
+    verdict = module_conventions.controler(dossier, convention(
+        name="Marie Dupont", template={"id": "m1", "name": "La convention de formation de  [Deal.DealName]"}))
+    verifier(verdict["etat"] == "verifiee" and verdict["depot"],
+             "… sauf si son modèle est celui des conventions : les plus anciennes ne portent que le nom de l'apprenant")
 
     # -- une facture reprise de l'ancien outil : pas d'écriture à elle, le compte vient d'ailleurs --
     def ligne(identifiant, jour, journal, montant, libelle="Jean Martin"):
