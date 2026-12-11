@@ -11,7 +11,7 @@ adresse mail, ou exactement le même nom. Alors :
 
   - montant de la facture et formation confirmés aussi  →  « oui, récup automatiquement »
   - l'un des deux ne l'est pas                           →  « oui (à vérifier) »
-  - ni l'un ni l'autre ne correspond (autre montant ET autre session) : c'est un autre contrat de
+  - autre montant ET session à plus de six mois de celle du dossier : c'est un autre contrat de
     la même personne, pas la convention de ce dossier  →  rien n'est déposé
 
 Pas signée, ou personne non confirmée : rien n'est déposé non plus, et le compte rendu dit pourquoi.
@@ -47,6 +47,11 @@ MENTION_VERIFIEE = "oui, récup automatiquement"
 MENTION_A_VERIFIER = "oui (à vérifier)"
 # Les adresses de la maison ne désignent aucun débiteur.
 DOMAINES_MAISON = ("liora.io", "datascientest.com", "cyberuniversity.com")
+# Une session qui débute à un mois près est la même formation. Au-delà, c'est un doute — une
+# session reportée, une date mal saisie dans Monday. Au-delà de six mois, avec un autre montant,
+# ce n'est plus un doute : c'est un autre contrat.
+JOURS_MEME_SESSION = 31
+JOURS_AUTRE_CONTRAT = 183
 
 
 def _plat(texte: str) -> str:
@@ -163,13 +168,15 @@ def controler(dossier: dict, document: dict) -> dict:
         motifs.append("formation à confirmer : pas de date de début dans Monday")
     elif not debut:
         motifs.append("formation à confirmer : pas de date de début sur la convention")
-    elif abs((date.fromisoformat(debut) - date.fromisoformat(debut_monday)).days) > 31:
+    ecart_jours = (abs((date.fromisoformat(debut) - date.fromisoformat(debut_monday)).days)
+                   if debut and debut_monday else None)
+    if ecart_jours is not None and ecart_jours > JOURS_MEME_SESSION:
         motifs.append(f"formation différente : début le {debut} sur la convention, le {debut_monday} dans Monday")
-    autre_formation = any(motif.startswith("formation différente") for motif in motifs)
 
-    # Un doute se signale ; une certitude contraire écarte. Quand le montant ET la session sont
-    # tous deux connus et tous deux différents, la convention est celle d'un autre contrat.
-    autre_contrat = autre_montant and autre_formation
+    # Un doute se signale ; une certitude contraire écarte. Un montant différent seul ne prouve
+    # rien — la facture d'un dossier est souvent une échéance ou un reste — et une session à
+    # quelques mois peut être un report. Les deux ensemble, à plus de six mois : un autre contrat.
+    autre_contrat = autre_montant and ecart_jours is not None and ecart_jours > JOURS_AUTRE_CONTRAT
     if autre_contrat:
         motifs.append("autre contrat : ni le montant ni la session de formation ne sont ceux de ce dossier")
     depot = signee and personne and not autre_contrat

@@ -1079,8 +1079,9 @@ donne pas de relevé. La convention est cherchée pour tous les dossiers en
 financement personnel, y compris sous 4 000 €.
 
 Ce qu'elle a le droit de faire, ses contrôles — une convention n'est déposée
-que signée, au nom de la bonne personne, et jamais quand ni le montant ni la
-session ne correspondent — et le déroulé d'un passage sont dans
+que signée, au nom de la bonne personne, et jamais quand le montant diffère
+et que la session est à plus de six mois de celle du dossier — et le déroulé
+d'un passage sont dans
 `automatisation/LISEZ-MOI.md`.
 
 ### L'adresse du débiteur

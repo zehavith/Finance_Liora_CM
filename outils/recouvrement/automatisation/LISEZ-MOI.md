@@ -109,8 +109,8 @@ Pour chaque dossier de la liste :
    Le programme refait le contrôle lui-même, vérifie que c'est un PDF, que la colonne est
    toujours vide, dépose, et renseigne « Convention signée » : « oui, récup automatiquement »
    si les quatre contrôles passent, « oui (à vérifier) » si le montant ou la formation diffèrent.
-   **Pas signée, personne non confirmée, ou autre contrat de la même personne (ni le montant ni
-   la session ne correspondent) : rien n'est déposé.** Ne jamais déposer à la main ce que le
+   **Pas signée, personne non confirmée, ou autre contrat de la même personne (un autre montant
+   et une session à plus de six mois de celle du dossier) : rien n'est déposé.** Ne jamais déposer à la main ce que le
    programme refuse.
 5. **Noter** le résultat dans la mémoire (`ArtifactData`, action `set`, collection
    `automatisation`, identifiant = le numéro de facture) :
