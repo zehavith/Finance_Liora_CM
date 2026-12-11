@@ -9641,6 +9641,73 @@ def test_automatisation_des_pieces() -> None:
              "les dossiers des entreprises sont lus dans leur groupe, avec leur propre colonne de relevé")
 
 
+def test_chrome_qui_ne_rend_pas_la_main() -> None:
+    """Un Chrome arrêté en plein travail ne doit pas coûter la pièce."""
+    print("\nChrome arrêté en plein travail")
+    import rendu as module_rendu  # noqa: PLC0415
+
+    vrais = (module_rendu._trouver_chrome, module_rendu.subprocess, module_rendu.shutil, module_rendu.tempfile)
+    profils: list[Path] = []
+
+    class FauxSousProcessus:
+        TimeoutExpired = subprocess.TimeoutExpired
+
+        @staticmethod
+        def run(commande, **options):
+            # Chrome a commencé à écrire dans son profil, puis ne répond plus.
+            profil = Path(next(a for a in commande if a.startswith("--user-data-dir=")).split("=", 1)[1])
+            (profil / "Default").mkdir()
+            (profil / "Default" / "verrou").write_text("x", encoding="utf-8")
+            profils.append(profil)
+            raise subprocess.TimeoutExpired(commande, options.get("timeout"))
+
+    class MenageImpossible:
+        """`shutil`, sauf que le profil ne se laisse pas effacer — comme sous Windows quand un
+        processus de Chrome tient encore un fichier."""
+        which = staticmethod(shutil.which)
+
+        @staticmethod
+        def rmtree(chemin, ignore_errors=False, **options):
+            if not ignore_errors:
+                raise OSError(39, "Directory not empty", str(chemin))
+
+    class RepertoiresProvisoires:
+        """`tempfile`, sauf que le ménage automatique échoue lui aussi, pour la même raison."""
+        mkdtemp = staticmethod(tempfile.mkdtemp)
+
+        class TemporaryDirectory:
+            def __init__(self, **options):
+                self.name = tempfile.mkdtemp(**options)
+
+            def __enter__(self):
+                return self.name
+
+            def __exit__(self, *exception):
+                raise OSError(39, "Directory not empty", "Default")
+
+    module_rendu._trouver_chrome = lambda: "/chemin/vers/chrome"
+    module_rendu.subprocess = FauxSousProcessus
+    module_rendu.shutil = MenageImpossible
+    module_rendu.tempfile = RepertoiresProvisoires
+    try:
+        with tempfile.TemporaryDirectory() as repertoire:
+            page = Path(repertoire) / "page.html"
+            page.write_text("<p>x</p>", encoding="utf-8")
+            try:
+                rendu_ok = module_rendu._pdf_via_chrome(page, Path(repertoire) / "page.pdf")
+                leve = ""
+            except OSError as exc:
+                rendu_ok, leve = None, str(exc)
+            verifier(rendu_ok is False and not leve,
+                     f"un Chrome qui ne répond plus donne « pas de PDF », pas une erreur{' — levée : ' + leve if leve else ''}")
+            verifier(len(profils) == 1, "et son profil provisoire lui avait bien été donné")
+    finally:
+        (module_rendu._trouver_chrome, module_rendu.subprocess, module_rendu.shutil,
+         module_rendu.tempfile) = vrais
+        for profil in profils:
+            shutil.rmtree(profil, ignore_errors=True)
+
+
 def test_page_huit_onglets() -> None:
     """La page aux huit onglets, servie par l'application : Monday lui répond
     avec le jeton du poste, le suivi reste celui de l'outil — et la recherche
@@ -10445,6 +10512,7 @@ def main() -> int:
     test_pieces_cles_reunies()
     test_pieces_deposees_dans_le_tableau()
     test_automatisation_des_pieces()
+    test_chrome_qui_ne_rend_pas_la_main()
     test_resume_de_la_conversation()
     test_conversation_sans_dates()
     test_meme_courrier_parti_deux_fois()

@@ -338,7 +338,8 @@ def _pdf_via_chrome(chemin_html: Path, chemin_pdf: Path) -> bool:
     if not binaire:
         return False
 
-    with tempfile.TemporaryDirectory(prefix="recouvrement-chrome-") as profil:
+    profil = tempfile.mkdtemp(prefix="recouvrement-chrome-")
+    try:
         commande = [
             binaire,
             "--headless=new",
@@ -357,6 +358,12 @@ def _pdf_via_chrome(chemin_html: Path, chemin_pdf: Path) -> bool:
             )
         except (OSError, subprocess.TimeoutExpired):
             return False
+    finally:
+        # Un Chrome qu'on vient d'arrêter laisse parfois des processus qui écrivent encore dans
+        # son profil : le ménage échouait alors (« répertoire non vide », ou fichier verrouillé
+        # sous Windows), et cette erreur-là faisait échouer l'écriture du PDF tout entière. Un
+        # profil provisoire qu'on n'a pas pu effacer n'est pas une panne.
+        shutil.rmtree(profil, ignore_errors=True)
 
     if chemin_pdf.exists() and chemin_pdf.stat().st_size > 0:
         return True
