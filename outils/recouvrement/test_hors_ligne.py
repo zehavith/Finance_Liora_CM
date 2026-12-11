@@ -5387,10 +5387,10 @@ def test_preparer_pour_envoi() -> None:
     # Gmail, pas Outlook : ouvrir un brouillon Outlook à quelqu'un qui
     # travaille dans Gmail ne sert à rien.
     lien = module_envoi.lien_gmail(
-        "zehavit.s@liora.io", "cmauge@omneseducation.com",
+        "signataire@exemple.fr", "cmauge@omneseducation.com",
         "Transmission du dossier de SAS EDEN - FACT-1", "Bonjour,")
     verifier(lien.startswith("https://mail.google.com/mail/?")
-             and "authuser=zehavit.s%40liora.io" in lien
+             and "authuser=signataire%40exemple.fr" in lien
              and "to=cmauge%40omneseducation.com" in lien
              and "su=Transmission+du+dossier" in lien,
              "la fenêtre Gmail s'ouvre remplie, depuis le bon compte")
@@ -5421,7 +5421,7 @@ def test_preparer_pour_envoi() -> None:
         piece = Path(repertoire) / "fact-2405-00409_sas-eden.pdf"
         piece.write_bytes(b"%PDF-1.4 " + b"x" * 4000)
         identifiant, motif = module_envoi.brouillon_gmail(
-            _Service(), "zehavit.s@liora.io", "cmauge@omneseducation.com",
+            _Service(), "signataire@exemple.fr", "cmauge@omneseducation.com",
             "Transmission du dossier de SAS EDEN - FACT-2405-00409",
             "Bonjour,", [piece])
 
@@ -5429,7 +5429,7 @@ def test_preparer_pour_envoi() -> None:
                  f"le brouillon est créé ({identifiant}, {motif or 'sans motif'})")
         brut = base64.urlsafe_b64decode(capture["raw"])
         message = email.message_from_bytes(brut)
-        verifier(message["From"] == "zehavit.s@liora.io"
+        verifier(message["From"] == "signataire@exemple.fr"
                  and message["To"] == "cmauge@omneseducation.com",
                  "de la bonne adresse, à la bonne adresse")
         jointes = [p.get_filename() for p in message.walk() if p.get_filename()]
@@ -8693,7 +8693,7 @@ def test_interface() -> None:
 
     empreinte_avant = set(Path(interface.RACINE).iterdir())
     try:
-        with urllib.request.urlopen(f"{base}/", timeout=10) as reponse:  # noqa: S310
+        with urllib.request.urlopen(f"{base}/classique", timeout=10) as reponse:  # noqa: S310
             page = reponse.read().decode("utf-8")
         verifier("Export contentieux" in page, "la page est servie")
 
@@ -8838,7 +8838,7 @@ def test_interface() -> None:
                      "et son nom est mémorisé")
 
             page_retenue = urllib.request.urlopen(
-                f"{base}/", timeout=10).read().decode("utf-8")
+                f"{base}/classique", timeout=10).read().decode("utf-8")
             verifier("réappliqué" in page_retenue,
                      "la page le dit, plutôt que de laisser redéposer à l'aveugle")
 
@@ -8871,7 +8871,7 @@ def test_interface() -> None:
             # après chaque export sans qu'aucun moyen ne permette d'y
             # renoncer. C'est le contraire d'un outil qu'on maîtrise.
             page_retenue = urllib.request.urlopen(
-                f"{base}/", timeout=10).read().decode("utf-8")
+                f"{base}/classique", timeout=10).read().decode("utf-8")
             verifier('id="oublierComplements"' in page_retenue,
                      "la page offre de les oublier")
             verifier("factures_zoho.csv" in page_retenue,
@@ -8981,7 +8981,7 @@ def test_interface() -> None:
             appeler("/api/reglages", {"chantiers_proposes": True})
             verifier(interface.lire_preferences().get("chantiers_proposes") is True,
                      "la proposition faite est mémorisée")
-            rendue = urllib.request.urlopen(f"{base}/", timeout=10).read().decode("utf-8")
+            rendue = urllib.request.urlopen(f"{base}/classique", timeout=10).read().decode("utf-8")
             verifier("let chantiersProposes = true" in rendue,
                      "une fois proposés, les tableaux ne sont plus recochés d'office")
         finally:
@@ -8996,7 +8996,7 @@ def test_interface() -> None:
             jeton_range = interface.JETON_MONDAY.read_text(encoding="utf-8")
             interface.JETON_MONDAY.unlink()
         try:
-            sans = urllib.request.urlopen(f"{base}/", timeout=10).read().decode("utf-8")
+            sans = urllib.request.urlopen(f"{base}/classique", timeout=10).read().decode("utf-8")
             verifier("jeton Monday n'est pas encore enregistré" in sans,
                      "sans jeton, la zone des tableaux dit pourquoi avant le clic")
             try:
@@ -9084,7 +9084,7 @@ def test_interface() -> None:
                 "une case inconnue est ignorée plutôt qu'enregistrée",
             )
 
-            page = urllib.request.urlopen(f"{base}/").read().decode("utf-8")
+            page = urllib.request.urlopen(f"{base}/classique").read().decode("utf-8")
             verifier(
                 '"simulation": false' in page or '"simulation":false' in page,
                 "la page rouvre avec les cases dans l'état laissé",
@@ -9103,7 +9103,7 @@ def test_interface() -> None:
                 memoire is not None and memoire["nom"] == "export-monday.csv",
                 "l'import est mémorisé avec son nom d'origine",
             )
-            rechargee = urllib.request.urlopen(f"{base}/").read().decode("utf-8")
+            rechargee = urllib.request.urlopen(f"{base}/classique").read().decode("utf-8")
             verifier(
                 "export-monday.csv" in rechargee
                 and "Dernier fichier importé" in rechargee,
@@ -9255,6 +9255,317 @@ def test_interface() -> None:
         for chemin in set(Path(interface.RACINE).iterdir()) - empreinte_avant:
             if chemin.is_file():
                 chemin.unlink(missing_ok=True)
+
+
+def test_page_huit_onglets() -> None:
+    """La page aux huit onglets, servie par l'application : Monday lui répond
+    avec le jeton du poste, le suivi reste celui de l'outil — et la recherche
+    des mails aussi : la page n'en fait aucune, elle montre celle de l'outil."""
+    print("\nPage aux huit onglets")
+    import base64  # noqa: PLC0415
+    import email as module_email  # noqa: PLC0415
+    import json as module_json  # noqa: PLC0415
+    import urllib.error  # noqa: PLC0415
+    import urllib.request  # noqa: PLC0415
+
+    import gmail_api as module_gmail  # noqa: PLC0415
+    import interface  # noqa: PLC0415
+    import monday as module_monday  # noqa: PLC0415
+    import page_locale  # noqa: PLC0415
+    import suivi as module_suivi  # noqa: PLC0415
+
+    verifier(page_locale.disponible(),
+             "le gabarit de la page et sa passerelle accompagnent l'application")
+    gabarit = page_locale.GABARIT.read_text(encoding="utf-8")
+    verifier("__DONNEES__" in gabarit and "__RELEVES__" in gabarit
+             and "<!--PASSERELLE-->" in gabarit,
+             "le gabarit ne porte aucune donnée : elles viennent du poste")
+    verifier(not re.search(r"FACT-\d{4}-\d{5}", gabarit.split("<script>")[0]),
+             "aucun numéro de facture dans le gabarit livré")
+
+    # -- les correspondances entre le suivi des dossiers et les factures --
+    exportes = [{"reference": "FACT-1", "factures": "FACT-1|FACT-2"},
+                {"reference": "FACT-3", "factures": "FACT-3"}]
+    suivi_app = {"FACT-1": {"statut": "avocats", "frais": 120.0, "note": "Me X",
+                            "historique": [{"statut": "avocats", "date": "02/03/2026"}],
+                            "maj": "02/03/2026 10:15", "pieces": [{"nature": "Facture"}]}}
+    docs = page_locale.suivi_pour_la_page(suivi_app, exportes)
+    verifier(sorted(d["ref"] for d in docs) == ["FACT-1", "FACT-2"],
+             "un dossier à deux factures se lit comme deux lignes de la page")
+    verifier([d.get("frais") for d in sorted(docs, key=lambda d: d["ref"])] == [120.0, None],
+             "les frais du dossier ne sont comptés qu'une fois")
+    verifier(all(d["statut"] == "avocats" and d["t"] > 0 and "pieces" not in d for d in docs),
+             "l'étape et l'horodatage voyagent, les pièces versées restent à l'application")
+    verifier(page_locale.cle_du_suivi("fact-2", suivi_app, exportes) == "FACT-1"
+             and page_locale.cle_du_suivi("FACT-9", suivi_app, exportes) == "FACT-9",
+             "une facture retrouve l'entrée de son dossier, une inconnue ouvre la sienne")
+    cle = page_locale.suivi_depuis_la_page(
+        {"ref": "FACT-2", "statut": "tribunal-en-cours", "note": "audience le 12",
+         "historique": [{"statut": "avocats", "date": "2026-03-02"},
+                        {"statut": "tribunal-en-cours", "date": "05/04/2026"}]},
+        suivi_app, exportes, set(module_suivi.ORDRE_STATUTS), module_suivi._date_courte)
+    verifier(cle == "FACT-1" and suivi_app["FACT-1"]["statut"] == "tribunal-en-cours"
+             and suivi_app["FACT-1"]["frais"] == 120.0
+             and suivi_app["FACT-1"]["pieces"] == [{"nature": "Facture"}],
+             "la saisie faite sur la seconde facture rejoint le dossier sans effacer frais ni pièces")
+    verifier(suivi_app["FACT-1"]["historique"][0]["date"] == "02/03/2026",
+             "les dates du parcours sont remises au format de l'application")
+    try:
+        page_locale.suivi_depuis_la_page({"ref": "FACT-3", "statut": "inventé"}, suivi_app,
+                                         exportes, set(module_suivi.ORDRE_STATUTS),
+                                         module_suivi._date_courte)
+        verifier(False, "une étape inconnue est refusée")
+    except ValueError:
+        verifier(True, "une étape inconnue est refusée")
+
+    brouillons: list[dict] = []
+
+    class FauxService:
+        def users(self):
+            return self
+
+        def drafts(self):
+            return self
+
+        def create(self, userId, body):  # noqa: N803 - signature de l'API
+            message = module_email.message_from_bytes(
+                base64.urlsafe_b64decode(body["message"]["raw"]))
+            brouillons.append({"de": message["From"], "a": message["To"],
+                               "pieces": [p.get_filename() for p in message.walk() if p.get_filename()]})
+
+            class Reponse:
+                def execute(self):
+                    return {"id": "brouillon-1"}
+            return Reponse()
+
+    def appeler(chemin, corps=None, jeton=None):
+        requete = urllib.request.Request(f"{base}{chemin}")
+        requete.add_header("X-Jeton", interface.JETON if jeton is None else jeton)
+        if corps is not None:
+            requete.data = module_json.dumps(corps).encode("utf-8")
+            requete.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(requete, timeout=10) as reponse:  # noqa: S310
+                return reponse.status, module_json.loads(reponse.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            return exc.code, module_json.loads(exc.read().decode("utf-8") or "{}")
+
+    requetes_monday: list[str] = []
+
+    def faux_monday(requete, jeton):
+        requetes_monday.append(requete)
+        return {"boards": [{"items_page": {"items": [{"id": "1"}]}}]}
+
+    with tempfile.TemporaryDirectory() as repertoire:
+        racine = Path(repertoire)
+        anciens = (interface.SUIVI, interface.PREFERENCES, interface.ANNUAIRE,
+                   interface.JETON_MONDAY, page_locale.MEMOIRE, page_locale.DONNEES,
+                   page_locale._appel_monday,
+                   module_gmail.service_envoi, module_monday.adresses_signees,
+                   module_monday.telecharger)
+        interface.SUIVI = racine / "suivi.json"
+        interface.PREFERENCES = racine / "prefs.json"
+        interface.ANNUAIRE = racine / "annuaire.json"
+        interface.JETON_MONDAY = racine / "monday-token.txt"
+        page_locale.MEMOIRE = racine / "page-memoire.json"
+        page_locale.DONNEES = racine / "donnees-page.json"
+        interface.ecrire_preferences({
+            "boites": "recouvrement@liora.io, billing@liora.io",
+            "sortie": str(racine / "export"), "expediteur": "signataire@exemple.fr",
+            "decouverte_activee": True, "filtres_migres": True})
+        interface.JETON_MONDAY.write_text("jeton-de-test-jamais-reel", encoding="utf-8")
+        page_locale._appel_monday = faux_monday
+        module_gmail.service_envoi = lambda *a, **k: FauxService()
+        module_monday.adresses_signees = lambda identifiants, jeton: {
+            i: {"url": "https://exemple.invalid/" + i, "nom": f"piece-{i}.pdf"} for i in identifiants}
+
+        def faux_telechargement(url, destination):
+            destination.write_bytes(b"%PDF-1.4 essai")
+            return 14
+        module_monday.telecharger = faux_telechargement
+
+        serveur = interface.demarrer(ouvrir=False)
+        base = f"http://127.0.0.1:{serveur.server_address[1]}"
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        try:
+            page = urllib.request.urlopen(f"{base}/", timeout=10).read().decode("utf-8")  # noqa: S310
+            onglets = ["Tableau de bord", "Suivi", "Dossiers", "Pièces", "Comptabilité",
+                       "Mails", "Synthèse", "Export"]
+            verifier(all(f">{o}</button>" in page for o in onglets),
+                     "la page d'accueil porte les huit onglets")
+            restants = [m for m in ("__DONNEES__", "__RELEVES__", "__ETAT__",
+                                    "<!--PASSERELLE-->") if m in page]
+            verifier(not restants,
+                     f"aucun marqueur du gabarit non remplacé{' — reste : ' + ', '.join(restants) if restants else ''}")
+            verifier(interface.JETON in page and "window.__LOCAL__" in page,
+                     "la passerelle est injectée avec le jeton de la session")
+            verifier("jeton-de-test-jamais-reel" not in page,
+                     "le jeton Monday n'est jamais renvoyé à la page")
+            verifier('"boites": ["recouvrement@liora.io", "billing@liora.io"]' in page,
+                     "la page sait quelles boîtes l'application lit, sans leurs jetons")
+            verifier('id="cadreMa"' in page and "function mailsAppli(" in page
+                     and "La recherche des mails est celle de l'application, inchangée." in page,
+                     "l'onglet Mails montre la recherche de l'application, pas une autre")
+            classique = urllib.request.urlopen(f"{base}/classique", timeout=10).read().decode("utf-8")  # noqa: S310
+            verifier("Export contentieux" in classique and 'data-vue="vueExport"' in classique
+                     and "Revenir aux huit onglets" in classique,
+                     "l'écran d'origine reste servi, avec le chemin du retour")
+            incruste = urllib.request.urlopen(  # noqa: S310
+                f"{base}/classique?incruste=vueExport", timeout=10).read().decode("utf-8")
+            verifier('id="tester"' in incruste and 'id="lancer"' in incruste
+                     and "html.incruste header" in incruste
+                     and '.get("incruste")' in incruste,
+                     "et se montre dans la page, vue par vue, sans son en-tête : "
+                     "la recherche des mails y est celle de toujours")
+
+            code, _ = appeler("/api/connecteur", {"serveur": "monday.com", "outil": "all_monday_api",
+                                                  "entree": {"query": "query { boards { id } }"}}, jeton="faux")
+            verifier(code == 403, f"un appel sans le jeton de la session est refusé ({code})")
+
+            print("  -- Monday, avec le jeton du poste --")
+            code, reponse = appeler("/api/connecteur", {
+                "serveur": "monday.com", "outil": "all_monday_api",
+                "entree": {"query": "query { boards(ids: [1]) { items_page { items { id } } } }", "variables": "{}"}})
+            verifier(code == 200 and reponse["payload"]["boards"][0]["items_page"]["items"] == [{"id": "1"}],
+                     "la requête de la page est relayée, sa réponse rendue telle quelle")
+            code, reponse = appeler("/api/connecteur", {
+                "serveur": "monday.com", "outil": "all_monday_api",
+                "entree": {"query": "mutation { delete_item(item_id: 1) { id } }"}})
+            verifier(code == 409 and reponse.get("code") == "blocked_by_policy" and len(requetes_monday) == 1,
+                     "une modification de Monday demandée par la page est refusée, et ne part pas")
+            code, reponse = appeler("/api/connecteur", {"serveur": "Pennylane", "outil": "list_accounts", "entree": {}})
+            verifier(code == 409 and reponse.get("code") == "absent_ici",
+                     "Pennylane, sans jeton sur le poste, est dit absent plutôt que simulé")
+
+            print("  -- les mails : la recherche de l'application, aucune autre --")
+            for outil, entree in (("search_threads", {"query": '("FACT-1")', "boite": "billing@liora.io"}),
+                                  ("get_thread", {"threadId": "fil-1", "messageFormat": "PLAIN_TEXT"})):
+                code, reponse = appeler("/api/connecteur", {"serveur": "Gmail", "outil": outil, "entree": entree})
+                verifier(code == 409 and reponse.get("code") == "absent_ici"
+                         and "celle de l'application" in reponse.get("erreur", ""),
+                         f"la page ne peut pas chercher ni lire Gmail ({outil}) : elle renvoie à l'application")
+            source = inspect.getsource(page_locale)
+            verifier("threads()" not in source and "recuperer_messages" not in source
+                     and "ClientGmail" not in source,
+                     "la passerelle ne porte aucune recherche ni lecture de boîte")
+            verifier(not hasattr(module_gmail.ClientGmail, "chercher_fils")
+                     and not hasattr(module_gmail.ClientGmail, "lire_fil"),
+                     "le lecteur Gmail de l'application n'a pas été retouché pour la page")
+
+            # Ce que l'onglet Mails montre : le dossier tel que l'application l'a constitué.
+            sortie = racine / "export"
+            (sortie / "dos-1").mkdir(parents=True)
+            (sortie / "_recapitulatif.csv").write_text(
+                "reference;nom;emails;factures;nb_mails;nb_recus;nb_envoyes;premier_mail;dernier_mail;"
+                "nb_pieces_jointes;mise_en_demeure;contestation;echeancier;derniere_reponse;"
+                "jours_sans_echange;repertoire\n"
+                "FACT-1;Marie Dupont;marie.dupont@exemple.fr;FACT-1 | FACT-2;7;3;4;02/01/2026;11/05/2026;"
+                "2;14/03/2026;non;20/04/2026;11/05/2026;213;dos-1\n", encoding="utf-8-sig")
+            (sortie / "dos-1" / "index.csv").write_text(
+                "piece_n;date;sens;expediteur;destinataires;objet;pieces_jointes;critere;fichier_pdf;fichier_eml\n"
+                "001;02/01/2026 10:00;envoyé;recouvrement@liora.io;marie.dupont@exemple.fr;Relance FACT-1;"
+                "FACT-1.pdf;numéro de facture;mails/001.pdf;mails/001.eml\n"
+                "002;05/01/2026 09:12;reçu;marie.dupont@exemple.fr;recouvrement@liora.io;Re: Relance;;"
+                "adresse du débiteur;mails/002.pdf;mails/002.eml\n"
+                "003;06/01/2026 08:00;reçu;liste@exemple.fr;tous@exemple.fr;Lettre d'information;;"
+                "diffusion — plus de 20 destinataires;;mails/003.eml\n", encoding="utf-8-sig")
+            constitue = module_suivi.inventaire(sortie, interface.SUIVI)[0]
+            verifier((constitue["nb_mails"], constitue["nb_recus"], constitue["nb_envoyes"]) == (7, 3, 4)
+                     and constitue["mise_en_demeure"] == "14/03/2026" and constitue["contestation"] == "non"
+                     and constitue["echeancier"] == "20/04/2026" and constitue["derniere_reponse"] == "11/05/2026",
+                     "le dossier porte ce que la recherche de l'application a compté et repéré")
+            code, reponse = appeler("/api/messages", {"reference": "FACT-1"})
+            retenus = reponse.get("messages", [])
+            verifier(code == 200 and [m["piece"] for m in retenus] == ["001", "002", "003"]
+                     and retenus[1]["sens"] == "reçu" and retenus[0]["critere"] == "numéro de facture"
+                     and retenus[2]["ecarte"] and not retenus[0]["ecarte"]
+                     and retenus[0]["fichier"] == "mails/001.pdf",
+                     "ses messages se lisent un par un, chacun avec la raison qui l'a fait retenir")
+            docs = page_locale.suivi_pour_la_page({"FACT-1": {"statut": "avocats"}},
+                                                  module_suivi.inventaire(sortie, interface.SUIVI))
+            verifier(sorted(d["ref"] for d in docs) == ["FACT-1", "FACT-2"],
+                     "et ses deux factures sont deux lignes de la page")
+            for chemin in (sortie / "dos-1" / "index.csv", sortie / "_recapitulatif.csv"):
+                chemin.unlink()
+            (sortie / "dos-1").rmdir()
+
+            print("  -- les réglages de transmission sont ceux de l'application --")
+            code, reponse = appeler("/api/reglages-page", {
+                "responsable_entreprise": " resp-entreprise@exemple.fr ", "responsable_personnel": "resp-perso@exemple.fr",
+                "expediteur": "signataire@exemple.fr", "domaines": "exemple.fr", "sortie": "C:/ailleurs", "boites": "intrus@exemple.fr"})
+            prefs = interface.lire_preferences()
+            verifier(code == 200 and prefs.get("responsable_entreprise") == "resp-entreprise@exemple.fr"
+                     and prefs.get("responsable_personnel") == "resp-perso@exemple.fr" and prefs.get("domaines") == "exemple.fr",
+                     "les responsables et les domaines saisis dans la page vont dans les réglages de l'outil")
+            verifier(prefs.get("sortie") == str(racine / "export")
+                     and prefs.get("boites") == "recouvrement@liora.io, billing@liora.io",
+                     "et rien d'autre : ni la destination ni les boîtes ne se changent de là")
+
+            print("  -- un brouillon, jamais un envoi --")
+            code, reponse = appeler("/api/connecteur", {
+                "serveur": "Gmail", "outil": "create_draft",
+                "entree": {"to": ["responsable@exemple.fr"], "subject": "Transmission du dossier", "body": "Bonjour,",
+                           "attachments": [{"filename": "Fiche.txt", "mimeType": "text/plain",
+                                            "content": base64.b64encode(b"fiche").decode("ascii")}],
+                           "pieces_monday": ["https://x.monday.com/protected_static/1/resources/111/facture.pdf, "
+                                             "https://x.monday.com/protected_static/1/resources/222/convention.pdf"]}})
+            charge = reponse.get("payload", {})
+            verifier(code == 200 and charge.get("id") == "brouillon-1"
+                     and charge.get("pieces") == ["piece-111.pdf", "piece-222.pdf", "Fiche.txt"]
+                     and charge.get("expediteur") == "signataire@exemple.fr",
+                     "le brouillon réunit les PDF de Monday et la fiche rédigée par la page")
+            verifier(brouillons == [{"de": "signataire@exemple.fr", "a": "responsable@exemple.fr",
+                                     "pieces": ["piece-111.pdf", "piece-222.pdf", "Fiche.txt"]}],
+                     "il part de l'adresse qui signe, vers le responsable désigné")
+            verifier(".send(" not in source and "messages().send" not in source,
+                     "la passerelle n'appelle jamais l'envoi d'un message")
+
+            print("  -- le suivi reste celui de l'application --")
+            code, reponse = appeler("/api/suivi-page", {"entree": {
+                "ref": "FACT-2405-00409", "statut": "avocats", "frais": 250.5, "note": "Me Durand",
+                "historique": [{"statut": "avocats", "date": "10/12/2026"}], "t": 1796900000000}})
+            ecrit = module_suivi.charger(interface.SUIVI)
+            verifier(code == 200 and ecrit["FACT-2405-00409"]["statut"] == "avocats"
+                     and ecrit["FACT-2405-00409"]["frais"] == 250.5
+                     and ecrit["FACT-2405-00409"]["historique"] == [{"statut": "avocats", "date": "10/12/2026"}],
+                     "ce que la page enregistre s'écrit dans le fichier de suivi de l'outil")
+            code, reponse = appeler("/api/suivi-page")
+            verifier(code == 200 and [d["ref"] for d in reponse["docs"]] == ["FACT-2405-00409"]
+                     and reponse["docs"][0]["note"] == "Me Durand",
+                     "et la page le relit à l'ouverture suivante")
+            code, reponse = appeler("/api/suivi-page", {"entree": {"ref": "FACT-2405-00409", "statut": "n'importe quoi"}})
+            verifier(code == 400, f"une étape inconnue est refusée par l'application ({code})")
+
+            print("  -- la mémoire de la page --")
+            code, _ = appeler("/api/memoire", {"cle": "contentieux-liora-reglages-v1", "valeur": '{"v":1}'})
+            verifier(code == 200 and page_locale.memoire_lire() == {"contentieux-liora-reglages-v1": '{"v":1}'},
+                     "ce que la page retient est gardé sur le poste")
+            code, _ = appeler("/api/memoire", {"cle": "../../autre", "valeur": "x"})
+            verifier(code == 400, f"une clé étrangère à la page est refusée ({code})")
+            rechargee = urllib.request.urlopen(f"{base}/", timeout=10).read().decode("utf-8")  # noqa: S310
+            verifier("contentieux-liora-reglages-v1" in rechargee,
+                     "et rendu à la page au lancement suivant, quel que soit le port")
+
+            print("  -- le relevé repris de la page publiée --")
+            code, reponse = appeler("/api/donnees-page", {"contenu": {
+                "date": "10/12/2026", "dossiers": [{"ref": "FACT-1", "nom": "Marie </script> Dupont", "pl": 120.5}],
+                "releves": {"FACT-1": {"compte": "4110DUPO", "lignes": []}}}})
+            verifier(code == 200 and reponse == {"dossiers": 1, "releves": 1},
+                     "un relevé exporté de la page publiée est repris")
+            rechargee = urllib.request.urlopen(f"{base}/", timeout=10).read().decode("utf-8")  # noqa: S310
+            verifier('"pl": 120.5' in rechargee and "4110DUPO" in rechargee
+                     and "Marie </script> Dupont" not in rechargee,
+                     "ses données entrent dans la page, sans pouvoir en refermer le script")
+            code, _ = appeler("/api/donnees-page", {"contenu": {"dossiers": [{"ref": "X", "refresh_token": "abc"}]}})
+            verifier(code == 400, f"un fichier portant un secret de connexion n'est pas repris ({code})")
+        finally:
+            serveur.shutdown()
+            serveur.server_close()
+            (interface.SUIVI, interface.PREFERENCES, interface.ANNUAIRE,
+             interface.JETON_MONDAY, page_locale.MEMOIRE, page_locale.DONNEES,
+             page_locale._appel_monday,
+             module_gmail.service_envoi, module_monday.adresses_signees,
+             module_monday.telecharger) = anciens
 
 
 def test_suivi() -> None:
@@ -9689,6 +10000,7 @@ def main() -> int:
     test_mise_a_jour()
     test_export_interrompu()
     test_interface()
+    test_page_huit_onglets()
     test_suivi()
 
     print()

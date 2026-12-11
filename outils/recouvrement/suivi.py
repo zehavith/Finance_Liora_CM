@@ -727,6 +727,13 @@ def inventaire(racine_sortie: Path, chemin_suivi: Path,
                 "montant_prorata": _nombre(
                     etat.get("montant_prorata") or rangee.get("montant_prorata")),
                 "nb_mails": int(_nombre(rangee.get("nb_mails"))),
+                # Ce que la recherche a compté et repéré, tel que le
+                # récapitulatif le porte : la page aux huit onglets le montre
+                # dans son onglet Mails sans rien chercher elle-même.
+                "nb_recus": int(_nombre(rangee.get("nb_recus"))),
+                "nb_envoyes": int(_nombre(rangee.get("nb_envoyes"))),
+                "echeancier": (rangee.get("echeancier") or "").strip(),
+                "derniere_reponse": (rangee.get("derniere_reponse") or "").strip(),
                 "nb_pieces_jointes": int(_nombre(rangee.get("nb_pieces_jointes"))),
                 "premier_mail": (rangee.get("premier_mail") or "").strip(),
                 "dernier_mail": (rangee.get("dernier_mail") or "").strip(),

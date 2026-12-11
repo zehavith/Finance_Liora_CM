@@ -1260,6 +1260,22 @@ class Gestionnaire(BaseHTTPRequestHandler):
         chemin = self.path.split("?")[0]
 
         if chemin == "/":
+            # La page aux huit onglets — celle qui est aussi publiée dans
+            # Claude. L'écran d'origine reste à « /classique » : c'est de là
+            # que se lance toujours l'extraction complète des dossiers.
+            import page_locale  # noqa: PLC0415
+
+            if page_locale.disponible():
+                self._repondre(
+                    200,
+                    page_locale.page(
+                        JETON, VERSION, lire_preferences(), DOMAINES_PAR_DEFAUT,
+                    ).encode("utf-8"),
+                    "text/html; charset=utf-8",
+                )
+                return
+
+        if chemin in ("/", "/classique"):
             import envoi as module_envoi  # noqa: PLC0415
 
             page = PAGE.replace("__JETON__", JETON)
@@ -1458,6 +1474,27 @@ class Gestionnaire(BaseHTTPRequestHandler):
             self._json(200, {"vivant": True, "version": VERSION})
             return
 
+        if chemin == "/api/suivi-page":
+            if not self._jeton_valide():
+                self._json(403, {"erreur": "Jeton invalide."})
+                return
+            self._suivi_page_lire()
+            return
+
+        if chemin == "/api/annuaire-page":
+            if not self._jeton_valide():
+                self._json(403, {"erreur": "Jeton invalide."})
+                return
+            self._annuaire_page(None)
+            return
+
+        if chemin == "/api/reglages-page":
+            if not self._jeton_valide():
+                self._json(403, {"erreur": "Jeton invalide."})
+                return
+            self._reglages_page(None)
+            return
+
         if chemin == "/api/journal":
             if not self._jeton_valide():
                 self._json(403, {"erreur": "Jeton invalide."})
@@ -1541,6 +1578,27 @@ class Gestionnaire(BaseHTTPRequestHandler):
                 return
             if chemin == "/api/retrouver":
                 self._retrouver_dossiers()
+                return
+            if chemin == "/api/connecteur":
+                self._connecteur_page(self._corps_json())
+                return
+            if chemin == "/api/suivi-page":
+                self._suivi_page_ecrire(self._corps_json())
+                return
+            if chemin == "/api/memoire":
+                self._memoire_page(self._corps_json())
+                return
+            if chemin == "/api/reglages-page":
+                self._reglages_page(self._corps_json())
+                return
+            if chemin == "/api/annuaire-page":
+                self._annuaire_page(self._corps_json())
+                return
+            if chemin == "/api/donnees-page":
+                import page_locale  # noqa: PLC0415
+
+                self._json(200, page_locale.donnees_ecrire(
+                    self._corps_json().get("contenu")))
                 return
             if chemin == "/api/arreter":
                 entendu = EXECUTION.demander_arret()
@@ -1822,6 +1880,124 @@ class Gestionnaire(BaseHTTPRequestHandler):
             self._json(400, {"erreur": str(exc)})
             return
         self._json(200, {"restaures": repris, "sauvegarde": nom})
+
+    # -- la page aux huit onglets ----------------------------------------
+    @staticmethod
+    def _contexte_page() -> dict:
+        """Où trouver les jetons, sans jamais les lire ici : chacun reste
+        dans son fichier, et n'en sort que pour l'appel qui en a besoin."""
+        return {
+            "jeton_monday": JETON_MONDAY,
+            "identifiants": IDENTIFIANTS_GOOGLE,
+            "jeton_google": JETON_GOOGLE,
+            "preferences": lire_preferences,
+        }
+
+    @staticmethod
+    def _dossiers_exportes() -> list[dict]:
+        """Les dossiers déjà constitués sur le disque : ils disent quelles
+        factures une entrée du suivi recouvre."""
+        racine = Path(lire_preferences().get("sortie") or sortie_par_defaut())
+        try:
+            return module_suivi.inventaire(racine, SUIVI)
+        except Exception:  # noqa: BLE001 - un export absent n'empêche pas la page
+            return []
+
+    def _connecteur_page(self, demande: dict) -> None:
+        """Répond à la page à la place d'un connecteur : Monday avec le jeton
+        du poste, Gmail avec ceux des boîtes autorisées."""
+        import page_locale  # noqa: PLC0415
+
+        try:
+            charge = page_locale.connecteur(
+                str(demande.get("serveur") or ""),
+                str(demande.get("outil") or ""),
+                demande.get("entree") or {},
+                self._contexte_page(),
+            )
+        except page_locale.Refus as exc:
+            self._json(409, {"erreur": str(exc), "code": exc.code})
+            return
+        self._json(200, {"payload": charge})
+
+    def _suivi_page_lire(self) -> None:
+        import page_locale  # noqa: PLC0415
+
+        self._json(200, {"docs": page_locale.suivi_pour_la_page(
+            module_suivi.charger(SUIVI), self._dossiers_exportes())})
+
+    def _suivi_page_ecrire(self, demande: dict) -> None:
+        """Ce que la page enregistre rejoint le suivi de l'application : même
+        fichier, mêmes sauvegardes, et la note du dossier est refaite."""
+        import page_locale  # noqa: PLC0415
+
+        try:
+            donnees = module_suivi.charger(SUIVI)
+            cle = page_locale.suivi_depuis_la_page(
+                demande.get("entree") or {}, donnees, self._dossiers_exportes(),
+                set(module_suivi.ORDRE_STATUTS), module_suivi._date_courte,  # noqa: SLF001
+            )
+            module_suivi.enregistrer(SUIVI, donnees)
+        except ValueError as exc:
+            self._json(400, {"erreur": str(exc)})
+            return
+        except OSError as exc:
+            self._json(500, {"erreur": f"Enregistrement impossible : {exc}"})
+            return
+        rafraichir_notes([cle])
+        self._json(200, {"enregistre": True, "cle": cle})
+
+    def _memoire_page(self, demande: dict) -> None:
+        import page_locale  # noqa: PLC0415
+
+        page_locale.memoire_ecrire(str(demande.get("cle") or ""), demande.get("valeur"))
+        self._json(200, {"retenu": True})
+
+    def _reglages_page(self, demande: dict | None) -> None:
+        """Les destinataires et l'adresse qui signe, vus et saisis dans la page.
+
+        Ce sont les réglages de l'application, pas une copie : le brouillon
+        qu'elle écrit lit ceux-là, et la page les relit pour ne pas en garder
+        une version dépassée. Seuls ces quatre champs passent — le reste des
+        réglages se tient sur l'écran d'export.
+        """
+        cles = ("responsable_entreprise", "responsable_personnel",
+                "expediteur", "domaines")
+        valeurs = {
+            cle: str(demande.get(cle) or "").strip()
+            for cle in cles if cle in (demande or {})
+        }
+        if valeurs:
+            memoriser_preferences(valeurs)
+        preferences = lire_preferences()
+        self._json(200, {
+            "enregistre": sorted(valeurs),
+            "reglages": {
+                "ent": preferences.get("responsable_entreprise") or "",
+                "per": preferences.get("responsable_personnel") or "",
+                "exp": preferences.get("expediteur") or "",
+                "dom": preferences.get("domaines") or DOMAINES_PAR_DEFAUT,
+            },
+        })
+
+    def _annuaire_page(self, demande: dict | None) -> None:
+        """Les fiches du répertoire public pour les débiteurs de la page, et
+        leur consultation quand elle le demande."""
+        import entreprises as module_entreprises  # noqa: PLC0415
+        import page_locale  # noqa: PLC0415
+
+        annuaire = module_entreprises.charger_annuaire(ANNUAIRE)
+        bilan: dict = {}
+        if demande is not None:
+            bilan = page_locale.completer_annuaire(
+                demande.get("dossiers") or [], annuaire,
+                module_entreprises.chercher, module_entreprises.ErreurAnnuaire,
+                tout_refaire=bool(demande.get("tout")),
+            )
+            if bilan["trouvees"] or bilan["sans_fiche"]:
+                module_entreprises.enregistrer_annuaire(ANNUAIRE, annuaire)
+        self._json(200, {**bilan, "fiches": page_locale.fiches_pour_la_page(
+            annuaire, self._dossiers_exportes())})
 
     def _retrouver_dossiers(self) -> None:
         """Remet à la liste les dossiers présents sur le disque.
@@ -2913,6 +3089,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
   margin:0 0 18px}
 .note{font-size:12px;color:var(--texte-3);margin-top:14px;padding-top:14px;
   border-top:1px solid var(--bord)}
+/* Montre dans la page aux huit onglets : l'ecran garde toutes ses options,
+   pas son en-tete ni ses onglets — c'est la page qui l'entoure qui les porte. */
+html.incruste header, html.incruste nav.principal{display:none}
+html.incruste main{padding:16px 18px}
 </style></head>
 <body>
 <div id="deconnecte" hidden>
@@ -2924,7 +3104,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <header>
   <span class="logo">Liora</span>
   <span class="titre">Export contentieux</span>
-  <span class="moteur">Version __VERSION__ &nbsp;·&nbsp; Moteur PDF : __MOTEUR_PDF__</span>
+  <span class="moteur">Version __VERSION__ &nbsp;·&nbsp; Moteur PDF : __MOTEUR_PDF__ &nbsp;·&nbsp; <a href="/" style="color:inherit">Revenir aux huit onglets</a></span>
 </header>
 <nav class="principal">
   <button class="actif" data-vue="vueBord">Tableau de bord</button>
@@ -6496,6 +6676,21 @@ function echapper(texte) {
 }
 
 chargerDossiers();
+
+// Arrivee depuis la page aux huit onglets. « ?incruste=vueExport » montre
+// cette seule vue, sans en-tete ni onglets : la recherche des mails y est
+// celle de toujours, a la lettre. « #vueExport » l'ouvre dans l'ecran entier.
+(() => {
+  const incruste = new URLSearchParams(location.search).get("incruste");
+  const voulue = (incruste || location.hash.slice(1)).replace(/[^A-Za-z]/g, "");
+  if (incruste) document.documentElement.classList.add("incruste");
+  const bouton = document.querySelector(`nav.principal button[data-vue="${voulue}"]`);
+  if (!bouton || !$(voulue)) return;
+  document.querySelectorAll("nav.principal button")
+    .forEach((b) => b.classList.toggle("actif", b === bouton));
+  document.querySelectorAll(".vue")
+    .forEach((v) => v.classList.toggle("actif", v.id === voulue));
+})();
 
 // Tant que cette page est ouverte, l'outil doit rester ouvert. Il se fermait
 // au bout de trois minutes sans requete — or lire un tableau n'en envoie

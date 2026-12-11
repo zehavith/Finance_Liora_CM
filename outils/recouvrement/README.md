@@ -115,7 +115,12 @@ automatiquement ne serait pas vérifiable pièce par pièce.
 choisissez les boîtes et la destination, puis suivez la progression à l'écran.
 Aucune commande à taper.
 
-L'application comporte quatre onglets :
+Depuis la version 168, l'application s'ouvre sur **la page aux huit onglets**
+— la même que celle publiée dans Claude (voir plus bas, « La page aux huit
+onglets »). L'écran d'origine, décrit dans le reste de ce document, reste
+entier : il est à l'adresse `/classique`, et ses vues s'ouvrent dans la page.
+
+L'écran d'origine comporte quatre onglets :
 
 | Onglet | Rôle |
 |---|---|
@@ -126,6 +131,60 @@ L'application comporte quatre onglets :
 
 L'ordre suit l'usage : le tableau de bord se consulte tous les jours,
 l'extraction se lance de loin en loin.
+
+### La page aux huit onglets
+
+Tableau de bord, Suivi, Dossiers, Pièces, Comptabilité, Mails, Synthèse,
+Export : la nomenclature et les tuiles sont celles de la page publiée dans
+Claude, pour que le service retrouve le même écran des deux côtés. C'est **un
+seul fichier** (`page-contentieux.html`, sans aucune donnée) servi aux deux
+endroits. Dans Claude il passe par des connecteurs ; ici l'application lui
+répond elle-même (`page_locale.py`, `page-locale.js`).
+
+| Ce que la page montre | D'où cela vient, dans l'application |
+|---|---|
+| Les dossiers, leurs étapes, leurs fichiers | Monday, relu en direct avec le jeton du poste |
+| **Les mails** | **la recherche de l'application, inchangée** |
+| Les notes de synthèse | celles de l'application, à son format |
+| Le suivi (état, frais, note, contexte…) | `suivi-dossiers.json`, le fichier de l'application |
+| Les montants Pennylane, les conventions PandaDoc | le dernier relevé repris (`donnees-page.json`) |
+
+**La recherche des mails n'est pas celle de la page.** Dans Claude, la page
+cherche elle-même dans la boîte du connecteur Gmail. Ici elle ne cherche rien :
+aucune demande de recherche ni de lecture Gmail ne passe par elle (l'application
+la refuserait, code `absent_ici`). L'onglet Mails montre ce que l'application a
+retenu dans les dossiers qu'elle a constitués — nombre de messages, reçus,
+mise en demeure, contestation, échéancier, jours sans échange — et « Messages »
+liste chaque message avec la raison qui l'a fait retenir, lue dans `index.csv`.
+« Chercher les mails » ouvre **l'écran d'export d'origine, tel quel**, dans
+l'onglet (`/classique?incruste=vueExport`) : mêmes boîtes, mêmes options,
+« Tester d'abord », « Lancer l'export ». Deux recherches aux règles différentes
+dans le même outil auraient donné deux réponses à la même question.
+
+De la même façon, l'onglet Dossiers ouvre l'écran « Documents » d'origine
+(« Documents de l'application »), et l'onglet Synthèse liste les notes des
+dossiers constitués : ouvrir, réécrire, ouvrir le répertoire. Au-dessus, la
+synthèse du portefeuille s'écrit **par règle**, sans rédaction automatique :
+les mêmes chiffres, en paragraphes courts, aucune phrase devinée.
+
+**Le brouillon** est celui de l'application dès que le dossier est constitué
+(PDF unique et archive, depuis l'adresse qui signe). Pour un dossier pas encore
+constitué, la page propose un brouillon réduit — les PDF déposés dans Monday et
+la fiche — et dit que les mails n'y sont pas. Rien n'est jamais envoyé.
+
+**Pennylane et PandaDoc** n'ont pas de jeton sur le poste. Leurs valeurs
+viennent d'un relevé, `donnees-page.json` : dans la page publiée, onglet
+Export, « Exporter les données pour l'application » ; ici, onglet Export,
+« Reprendre un relevé de la page Claude ». Les fichiers déposés dans Monday —
+relevé de compte, convention — sont, eux, relus en direct.
+
+Ce qui ne change pas de main : le jeton Monday et les jetons Gmail restent dans
+leurs fichiers et ne sont jamais renvoyés à la page ; la page ne peut pas
+modifier Monday (une `mutation` est refusée avant de partir) ; les réglages de
+transmission saisis dans la page sont ceux de l'application, pas une copie.
+`donnees-page.json` et `page-memoire.json` (ce que la page retient d'une
+ouverture à l'autre, le navigateur ne pouvant pas le garder d'un port à
+l'autre) sont des données du service : hors dépôt.
 
 ### L'onglet Export tient en deux boutons
 
