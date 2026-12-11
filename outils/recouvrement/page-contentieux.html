@@ -4377,7 +4377,7 @@ if(LOCAL){
         "Il se crée dans Pennylane : Paramètres, Connectivité, Développeurs, « Générer un jeton » (la lecture seule suffit). Il reste sur ce poste, dans un fichier de l'application : il n'est ni affiché, ni envoyé à Claude." +
         (LOCAL.pennylane ? "" : " En attendant, les valeurs affichées sont celles du relevé" + (LOCAL.releveDu ? " du " + LOCAL.releveDu : "") + ".")));
       const l = el("div","outils"), c = el("input"), b = el("button","act fort","Enregistrer le jeton"), e = el("span","etat");
-      c.type = "password"; c.autocomplete = "off"; c.spellcheck = false; c.placeholder = "Jeton Pennylane"; c.setAttribute("aria-label","Jeton Pennylane"); c.style.minWidth = "260px";
+      c.type = "password"; c.autocomplete = "off"; c.spellcheck = false; c.placeholder = "Jeton Pennylane"; c.setAttribute("aria-label","Jeton Pennylane"); c.style.cssText = "font:inherit;font-size:.85rem;padding:7px 10px;border:1px solid var(--trait);border-radius:6px;background:var(--carte);color:var(--encre);min-width:0;flex:1 1 260px;max-width:420px";
       b.type = "button"; l.appendChild(c); l.appendChild(b); l.appendChild(e); n.appendChild(l);
       b.addEventListener("click", async ()=>{ const v = c.value.trim(); if(!v){ txt(e, "Collez le jeton d'abord."); return; }
         b.disabled = true; txt(e, "Vérification auprès de Pennylane…");
