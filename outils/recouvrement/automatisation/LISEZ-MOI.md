@@ -86,6 +86,10 @@ n'y a rien à faire, passer au compte rendu.
 Une longue liste se traite en entier, dossier après dossier, en notant chaque résultat dans la
 mémoire au fur et à mesure : un passage interrompu reprend alors où il s'est arrêté.
 
+Si le connecteur PandaDoc ou l'outil `ArtifactData` n'est pas disponible dans la session : ne rien
+chercher, ne rien noter, et le dire en première ligne du compte rendu — un dossier non cherché
+vaut mieux qu'un dossier noté « introuvable » à tort.
+
 Pour chaque dossier de la liste :
 
 1. **Chercher** dans PandaDoc (`documents_list`) : d'abord le nom complet, puis, si rien de
