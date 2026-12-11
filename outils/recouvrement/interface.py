@@ -74,6 +74,9 @@ ANNUAIRE = RACINE / "annuaire-entreprises.json"
 # Secret au même titre que les identifiants Gmail : fichier dédié,
 # jamais renvoyé à la page, jamais mêlé aux préférences.
 JETON_MONDAY = RACINE / "monday-token.txt"
+# Le jeton Pennylane, collé une fois depuis l'onglet Comptabilité. Un secret, comme l'autre :
+# son propre fichier, jamais les préférences, jamais la page.
+JETON_PENNYLANE = RACINE / "pennylane-token.txt"
 # Les mêmes fichiers que l'export : c'est la même application Google, et le
 # jeton d'écriture vit à côté des jetons de lecture, sous son propre nom.
 IDENTIFIANTS_GOOGLE = RACINE / "credentials.json"
@@ -1270,6 +1273,7 @@ class Gestionnaire(BaseHTTPRequestHandler):
                     200,
                     page_locale.page(
                         JETON, VERSION, lire_preferences(), DOMAINES_PAR_DEFAUT,
+                        pennylane=JETON_PENNYLANE.exists(),
                     ).encode("utf-8"),
                     "text/html; charset=utf-8",
                 )
@@ -1582,6 +1586,9 @@ class Gestionnaire(BaseHTTPRequestHandler):
             if chemin == "/api/connecteur":
                 self._connecteur_page(self._corps_json())
                 return
+            if chemin == "/api/jeton-pennylane":
+                self._jeton_pennylane(self._corps_json())
+                return
             if chemin == "/api/suivi-page":
                 self._suivi_page_ecrire(self._corps_json())
                 return
@@ -1888,6 +1895,7 @@ class Gestionnaire(BaseHTTPRequestHandler):
         dans son fichier, et n'en sort que pour l'appel qui en a besoin."""
         return {
             "jeton_monday": JETON_MONDAY,
+            "jeton_pennylane": JETON_PENNYLANE,
             "identifiants": IDENTIFIANTS_GOOGLE,
             "jeton_google": JETON_GOOGLE,
             "preferences": lire_preferences,
@@ -1903,9 +1911,38 @@ class Gestionnaire(BaseHTTPRequestHandler):
         except Exception:  # noqa: BLE001 - un export absent n'empêche pas la page
             return []
 
+    def _jeton_pennylane(self, demande: dict) -> None:
+        """Enregistre le jeton Pennylane collé dans l'onglet Comptabilité.
+
+        Il n'est gardé que s'il ouvre vraiment Pennylane : un jeton mal collé
+        serait sinon découvert plus tard, par une panne sans rapport apparent.
+        Il n'est jamais renvoyé, ni écrit ailleurs que dans son fichier."""
+        import pennylane_local  # noqa: PLC0415
+
+        jeton = str(demande.get("jeton") or "").strip()
+        if not pennylane_local.jeton_plausible(jeton):
+            self._json(400, {"code": "jeton_refuse",
+                             "erreur": "Ce n'est pas un jeton Pennylane : il tient en une ligne, sans espace. "
+                                       "Copiez-le en entier depuis Pennylane."})
+            return
+        try:
+            pennylane_local.eprouver(jeton)
+        except pennylane_local.Panne as exc:
+            motif = ("Pennylane refuse ce jeton : vérifiez qu'il est copié en entier et qu'il n'a pas expiré."
+                     if exc.code == "jeton_refuse" else
+                     "Pennylane n'a pas répondu : le jeton n'est pas enregistré, réessayez dans un instant.")
+            self._json(409, {"code": exc.code, "erreur": motif})
+            return
+        try:
+            pennylane_local.ecrire_jeton(JETON_PENNYLANE, jeton)
+        except OSError as exc:
+            self._json(500, {"code": "tool_error", "erreur": f"Le jeton n'a pas pu être écrit sur ce poste : {exc}"})
+            return
+        self._json(200, {"enregistre": True})
+
     def _connecteur_page(self, demande: dict) -> None:
-        """Répond à la page à la place d'un connecteur : Monday avec le jeton
-        du poste, Gmail avec ceux des boîtes autorisées."""
+        """Répond à la page à la place d'un connecteur : Monday et Pennylane
+        avec les jetons du poste, Gmail avec ceux des boîtes autorisées."""
         import page_locale  # noqa: PLC0415
 
         try:

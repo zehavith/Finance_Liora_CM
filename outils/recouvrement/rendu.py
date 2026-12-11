@@ -328,6 +328,11 @@ def _trouver_chrome() -> str | None:
     return None
 
 
+# Le temps laissé à Chrome pour rendre une page. Une constante, pour que la suite de tests puisse
+# éprouver le moteur du poste sans attendre deux minutes un Chrome qui ne rend pas la main.
+DELAI_CHROME = 120
+
+
 def _pdf_via_chrome(chemin_html: Path, chemin_pdf: Path) -> bool:
     binaire = _trouver_chrome()
     if not binaire:
@@ -348,7 +353,7 @@ def _pdf_via_chrome(chemin_html: Path, chemin_pdf: Path) -> bool:
         ]
         try:
             resultat = subprocess.run(
-                commande, capture_output=True, timeout=120, check=False
+                commande, capture_output=True, timeout=DELAI_CHROME, check=False
             )
         except (OSError, subprocess.TimeoutExpired):
             return False

@@ -18,12 +18,18 @@ Ce que l'application apporte à la page :
   - le suivi, tenu dans `suivi-dossiers.json`, le fichier de l'application :
     ce qui a été saisi avant la nouvelle page s'y retrouve, et l'inverse.
 
-Rien d'autre ne change de main : le jeton Monday et les jetons Gmail restent
+  - Pennylane, lu avec un jeton enregistré une fois sur le poste : le reste
+    dû des factures, et le relevé de compte d'un client — le même que celui
+    de l'automatisation. En lecture seule.
+
+Rien d'autre ne change de main : les jetons Monday, Pennylane et Gmail restent
 dans leurs fichiers, ne sont jamais renvoyés à la page, et la page ne peut
 toujours rien envoyer — un brouillon n'est pas un envoi.
 
-Pennylane et PandaDoc n'ont pas de jeton sur le poste : la page garde pour
-eux les valeurs du dernier relevé repris (`donnees-page.json`).
+PandaDoc n'a pas de jeton sur le poste : les conventions arrivent par Monday,
+où l'automatisation les dépose. Tant qu'aucun jeton Pennylane n'est
+enregistré, la page garde les valeurs du dernier relevé repris
+(`donnees-page.json`).
 """
 
 from __future__ import annotations
@@ -96,8 +102,12 @@ def lire_donnees() -> dict:
     return donnees if isinstance(donnees, dict) else {}
 
 
-def page(jeton: str, version: str, preferences: dict, domaines_defaut: str = "") -> str:
-    """La page prête à servir : gabarit, données du poste, passerelle."""
+def page(jeton: str, version: str, preferences: dict, domaines_defaut: str = "",
+         pennylane: bool = False) -> str:
+    """La page prête à servir : gabarit, données du poste, passerelle.
+
+    `pennylane` dit seulement si un jeton Pennylane est enregistré : la page
+    sait ainsi quoi proposer, sans jamais voir le jeton."""
     donnees = lire_donnees()
     dossiers = donnees.get("dossiers") if isinstance(donnees.get("dossiers"), list) else []
     releves = donnees.get("releves") if isinstance(donnees.get("releves"), dict) else {}
@@ -107,6 +117,7 @@ def page(jeton: str, version: str, preferences: dict, domaines_defaut: str = "")
         "version": version,
         "boites": boites,
         "releve_du": donnees.get("date") or "",
+        "pennylane": bool(pennylane),
         "reglages": {
             "ent": preferences.get("responsable_entreprise") or "",
             "per": preferences.get("responsable_personnel") or "",
@@ -455,6 +466,37 @@ def _gmail(outil: str, entree: dict, contexte: dict) -> dict:
                 "onglet Mails, « Chercher les mails ».")
 
 
+# --------------------------------------------------------------- Pennylane
+#
+# Deux lectures, pas une de plus : le reste dû des factures, et le relevé de
+# compte d'un client. Le jeton est celui du poste ; rien n'est jamais écrit.
+
+def _pennylane(outil: str, entree: dict, contexte: dict) -> dict:
+    import pennylane_local as module_pennylane  # noqa: PLC0415
+
+    jeton = module_pennylane.lire_jeton(contexte["jeton_pennylane"])
+    if not jeton:
+        raise Refus("jeton_absent", "Le jeton Pennylane n'est pas enregistré dans l'application.")
+    try:
+        if outil == "run_operations" and entree.get("operation_id") == "getListCompanyClientsCustomerInvoices":
+            try:
+                filtre = json.loads((entree.get("query_params") or {}).get("filter") or "[]")
+            except (TypeError, ValueError):
+                filtre = []
+            references = next((f.get("value") for f in filtre
+                               if isinstance(f, dict) and f.get("field") == "invoice_number"), [])
+            if isinstance(references, str):
+                references = [references]
+            if not isinstance(references, list):
+                references = []
+            return {"invoices": module_pennylane.soldes(jeton, references)}
+        if outil == "releve_du_compte":
+            return module_pennylane.releve(jeton, str(entree.get("ref") or ""))
+    except module_pennylane.Panne as exc:
+        raise Refus(exc.code, str(exc)) from exc
+    raise Refus("absent_ici", "Cette lecture de Pennylane ne se fait que depuis la page publiée dans Claude.")
+
+
 def connecteur(serveur: str, outil: str, entree: dict, contexte: dict) -> dict:
     """Répond à la page à la place d'un connecteur de Claude."""
     nom = (serveur or "").strip().lower()
@@ -463,8 +505,10 @@ def connecteur(serveur: str, outil: str, entree: dict, contexte: dict) -> dict:
         return _monday(outil, entree, contexte)
     if nom == "gmail":
         return _gmail(outil, entree, contexte)
-    # Pennylane, PandaDoc : aucun jeton sur le poste. La page garde ce
-    # qu'elle sait déjà et dit d'où le rafraîchir.
+    if nom == "pennylane":
+        return _pennylane(outil, entree, contexte)
+    # PandaDoc : aucun jeton sur le poste. Les conventions arrivent par
+    # Monday, où l'automatisation les dépose.
     raise Refus("absent_ici", f"{serveur} ne se lit que depuis la page publiée dans Claude.")
 
 

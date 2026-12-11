@@ -57,7 +57,9 @@
   };
   const capacites = {mcp, downloads, db};
   window.claude = { use: async nom => capacites[nom] || null };
-  window.__LOCAL__ = { version:ETAT.version, boites:ETAT.boites || [], reglages:ETAT.reglages || {}, releveDu:ETAT.releve_du || "", appel };
+  window.__LOCAL__ = { version:ETAT.version, boites:ETAT.boites || [], reglages:ETAT.reglages || {}, releveDu:ETAT.releve_du || "",
+    /* Vrai quand un jeton Pennylane est enregistré sur le poste. La page n'en sait pas plus : le jeton reste dans l'application. */
+    pennylane:!!ETAT.pennylane, appel };
 
   /* L'application se ferme quand plus aucune page ne lui parle : on bat la mesure. Un onglet
      passé à l'arrière-plan voit ses minuteries ralenties, puis gelées : on bat donc aussi dès

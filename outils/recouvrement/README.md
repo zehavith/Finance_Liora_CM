@@ -147,7 +147,8 @@ répond elle-même (`page_locale.py`, `page-locale.js`).
 | **Les mails** | **la recherche de l'application, inchangée** |
 | Les notes de synthèse | celles de l'application, à son format |
 | Le suivi (état, frais, note, contexte…) | `suivi-dossiers.json`, le fichier de l'application |
-| Les montants Pennylane, les conventions PandaDoc | le dernier relevé repris (`donnees-page.json`) |
+| Les soldes Pennylane, les relevés de compte | **Pennylane, lu en direct** avec le jeton du poste |
+| Les conventions | Monday, où l'automatisation les dépose |
 
 **La recherche des mails n'est pas celle de la page.** Dans Claude, la page
 cherche elle-même dans la boîte du connecteur Gmail. Ici elle ne cherche rien :
@@ -172,13 +173,24 @@ les mêmes chiffres, en paragraphes courts, aucune phrase devinée.
 constitué, la page propose un brouillon réduit — les PDF déposés dans Monday et
 la fiche — et dit que les mails n'y sont pas. Rien n'est jamais envoyé.
 
-**Pennylane et PandaDoc** n'ont pas de jeton sur le poste. Leurs valeurs
-viennent d'un relevé, `donnees-page.json` : dans la page publiée, onglet
-Export, « Exporter les données pour l'application » ; ici, onglet Export,
-« Reprendre un relevé de la page Claude ». Les fichiers déposés dans Monday —
-relevé de compte, convention — sont, eux, relus en direct.
+**Pennylane se lit ici même** (`pennylane_local.py`). Le jeton se colle une
+fois, dans l'onglet Comptabilité : l'application vérifie qu'il ouvre bien
+Pennylane, puis le garde dans `pennylane-token.txt` — son propre fichier, comme
+le jeton Monday. Dès lors les soldes se relisent seuls à chaque ouverture
+(« Recouper avec Pennylane » le refait à la demande), et « Relevé de compte »
+tire le relevé du grand livre. Ce relevé est **celui de l'automatisation** —
+le même programme, `automatisation/releves.py` : il retrouve aussi le compte
+d'une facture reprise de l'ancien outil de facturation, et nomme le fichier
+« (a verifier) » quand le compte ne montre pas la facture elle-même. Rien n'est
+jamais écrit dans Pennylane : la lecture ne sait faire que lire. Tant qu'aucun
+jeton n'est enregistré, la page garde les valeurs du dernier relevé repris
+(`donnees-page.json`, onglet Export, « Reprendre un relevé de la page Claude »).
 
-Ce qui ne change pas de main : le jeton Monday et les jetons Gmail restent dans
+**PandaDoc n'a pas de jeton sur le poste.** Les conventions arrivent par
+Monday, où l'automatisation les dépose ; les fichiers de Monday — convention,
+relevé de compte — sont relus en direct.
+
+Ce qui ne change pas de main : les jetons Monday, Pennylane et Gmail restent dans
 leurs fichiers et ne sont jamais renvoyés à la page ; la page ne peut pas
 modifier Monday (une `mutation` est refusée avant de partir) ; les réglages de
 transmission saisis dans la page sont ceux de l'application, pas une copie.
@@ -1052,13 +1064,24 @@ versée à la main.
 Une automatisation, dans `automatisation/`, dépose dans Monday le relevé de
 compte (tiré du grand livre Pennylane) et la convention signée (tirée de
 PandaDoc) de chaque nouveau dossier contentieux. Elle tourne dans une session
-Claude planifiée, pas sur le poste : c'est là que sont l'accès à Pennylane et
-le connecteur PandaDoc. Le dossier constitué ensuite par l'application les
-porte, puisqu'elle télécharge les documents du tableau.
+Claude planifiée, pas sur le poste : c'est là qu'est le connecteur PandaDoc.
+Le dossier constitué ensuite par l'application les porte, puisqu'elle
+télécharge les documents du tableau.
+
+Le relevé couvre les deux tableaux — financement personnel et entreprises
+(groupe « Service contentieux », colonne « Relevé comptable » de chacun). Le
+compte du client se trouve par l'écriture de la facture ; pour une facture
+reprise de l'ancien outil, qui n'a pas d'écriture à elle, par la fiche du
+client, ou par l'autre compte ouvert au même nom quand c'est lui qui la porte.
+Un relevé dont le compte ne montre pas la facture elle-même porte
+« (a verifier) » dans son nom ; un compte sans écriture depuis la facture ne
+donne pas de relevé. La convention est cherchée pour tous les dossiers en
+financement personnel, y compris sous 4 000 €.
 
 Ce qu'elle a le droit de faire, ses contrôles — une convention n'est déposée
-que signée et au nom de la bonne personne — et le déroulé d'un passage sont
-dans `automatisation/LISEZ-MOI.md`.
+que signée, au nom de la bonne personne, et jamais quand ni le montant ni la
+session ne correspondent — et le déroulé d'un passage sont dans
+`automatisation/LISEZ-MOI.md`.
 
 ### L'adresse du débiteur
 
@@ -1686,6 +1709,13 @@ Le script cherche un moteur dans cet ordre, et garde le premier qui fonctionne :
    Forcer un chemin précis avec la variable d'environnement `CHROME_BIN`.
 2. **WeasyPrint**, s'il est installé.
 3. **xhtml2pdf**, installé par `requirements.txt`.
+
+La suite de tests (`python test_hors_ligne.py`) ne dépend pas du moteur du
+poste. Un test qui décrit un poste sans moteur se donne ce poste lui-même
+(`@sans_moteur_pdf`) ; et un Chrome installé mais qui n'imprime pas — c'est le
+cas dans un conteneur sans accès aux serveurs de Google, où il ne rend jamais
+la main — est éprouvé une fois au départ, puis écarté : la suite se déroule
+alors comme sur un poste sans Chrome, au lieu d'attendre deux minutes par PDF.
 
 Si une pièce refuse de s'imprimer — le plus souvent à cause d'une image abîmée
 dans le message — le script réessaie sans les images intégrées. Si aucun moteur

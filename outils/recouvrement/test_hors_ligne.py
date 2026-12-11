@@ -1554,6 +1554,60 @@ class ClientEvolutif:
             yield message
 
 
+def sans_moteur_pdf(test):
+    """Un test qui décrit un poste sans moteur PDF se donne ce poste, au lieu de l'espérer.
+
+    Sans cela il réussissait sur une machine nue et échouait partout où Chrome est installé —
+    c'est-à-dire sur le poste du service lui-même."""
+    import functools  # noqa: PLC0415
+
+    @functools.wraps(test)
+    def enveloppe(*arguments, **options):
+        import rendu as module_rendu  # noqa: PLC0415
+
+        noms = ("_trouver_chrome", "_pdf_via_chrome", "_pdf_via_weasyprint", "_pdf_via_xhtml2pdf")
+        vrais = {nom: getattr(module_rendu, nom) for nom in noms}
+        retenu = module_rendu._MOTEUR_RETENU
+        module_rendu._trouver_chrome = lambda: None
+        for nom in noms[1:]:
+            setattr(module_rendu, nom, lambda *_a, **_k: False)
+        try:
+            return test(*arguments, **options)
+        finally:
+            for nom, vrai in vrais.items():
+                setattr(module_rendu, nom, vrai)
+            module_rendu._MOTEUR_RETENU = retenu
+
+    return enveloppe
+
+
+def eprouver_le_moteur_pdf(delai: int = 30) -> str:
+    """Un Chrome installé n'est pas un Chrome qui imprime.
+
+    Dans un conteneur sans accès aux serveurs de Google, Chrome ne rend jamais la main : chaque
+    PDF coûtait deux minutes d'attente, et la suite ne finissait pas. On lui demande donc une
+    page, une fois ; s'il ne la rend pas, la suite se déroule comme sur un poste sans Chrome —
+    ce qu'elle sait faire — et le dit. Renvoie ce qui a été constaté."""
+    import rendu as module_rendu  # noqa: PLC0415
+
+    binaire = module_rendu._trouver_chrome()
+    if not binaire:
+        return ""
+    with tempfile.TemporaryDirectory() as repertoire:
+        page = Path(repertoire) / "essai.html"
+        page.write_text("<!doctype html><meta charset='utf-8'><p>essai</p>", encoding="utf-8")
+        habituel, module_rendu.DELAI_CHROME = module_rendu.DELAI_CHROME, delai
+        try:
+            rendu_ok = module_rendu._pdf_via_chrome(page, Path(repertoire) / "essai.pdf")
+        finally:
+            module_rendu.DELAI_CHROME = habituel
+    if rendu_ok:
+        return f"Chrome imprime ({binaire})"
+    module_rendu._trouver_chrome = lambda: None
+    return (f"Chrome est installé ({binaire}) mais n'a pas rendu une page en {delai} s : "
+            "la suite se déroule comme sur un poste sans Chrome")
+
+
 def _facture_pdf(chemin: Path, texte: str) -> None:
     """Écrit un PDF minimal, au format qu'un logiciel de facturation produit :
     flux de contenu compressé, texte en chaînes littérales."""
@@ -1570,7 +1624,9 @@ def _facture_pdf(chemin: Path, texte: str) -> None:
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
         b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        # L'encodage est dit : sans lui, un lecteur de PDF est en droit de lire « é » autrement
+        # (pypdf rend « Ø »), et la facture d'essai ne se lit plus de la même façon partout.
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
         b"<< /Length " + str(len(flux)).encode() + b" /Filter /FlateDecode >>\nstream\n"
         + flux + b"\nendstream",
     ]
@@ -2922,6 +2978,7 @@ def test_annuaire_entreprises() -> None:
              "les sociétés cessées sont listées, avec le montant en jeu")
 
 
+@sans_moteur_pdf
 def test_note_perimee_retiree() -> None:
     """Un PDF qui n'a pas pu être réécrit ne doit pas passer pour à jour."""
     print("\nNote de synthèse périmée")
@@ -5069,6 +5126,7 @@ def test_dossiers_a_trancher() -> None:
              "et un bouton exporte la liste à trancher")
 
 
+@sans_moteur_pdf
 def test_preparer_pour_envoi() -> None:
     """Un dossier ne s'attache pas à un mail : il lui faut un fichier."""
     import envoi as module_envoi  # noqa: PLC0415
@@ -6633,6 +6691,7 @@ def test_complement_reapplique_seul() -> None:
              module_interface.COMPLEMENTS) = anciennes
 
 
+@sans_moteur_pdf
 def test_refaire_les_notes() -> None:
     """Les notes se refont sans retourner sur Gmail."""
     print("\nRéécriture des notes de synthèse")
@@ -9678,6 +9737,7 @@ def test_page_huit_onglets() -> None:
         interface.PREFERENCES = racine / "prefs.json"
         interface.ANNUAIRE = racine / "annuaire.json"
         interface.JETON_MONDAY = racine / "monday-token.txt"
+        ancien_jeton_pennylane, interface.JETON_PENNYLANE = interface.JETON_PENNYLANE, racine / "pennylane-token.txt"
         page_locale.MEMOIRE = racine / "page-memoire.json"
         page_locale.DONNEES = racine / "donnees-page.json"
         interface.ecrire_preferences({
@@ -9745,8 +9805,11 @@ def test_page_huit_onglets() -> None:
             verifier(code == 409 and reponse.get("code") == "blocked_by_policy" and len(requetes_monday) == 1,
                      "une modification de Monday demandée par la page est refusée, et ne part pas")
             code, reponse = appeler("/api/connecteur", {"serveur": "Pennylane", "outil": "list_accounts", "entree": {}})
+            verifier(code == 409 and reponse.get("code") == "jeton_absent",
+                     f"Pennylane, sans jeton sur le poste, est dit sans jeton plutôt que simulé ({reponse.get('code')})")
+            code, reponse = appeler("/api/connecteur", {"serveur": "PandaDoc", "outil": "documents_list", "entree": {}})
             verifier(code == 409 and reponse.get("code") == "absent_ici",
-                     "Pennylane, sans jeton sur le poste, est dit absent plutôt que simulé")
+                     "PandaDoc, qui n'a pas de jeton sur le poste, est dit absent plutôt que simulé")
 
             print("  -- les mails : la recherche de l'application, aucune autre --")
             for outil, entree in (("search_threads", {"query": '("FACT-1")', "boite": "billing@liora.io"}),
@@ -9869,9 +9932,100 @@ def test_page_huit_onglets() -> None:
                      "ses données entrent dans la page, sans pouvoir en refermer le script")
             code, _ = appeler("/api/donnees-page", {"contenu": {"dossiers": [{"ref": "X", "refresh_token": "abc"}]}})
             verifier(code == 400, f"un fichier portant un secret de connexion n'est pas repris ({code})")
+
+            print("  -- Pennylane, lu par l'application avec le jeton du poste --")
+            import pennylane_local  # noqa: PLC0415
+
+            vraies = (pennylane_local.lire, pennylane_local.eprouver, pennylane_local.releve)
+            lectures: list[tuple] = []
+            try:
+                sans_jeton = urllib.request.urlopen(f"{base}/", timeout=10).read().decode("utf-8")  # noqa: S310
+                verifier('"pennylane": false' in sans_jeton and "/api/jeton-pennylane" in sans_jeton
+                         and 'c.type = "password"' in sans_jeton,
+                         "sans jeton, la page propose de le coller — dans un champ masqué")
+                code, reponse = appeler("/api/connecteur", {
+                    "serveur": "Pennylane", "outil": "releve_du_compte", "entree": {"ref": "FACT-2501-00001"}})
+                verifier(code == 409 and reponse.get("code") == "jeton_absent",
+                         f"et tant qu'il manque, Pennylane n'est pas interrogé ({code}, {reponse.get('code')})")
+                code, reponse = appeler("/api/jeton-pennylane", {"jeton": "un jeton avec des espaces"})
+                verifier(code == 400 and not interface.JETON_PENNYLANE.exists(),
+                         f"un texte qui n'est pas un jeton n'est pas enregistré ({code})")
+
+                def refuse(jeton):
+                    raise pennylane_local.Panne("jeton_refuse", "refusé")
+                pennylane_local.eprouver = refuse
+                code, reponse = appeler("/api/jeton-pennylane", {"jeton": "j" * 48})
+                verifier(code == 409 and reponse.get("code") == "jeton_refuse" and not interface.JETON_PENNYLANE.exists(),
+                         f"un jeton que Pennylane refuse n'est pas gardé ({code})")
+                pennylane_local.eprouver = lambda jeton: None
+                code, reponse = appeler("/api/jeton-pennylane", {"jeton": "  " + "j" * 48 + "\n"})
+                verifier(code == 200 and reponse == {"enregistre": True}
+                         and interface.JETON_PENNYLANE.read_text(encoding="utf-8") == "j" * 48,
+                         "un jeton que Pennylane accepte est enregistré dans son propre fichier")
+                avec_jeton = urllib.request.urlopen(f"{base}/", timeout=10).read().decode("utf-8")  # noqa: S310
+                verifier('"pennylane": true' in avec_jeton and "j" * 48 not in avec_jeton,
+                         "la page sait qu'il est là, et ne le reçoit jamais")
+
+                def fausse_lecture(jeton, chemin, parametres=None):
+                    lectures.append((jeton, chemin, dict(parametres or {})))
+                    return {"items": [
+                        {"invoice_number": "FACT-2501-00001", "remaining_amount_with_tax": "1200.5", "paid": False,
+                         "status": "late"},
+                        {"invoice_number": "FACT-2405-00003", "remaining_amount_with_tax": "5590.0", "paid": False,
+                         "status": "archived"},
+                        {"invoice_number": "FACT-2501-00002", "remaining_amount_with_tax": "0.0", "paid": True,
+                         "status": "paid"}], "has_more": False}
+                pennylane_local.lire = fausse_lecture
+                code, reponse = appeler("/api/connecteur", {"serveur": "Pennylane", "outil": "run_operations", "entree": {
+                    "operation_id": "getListCompanyClientsCustomerInvoices", "path_params": {"company_id": 1},
+                    "query_params": {"per_page": 100, "page": 1, "filter": module_json.dumps(
+                        [{"field": "invoice_number", "operator": "in",
+                          "value": ["FACT-2501-00001", "FACT-2501-00002"]}])}}})
+                factures = (reponse.get("payload") or {}).get("invoices") or []
+                verifier(code == 200 and [f["invoice_number"] for f in factures] == ["FACT-2501-00001", "FACT-2501-00002"]
+                         and factures[0]["outstanding_balance"] == "1200.5" and factures[1]["paid"] is True,
+                         "« Recouper avec Pennylane » reçoit le reste dû de chaque facture, dans la forme que la page lit"
+                         " — sans les factures archivées, dont le reste dû n'est pas un solde")
+                verifier(len(lectures) == 1 and lectures[0][0] == "j" * 48 and lectures[0][1] == "customer_invoices"
+                         and "FACT-2501-00002" in lectures[0][2].get("filter", ""),
+                         "par une seule lecture, faite avec le jeton du poste")
+                pennylane_local.releve = lambda jeton, reference: {
+                    "compte": "4110DUPO001", "libelle": "Marie Dupont", "voie": "client", "a_verifier": True,
+                    "lignes": [{"date": "2025-01-10", "journal": "RVTO", "libelle": "Marie Dupont", "montant": 1000.0,
+                                "let": None, "letb": None}]}
+                code, reponse = appeler("/api/connecteur", {
+                    "serveur": "Pennylane", "outil": "releve_du_compte", "entree": {"ref": "FACT-2501-00001"}})
+                verifier(code == 200 and reponse["payload"]["compte"] == "4110DUPO001"
+                         and reponse["payload"]["a_verifier"] is True and len(reponse["payload"]["lignes"]) == 1,
+                         "le relevé de compte est rendu à la page, avec son doute quand il y en a un")
+
+                def introuvable(jeton, reference):
+                    raise pennylane_local.Panne("introuvable", "le compte du client n'a aucune écriture")
+                pennylane_local.releve = introuvable
+                code, reponse = appeler("/api/connecteur", {
+                    "serveur": "Pennylane", "outil": "releve_du_compte", "entree": {"ref": "FACT-2501-00009"}})
+                verifier(code == 409 and reponse.get("code") == "introuvable",
+                         f"une facture que le grand livre ignore est dite introuvable, sans panne ({reponse.get('code')})")
+                code, reponse = appeler("/api/connecteur", {
+                    "serveur": "Pennylane", "outil": "run_operations", "entree": {"operation_id": "postCustomerInvoices"}})
+                verifier(code == 409 and reponse.get("code") == "absent_ici",
+                         f"toute autre demande à Pennylane est refusée : la page n'y écrit rien ({reponse.get('code')})")
+            finally:
+                pennylane_local.lire, pennylane_local.eprouver, pennylane_local.releve = vraies
+            source = inspect.getsource(pennylane_local.lire)
+            verifier("data=" not in source and "method=" not in source and "POST" not in source,
+                     "la lecture de Pennylane ne sait faire qu'une chose : lire")
+            verifier(pennylane_local.jeton_plausible("j" * 48) and not pennylane_local.jeton_plausible("court")
+                     and not pennylane_local.jeton_plausible("deux mots " * 5),
+                     "un jeton tient en une ligne, sans espace")
+            gabarit_page = page_locale.GABARIT.read_text(encoding="utf-8")
+            verifier("async function boiteDuConnecteur()" in gabarit_page
+                     and "le brouillon n'y est pas créé, il doit s'écrire dans" in gabarit_page,
+                     "page publiée : un brouillon ne s'écrit que dans la boîte de l'adresse qui signe")
         finally:
             serveur.shutdown()
             serveur.server_close()
+            interface.JETON_PENNYLANE = ancien_jeton_pennylane
             (interface.SUIVI, interface.PREFERENCES, interface.ANNUAIRE,
              interface.JETON_MONDAY, page_locale.MEMOIRE, page_locale.DONNEES,
              page_locale._appel_monday,
@@ -10209,6 +10363,9 @@ def test_slug() -> None:
 
 def main() -> int:
     print(f"Python {sys.version.split()[0]}")
+    constat = eprouver_le_moteur_pdf()
+    if constat:
+        print(f"Moteur PDF éprouvé : {constat}")
     print(f"Moteur PDF détecté : {moteur_pdf_disponible()}")
 
     test_dossiers()

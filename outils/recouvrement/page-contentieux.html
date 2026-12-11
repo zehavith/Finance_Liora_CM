@@ -2041,7 +2041,7 @@ function pieces(){
       t.appendChild(bo); t.appendChild(el("div","det manque","pas encore déposé dans Monday")); t.appendChild(et);
       return t;
     }
-    if(d.pl === null){ t.className = "manque"; t.appendChild(el("div",null,"impossible"));
+    if(d.pl === null && !LOCAL){ t.className = "manque"; t.appendChild(el("div",null,"impossible"));
       t.appendChild(el("div","det","facture absente de Pennylane")); return t; }
     t.appendChild(el("div","manque","pas encore créé"));
     const bo = el("button","act","Créer le relevé");
@@ -2235,6 +2235,7 @@ function compta(){
       const l = el("tr"), c = el("td","detail"); c.colSpan = 6;
       const z = el("div","echanges"), k = el("div","echange");
       k.appendChild(el("h4", null, R.compte + " — " + R.libelle));
+      if(R.av) k.appendChild(el("p","det manque","À vérifier : ce compte est bien celui du client, mais il ne montre pas la facture elle-même. Le fichier porte « (a verifier) » dans son nom."));
       const tab = el("table"), tc = el("tbody"); let solde = 0;
       const th = el("tr"); ["Date","Jour.","Libellé","Lett.","Débit","Crédit","Solde"].forEach((x,i)=>{
         const h = el("th", null, x); if(i > 3) h.style.textAlign = "right"; h.style.position = "static"; th.appendChild(h); });
@@ -2273,6 +2274,15 @@ function panneReleve(code){
     .replace(" Les chiffres affichés restent ceux du relevé.","").replace(" Les chiffres restent ceux du relevé.","");
 }
 async function lireReleve(d){
+  /* Dans l'application de bureau, le grand livre est lu par elle, avec le jeton du poste — et par
+     le même programme que l'automatisation, qui sait aussi retrouver le compte d'une facture
+     reprise de l'ancien outil. */
+  if(LOCAL){
+    const r = charge(await MCP.callTool("Pennylane", "releve_du_compte", {ref:d.ref}));
+    if(!r.compte) throw {code:"introuvable"};
+    RELEVES[d.ref] = { compte:r.compte, libelle:r.libelle || d.nom, quand:Date.now(), av:!!r.a_verifier, lignes:r.lignes || [] };
+    return RELEVES[d.ref];
+  }
   const P = (outil, entree)=>MCP.callTool("Pennylane", outil, Object.assign({company_id:22066300}, entree));
   const dec = (iso, n)=>{ const t = new Date(iso + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0,10); };
   if(!d.em) throw {code:"introuvable"};
@@ -2313,7 +2323,7 @@ function lettrage(lignes){
     return (x.letb == null || Math.abs(parseFloat(x.letb)) < 0.005) ? c : c.toLowerCase(); };
 }
 const autresFactures = (d, R) => Array.from(new Set(R.lignes.flatMap(x=>x.libelle.match(/FACT-\d{4}-\d{5}/g) || []))).filter(x=>x !== d.ref).sort();
-const nomReleve = d => "Relevé de compte - " + nomSur(d.nom) + " - " + d.ref;
+const nomReleve = d => "Relevé de compte - " + nomSur(d.nom) + " - " + d.ref + ((RELEVES[d.ref] || {}).av ? " (a verifier)" : "");
 function releveHtml(d, R){
   const h = t => String(t == null ? "" : t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
   const nb = v => v.toLocaleString("fr-FR", {minimumFractionDigits:2, maximumFractionDigits:2});
@@ -2343,7 +2353,9 @@ function releveHtml(d, R){
 }
 async function tousLesReleves(lot, etat, stop){
   let fait = 0, absents = 0, arret = ""; REL_STOP = false; if(stop) stop.hidden = false;
-  const aLire = lot.filter(d=>!RELEVES[d.ref] && d.pl !== null);
+  /* Dans l'application : ceux que Monday n'a pas encore, y compris pour une facture reprise de
+     l'ancien outil, dont le compte se retrouve par la fiche du client. */
+  const aLire = lot.filter(d=>!RELEVES[d.ref] && (LOCAL ? !d.rel : d.pl !== null));
   for(const d of aLire){
     if(REL_STOP) break;
     if(etat) txt(etat, "Relevé " + (fait + absents + 1) + " / " + aLire.length + " — " + d.nom);
@@ -2360,7 +2372,7 @@ document.getElementById("tousReleves").addEventListener("click", async ()=>{
   b.disabled = true; dire("noteReleves","");
   const r = await tousLesReleves(D, document.getElementById("etatReleves"), document.getElementById("stopReleves"));
   b.disabled = false; compta();
-  dire("noteReleves", r.fait + " relevés créés sur " + r.total + " factures présentes dans Pennylane." +
+  dire("noteReleves", r.fait + " relevés créés sur " + r.total + (LOCAL ? " dossiers sans relevé dans Monday." : " factures présentes dans Pennylane.") +
     (r.absents ? " " + r.absents + " introuvables dans le grand livre." : "") +
     (r.arret ? " Arrêt : " + panneReleve(r.arret) + " Relancez : la suite reprend où elle s'est arrêtée." :
       (r.fait ? " Ils sont dans l'archive de l'onglet Export, et chacun se télécharge ici." : "")), r.arret ? "dur" : (r.fait ? "bon" : ""));
@@ -2883,6 +2895,13 @@ function corpsBrouillon(d){
   return {objet:"Transmission du dossier " + deNom(d.nom) + " - " + d.ref, texte:L.join("\n")};
 }
 const destinataireDe = d => (I(d).fin === "entreprise" ? REGL.ent : REGL.per).trim();
+/* La boîte sur laquelle le connecteur Gmail est branché. Connue dès qu'une recherche a eu lieu ;
+   sinon, on la sonde. Vide : elle n'a pas pu être établie. */
+async function boiteDuConnecteur(){
+  if(BOITE) return BOITE;
+  try{ const b = await sonderBoite(); if(b) BOITE = b; return b || ""; }
+  catch(_){ return ""; }
+}
 function lienBrouillon(d){
   const c = corpsBrouillon(d);
   const p = new URLSearchParams({view:"cm", fs:"1", to:destinataireDe(d), su:c.objet, body:c.texte.slice(0,1800)});
@@ -2939,6 +2958,16 @@ function boutonBrouillon(d){
       bo.disabled = false; return;
     }
     try{
+      /* Le connecteur Gmail écrit dans la boîte sur laquelle il est branché, pas dans celle qu'on
+         voudrait. Si ce n'est pas l'adresse qui signe, le brouillon atterrirait chez un autre :
+         on ne le crée pas, et on dit où le faire. */
+      const signe = REGL.exp.trim().toLowerCase(), boite = (await boiteDuConnecteur()).toLowerCase();
+      if(signe && boite !== signe){
+        bo.disabled = false;
+        txt(et, (boite ? "Le connecteur Gmail de cette page est branché sur " + boite : "La boîte du connecteur Gmail n'a pas pu être vérifiée") +
+          " : le brouillon n'y est pas créé, il doit s'écrire dans " + REGL.exp.trim() + ". Créez-le depuis l'application de bureau — elle l'écrit dans " + REGL.exp.trim() + ", pièces jointes comprises — ou : ");
+        et.appendChild(lienSecours()); return;
+      }
       const c = corpsBrouillon(d), joints = piecesJointes(d);
       const p = charge(await MCP.callTool("Gmail","create_draft", {to:[dest], subject:c.objet, body:c.texte, attachments:joints, includeSignature:true}, {cache:false}));
       BROUILLONS[d.ref] = {a:dest, url:p.viewUrl || "", n:joints.length};
@@ -3299,7 +3328,10 @@ function panne(code, serveur){
     case "absent_ici":
       return serveur + " ne se lit que depuis la page Claude : l'application garde les valeurs du dernier relevé repris.";
     case "jeton_absent":
-      return "Le jeton " + serveur + " n'est pas renseigné dans l'application : écran d'export, « Boîtes mail et options ».";
+      return serveur === "Pennylane" ? "Le jeton Pennylane n'est pas encore enregistré dans l'application : collez-le dans l'encadré en haut de cet onglet, une seule fois."
+        : "Le jeton " + serveur + " n'est pas renseigné dans l'application : écran d'export, « Boîtes mail et options ».";
+    case "jeton_refuse":
+      return serveur + " refuse le jeton enregistré dans l'application : collez-en un nouveau dans l'encadré en haut de cet onglet.";
     case "not_granted": case "capability_disabled": case "capability_removed": case "held_export":
       return "Cette vue ne peut pas appeler les connecteurs. Les chiffres restent ceux du relevé.";
     default:
@@ -3538,6 +3570,7 @@ async function recouper(){
   const b = document.getElementById("majPenny");
   if(!MCP){ dire("notePenny","Les connecteurs ne sont pas disponibles dans cette vue. " +
     "Le recoupement affiché est celui du 10/12/2026.","dur"); return; }
+  if(LOCAL && !LOCAL.pennylane){ dire("notePenny", panne("jeton_absent", "Pennylane"), "dur"); return; }
   b.disabled = true; txt(document.getElementById("etatPenny"),"Interrogation de Pennylane…");
   const refs = D.map(d=>d.ref);
   const lots = []; for(let i=0;i<refs.length;i+=48) lots.push(refs.slice(i,i+48));
@@ -3580,6 +3613,8 @@ async function recouper(){
   }finally{ b.disabled = false; }
 }
 document.getElementById("majPenny").addEventListener("click", recouper);
+/* Dans l'application, le jeton du poste suffit : les soldes se relisent seuls à l'ouverture. */
+if(LOCAL && LOCAL.pennylane) setTimeout(()=>{ recouper(); }, 1500);
 
 /* ---------------- synthèse ---------------- */
 /* Ce que les mails disent du lot, ou rien si aucune recherche n'a été lancée. */
@@ -4331,10 +4366,27 @@ document.getElementById("fDonnees").addEventListener("change", async ev=>{
 });
 if(LOCAL){
   document.getElementById("pourAppli").hidden = true; document.getElementById("depuisPage").hidden = false;
-  [["v-compta","Pennylane"],["v-pieces","PandaDoc"]].forEach(([id, quoi])=>{ const n = el("div","note"); n.appendChild(el("p", null,
-    quoi + " ne se lit que depuis la page publiée dans Claude. Les valeurs affichées ici sont celles du relevé" + (LOCAL.releveDu ? " du " + LOCAL.releveDu : "") +
-    " ; les fichiers déposés dans Monday, eux, sont relus en direct. Pour un relevé plus récent : dans la page Claude, onglet Export, « Exporter les données pour l'application », puis ici « Reprendre un relevé de la page Claude »."));
-    const sec = document.getElementById(id); sec.insertBefore(n, sec.children[1] || null); });
+  { /* Pennylane se lit ici même, avec un jeton enregistré une fois dans l'application. Il ne vient
+       jamais jusqu'à la page : elle le remet à l'application, qui le garde dans son fichier. */
+    const sec = document.getElementById("v-compta"), n = el("div","note"); sec.insertBefore(n, sec.children[1] || null);
+    const peindre = saisir => { n.innerHTML = "";
+      if(LOCAL.pennylane && !saisir){
+        const p = el("p", null, "Pennylane est lu directement par l'application, avec le jeton enregistré sur ce poste : les soldes sont relus à chaque ouverture, et les relevés de compte se créent ici même. ");
+        const b = el("button","nu lienb","Changer de jeton"); b.type = "button"; b.addEventListener("click", ()=>peindre(true)); p.appendChild(b); n.appendChild(p); return; }
+      n.appendChild(el("p", null, (LOCAL.pennylane ? "Collez le nouveau jeton Pennylane. " : "Pour lire Pennylane directement ici — soldes à jour, relevés de compte —, collez une fois le jeton Pennylane. ") +
+        "Il se crée dans Pennylane : Paramètres, Connectivité, Développeurs, « Générer un jeton » (la lecture seule suffit). Il reste sur ce poste, dans un fichier de l'application : il n'est ni affiché, ni envoyé à Claude." +
+        (LOCAL.pennylane ? "" : " En attendant, les valeurs affichées sont celles du relevé" + (LOCAL.releveDu ? " du " + LOCAL.releveDu : "") + ".")));
+      const l = el("div","outils"), c = el("input"), b = el("button","act fort","Enregistrer le jeton"), e = el("span","etat");
+      c.type = "password"; c.autocomplete = "off"; c.spellcheck = false; c.placeholder = "Jeton Pennylane"; c.setAttribute("aria-label","Jeton Pennylane"); c.style.minWidth = "260px";
+      b.type = "button"; l.appendChild(c); l.appendChild(b); l.appendChild(e); n.appendChild(l);
+      b.addEventListener("click", async ()=>{ const v = c.value.trim(); if(!v){ txt(e, "Collez le jeton d'abord."); return; }
+        b.disabled = true; txt(e, "Vérification auprès de Pennylane…");
+        try{ await LOCAL.appel("/api/jeton-pennylane", {jeton:v}); c.value = ""; LOCAL.pennylane = true; peindre(false); recouper(); }
+        catch(x){ b.disabled = false; txt(e, (x && x.message) || "Le jeton n'a pas pu être enregistré."); } }); };
+    peindre(false);
+    const m = el("div","note"); m.appendChild(el("p", null,
+      "PandaDoc ne se lit pas depuis l'application : les conventions y arrivent par Monday. Chaque matin, l'automatisation cherche la convention signée des nouveaux dossiers et la dépose dans Monday, comme le relevé de compte ; les fichiers de Monday sont relus ici en direct."));
+    const piecesSec = document.getElementById("v-pieces"); piecesSec.insertBefore(m, piecesSec.children[1] || null); }
   document.getElementById("noteLocale").hidden = false; document.getElementById("bReprise").hidden = true;
   /* La recherche des mails est celle de l'application : ce qui appartient à la recherche de la page publiée se retire. */
   ["outilsMailsClaude","noteBoites","viderMails","blocZip"].forEach(id=>{ document.getElementById(id).hidden = true; });

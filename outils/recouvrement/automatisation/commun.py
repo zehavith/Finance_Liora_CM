@@ -215,8 +215,16 @@ def poser_statut(ligne: int, colonne: str, libelle: str) -> None:
 
 # --------------------------------------------------------------- Pennylane
 
+# L'application de bureau lit Pennylane avec le jeton du poste, sans curl : elle pose ici sa
+# propre lecture — une fonction `(chemin, parametres) -> dict`, en lecture seule elle aussi.
+# Laissé vide, la lecture se fait par curl, avec le jeton de l'environnement.
+LECTEUR_PENNYLANE = None
+
+
 def pennylane(chemin: str, **parametres) -> dict:
     """Une lecture de l'API Pennylane. Jamais d'écriture : seul GET est employé."""
+    if LECTEUR_PENNYLANE is not None:
+        return LECTEUR_PENNYLANE(chemin, parametres)
     adresse = PENNYLANE + chemin + ("?" + urllib.parse.urlencode(parametres) if parametres else "")
     dernier = ""
     for essai in range(5):
