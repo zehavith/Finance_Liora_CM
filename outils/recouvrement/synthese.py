@@ -1771,12 +1771,19 @@ PIECES_CLES = (
      ("emargement", "feuille de presence", "presence")),
     ("4-releve-bancaire",
      ("rib", "releve bancaire", "releve de compte", "releve_bancaire",
-      "iban", "bancaire", "virement")),
+      "releve comptable", "iban", "bancaire", "virement")),
     ("5-diplome",
      ("diplome", "certification", "certificat", "titre professionnel",
       "attestation de reussite", "attestation de fin", "attestation de suivi")),
     ("6-progress-report", MOTS_PROGRESSION),
 )
+
+
+# Un relevé de compte cite presque toujours la facture qu'il retrace :
+# « Relevé de compte - Marie Dupont - FACT-2501-07760.pdf ». Le numéro le
+# faisait ranger parmi les factures, où personne ne le cherche. Quand le nom
+# annonce un relevé, c'est un relevé, quoi qu'il cite ensuite.
+MOTS_RELEVE = ("releve de compte", "releve bancaire", "releve comptable")
 
 
 def piece_cle(nom: str) -> str:
@@ -1793,6 +1800,10 @@ def piece_cle(nom: str) -> str:
     if lire_emargement(nom) is not None:
         return "3-feuille-emargement"
     plat = aplatir(nom)
+    # Tirets et soulignés valent des espaces : « Releve-de-compte-FACT-… ».
+    souple = " ".join(re.sub(r"[-_]+", " ", plat).split())
+    if any(mot in souple for mot in MOTS_RELEVE):
+        return "4-releve-bancaire"
     for destination, motifs in PIECES_CLES:
         if any(motif in plat for motif in motifs):
             return destination

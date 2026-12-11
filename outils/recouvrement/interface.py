@@ -5031,8 +5031,19 @@ function etatOuiNon(valeur, oui, non) {
 // tableau Monday : son état se lit dans les pièces du dossier. Il se présente
 // comme la convention et le diplôme — c'est la même question posée au
 // dossier : la pièce est-elle là ?
+// Une piece cle reunie au dossier — telechargee du tableau, ou jointe a un
+// message — vaut presence, meme si personne ne l'a « versee » a la main : un
+// releve de compte depose dans Monday est au dossier.
+const CLES_DES_NATURES = {
+  "Relevé comptable": "4-releve-bancaire",
+  "Progress report": "6-progress-report",
+};
+function aPieceCle(dossier, nature) {
+  return (dossier.pieces_cles || []).includes(CLES_DES_NATURES[nature]);
+}
 function aPiece(dossier, nature) {
-  return (dossier.pieces || []).some((p) => p.nature === nature);
+  return (dossier.pieces || []).some((p) => p.nature === nature)
+    || aPieceCle(dossier, nature);
 }
 
 // Entreprise ou financement personnel. Une déduction se signale comme
@@ -5057,9 +5068,15 @@ function etatFinancement(dossier) {
 
 function etatPiece(dossier, nature, present, absent) {
   const versee = (dossier.pieces || []).find((p) => p.nature === nature);
-  if (!versee) return '<span class="etat non">✕ ' + absent + "</span>";
-  return '<span class="etat oui" title="' + echapper(versee.fichier) + '">✓ '
-    + present + "</span>";
+  if (versee) {
+    return '<span class="etat oui" title="' + echapper(versee.fichier) + '">✓ '
+      + present + "</span>";
+  }
+  if (aPieceCle(dossier, nature)) {
+    return '<span class="etat oui" title="Réunie dans les pièces clés du '
+      + 'dossier : venue du tableau ou d\'un message.">✓ au dossier</span>';
+  }
+  return '<span class="etat non">✕ ' + absent + "</span>";
 }
 
 function heuresSuivies(d) {

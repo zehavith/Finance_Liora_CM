@@ -197,6 +197,11 @@ ALIAS_COLONNES = {
         "facture pdf", "lien facture", "fichier facture",
         "convention de formation", "convention signee", "convention",
         "contrat de formation", "contrat signe", "contrat",
+        # Le relevé de compte et le diplôme déposés dans le tableau sont des
+        # pièces du dossier au même titre que la facture et la convention.
+        # Sans ces intitulés, un relevé déposé dans « Relevé comptable »
+        # restait dans Monday : le dossier constitué ne le portait pas.
+        "releve comptable", "releve de compte", "releve bancaire", "diplome pdf",
     ],
 }
 

@@ -661,6 +661,18 @@ def _horodatage(valeur: str) -> datetime | None:
         return None
 
 
+def _pieces_cles_presentes(repertoire: Path) -> list[str]:
+    """Les sous-dossiers de « pieces-cles » qui portent au moins un fichier."""
+    racine = repertoire / "pieces-cles"
+    try:
+        return sorted(
+            sous.name for sous in racine.iterdir()
+            if sous.is_dir() and any(f.is_file() for f in sous.iterdir())
+        )
+    except OSError:
+        return []
+
+
 def inventaire(racine_sortie: Path, chemin_suivi: Path,
                annuaire: dict | None = None) -> list[dict]:
     """Croise ce que l'export a produit avec l'état de suivi de chaque dossier.
@@ -764,6 +776,11 @@ def inventaire(racine_sortie: Path, chemin_suivi: Path,
                 # Les pièces versées à la main voyagent avec le dossier : la
                 # page les liste, et la note les reprend.
                 "pieces": [dict(p) for p in (etat.get("pieces") or [])],
+                # Les pièces clés réunies au dossier, d'où qu'elles viennent
+                # — jointes à un message, téléchargées du tableau, versées à
+                # la main. Un relevé de compte déposé dans Monday est au
+                # dossier sans avoir été « versé » : la liste doit le voir.
+                "pieces_cles": _pieces_cles_presentes(repertoire),
                 "references": list(etat.get("references") or []),
                 # Adresses reprises d'un export de facturation : elles servent
                 # la recherche au même titre que celles du tableau, et sont

@@ -1037,6 +1037,29 @@ reconnue.
 Les dossiers déjà exportés l'obtiennent avec *Refaire les notes*, sans
 réexport.
 
+Un relevé de compte cite presque toujours la facture qu'il retrace —
+« Relevé de compte - Marie Dupont - FACT-2501-07760.pdf ». Le numéro ne le fait
+pas ranger parmi les factures : quand le nom annonce un relevé de compte, un
+relevé bancaire ou un relevé comptable, c'est dans `4-releve-bancaire` qu'il va.
+
+Sur l'écran Documents, les colonnes « Relevé bancaire » et « Progress report »
+disent « ✓ au dossier » dès que la pièce est réunie dans `pieces-cles`, qu'elle
+vienne du tableau ou d'un message — et non plus seulement quand quelqu'un l'a
+versée à la main.
+
+### Le relevé de compte et la convention arrivent seuls
+
+Une automatisation, dans `automatisation/`, dépose dans Monday le relevé de
+compte (tiré du grand livre Pennylane) et la convention signée (tirée de
+PandaDoc) de chaque nouveau dossier contentieux. Elle tourne dans une session
+Claude planifiée, pas sur le poste : c'est là que sont l'accès à Pennylane et
+le connecteur PandaDoc. Le dossier constitué ensuite par l'application les
+porte, puisqu'elle télécharge les documents du tableau.
+
+Ce qu'elle a le droit de faire, ses contrôles — une convention n'est déposée
+que signée et au nom de la bonne personne — et le déroulé d'un passage sont
+dans `automatisation/LISEZ-MOI.md`.
+
 ### L'adresse du débiteur
 
 C'est l'adresse à laquelle part une mise en demeure, et sans laquelle un
@@ -1290,7 +1313,8 @@ un clic : qualifier dans Monday, puis **Lancer**.
 ### Documents stockés dans Monday
 
 Les colonnes contenant une adresse de document — `Facture PDF`,
-`Convention de formation` — sont reconnues automatiquement. Avec un **jeton
+`Convention de formation`, `Convention`, `Relevé comptable`, `Diplôme pdf` —
+sont reconnues automatiquement. Avec un **jeton
 d'accès Monday**, les fichiers sont téléchargés dans le sous-répertoire
 `documents-monday` de chaque dossier ; sans jeton, ils sont seulement cités en
 lien dans la note.

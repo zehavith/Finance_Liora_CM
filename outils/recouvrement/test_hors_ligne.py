@@ -9257,6 +9257,179 @@ def test_interface() -> None:
                 chemin.unlink(missing_ok=True)
 
 
+def test_pieces_deposees_dans_le_tableau() -> None:
+    """Le relevé de compte et la convention qu'une automatisation dépose dans
+    Monday rejoignent le dossier constitué, rangés là où on les cherche."""
+    print("\nRelevé de compte et convention déposés dans le tableau")
+    import dossiers as module_dossiers  # noqa: PLC0415
+    import export_mails as module_export  # noqa: PLC0415
+    import interface  # noqa: PLC0415
+    import suivi as module_suivi  # noqa: PLC0415
+    import synthese as module_synthese  # noqa: PLC0415
+
+    def champs(intitule: str) -> list[str]:
+        return [champ for champ, _rang in module_dossiers._candidats(intitule)]
+
+    for intitule in ("Relevé comptable", "Relevé de compte", "Relevé bancaire", "Diplôme pdf"):
+        verifier("liens" in champs(intitule),
+                 f"la colonne « {intitule} » est lue comme un document du tableau")
+    verifier("liens" not in champs("Diplôme reçu"),
+             "« Diplôme reçu » reste une réponse, pas un document")
+
+    for nom in ("Relevé de compte - Marie Dupont - FACT-2501-07760.pdf",
+                "Releve-de-compte-FACT-2501-07760.pdf",
+                "Relevé de compte - Marie Dupont - 2501-07760.pdf",
+                "Relevé comptable FACT-2501-07760.pdf"):
+        verifier(module_synthese.piece_cle(nom) == "4-releve-bancaire",
+                 f"« {nom} » est rangé avec les relevés, même s'il cite la facture")
+    verifier(module_synthese.piece_cle("Facture FACT-2501-07760.pdf") == "2-facture",
+             "une facture reste une facture")
+    verifier(module_synthese.piece_cle("Relevé de progression - Marie Dupont.pdf")
+             == "6-progress-report",
+             "un relevé de progression n'est pas un relevé de compte")
+
+    with tempfile.TemporaryDirectory() as repertoire:
+        sortie = Path(repertoire) / "export"
+        dossier = sortie / "dos"
+        (dossier / "documents-monday").mkdir(parents=True)
+        releve = "Relevé de compte - Marie Dupont - 2501-07760.pdf"
+        convention = "Convention de formation - Marie Dupont.pdf"
+        (dossier / "documents-monday" / releve).write_bytes(b"%PDF releve")
+        (dossier / "documents-monday" / convention).write_bytes(b"%PDF convention signee")
+
+        reunies = module_export.rassembler_pieces_cles(dossier, [])
+        verifier(reunies == 2
+                 and (dossier / "pieces-cles" / "4-releve-bancaire" / releve).exists()
+                 and (dossier / "pieces-cles" / "1-convention-devis-signe" / convention).exists(),
+                 "téléchargés du tableau, ils sont réunis dans les pièces clés du dossier")
+
+        (sortie / "_recapitulatif.csv").write_text(
+            "reference;nom;repertoire\nFACT-2501-07760;Marie Dupont;dos\n", encoding="utf-8-sig")
+        constitue = module_suivi.inventaire(sortie, Path(repertoire) / "suivi.json")[0]
+        verifier(constitue["pieces_cles"] == ["1-convention-devis-signe", "4-releve-bancaire"]
+                 and constitue["pieces"] == [],
+                 "le dossier les annonce sans qu'ils aient été versés à la main")
+
+    verifier("aPieceCle(dossier, nature)" in interface.PAGE
+             and '"Relevé comptable": "4-releve-bancaire"' in interface.PAGE,
+             "l'écran Documents compte le relevé réuni au dossier comme présent")
+
+
+def test_automatisation_des_pieces() -> None:
+    """L'automatisation qui dépose le relevé de compte et la convention de chaque nouveau
+    dossier : la mise en page du relevé et le contrôle d'une convention, sans réseau."""
+    print("\nAutomatisation : relevé de compte et convention des nouveaux dossiers")
+    dossier_auto = str(Path(__file__).resolve().parent / "automatisation")
+    if dossier_auto not in sys.path:
+        sys.path.insert(0, dossier_auto)
+    from datetime import date  # noqa: PLC0415
+
+    import commun as module_commun  # noqa: PLC0415
+    import conventions as module_conventions  # noqa: PLC0415
+    import releves as module_releves  # noqa: PLC0415
+
+    # -- le relevé : les écritures du compte, sans les à-nouveaux, lettrage compris --
+    releve = {
+        "ref": "FACT-2501-00001", "compte": "4110DUPO001", "libelle_compte": "Marie Dupont",
+        "ecriture_de_la_facture": 10,
+        "lignes": [
+            {"id": 1, "date": "2025-01-10", "journal": "VT", "libelle": "Facture Marie Dupont - FACT-2501-00001",
+             "montant": 1000.0, "ecriture": 10, "lettrage": [1, 5]},
+            {"id": 2, "date": "2025-07-01", "journal": "AN", "libelle": "2025-01-10 – Marie Dupont – FACT-2501-00001",
+             "montant": 1000.0, "ecriture": 11, "lettrage": []},
+            {"id": 3, "date": "2025-02-05", "journal": "BQ2", "libelle": "Marie Dupont payment_paid_out",
+             "montant": -400.0, "ecriture": 12, "lettrage": [3, 4]},
+            {"id": 4, "date": "2025-02-12", "journal": "BQ2", "libelle": "Marie Dupont payment_failed",
+             "montant": 400.0, "ecriture": 13, "lettrage": [3, 4]},
+            {"id": 5, "date": "2025-03-05", "journal": "BQ2", "libelle": "Marie Dupont payment_paid_out",
+             "montant": -100.0, "ecriture": 14, "lettrage": [1, 5]},
+        ],
+    }
+    page, totaux = module_releves.page_du_releve(releve, date(2026, 12, 11))
+    verifier(totaux == {"lignes": 4, "debit": 1400.0, "credit": 500.0, "solde": 900.0},
+             f"les à-nouveaux sont écartés, les totaux sont ceux du compte (obtenu : {totaux})")
+    verifier(page.index("10/01/2025") < page.index("05/02/2025") < page.index("12/02/2025") < page.index("05/03/2025"),
+             "les écritures sont rangées par date")
+    # Le lettrage (1, 5) laisse 900 € : minuscule. Le lettrage (3, 4) se solde : majuscule.
+    verifier(page.count('<span class="l">a</span>') == 2 and page.count('<span class="l">B</span>') == 2,
+             "un lettrage soldé porte une majuscule, un lettrage partiel une minuscule")
+    verifier("jusqu'au 11/12/2026" in page and "TOTAL 4110DUPO001 MARIE DUPONT" in page
+             and "SOUS-TOTAL 41" in page,
+             "le relevé porte le client, le compte, la période et les deux totaux")
+    verifier(not re.search(r"Pennylane|Extrait établi|Source|à-nouveaux|Lettrage :", page),
+             "et aucune mention ajoutée : ni origine, ni explication")
+    verifier(module_releves.controler(releve) == [],
+             "un relevé qui porte la facture du dossier peut être déposé")
+    etranger = dict(releve, ecriture_de_la_facture=99, ref="FACT-2599-99999")
+    verifier(any("FACT-2599-99999" in motif for motif in module_releves.controler(etranger)),
+             "un compte qui ne porte pas la facture du dossier est refusé")
+    verifier(module_releves.nom_du_fichier({"nom": 'José "Pepe", Dupont ; fils', "ref": "FACT-2501-00001"})
+             == "Releve de compte - Jose Pepe Dupont fils - FACT-2501-00001.pdf",
+             "le fichier déposé porte un nom sans accent ni ponctuation qui tranche")
+    source = inspect.getsource(module_commun.pennylane) + inspect.getsource(module_commun.toutes_les_pages)
+    verifier('"-d"' not in source and '"-X"' not in source and "--data" not in source,
+             "Pennylane n'est que lu : aucune requête qui écrive")
+
+    # -- la convention : quatre contrôles, et ce qu'on a le droit d'en faire --
+    dossier = {"ref": "FACT-2501-00001", "nom": "Marie Dupont", "mails": ["marie.dupont@exemple.fr"],
+               "total": "7490.000000000", "debut_formation": "2025-03-04"}
+
+    def convention(**change):
+        base = {"id": "doc-1", "name": "Convention de formation - Marie Dupont", "status": "Completed",
+                "tokens": [{"name": "Deal.Amount", "value": "7490"}, {"name": "Deal.DealName", "value": "Marie Dupont"},
+                           {"name": "Deal.StartDate", "value": "04/03/2025"}, {"name": "Deal.Courses", "value": "Data Analyst"}],
+                "recipients": [{"recipient_type": "signer", "email": "marie.dupont@exemple.fr", "first_name": "Marie",
+                                "last_name": "Dupont", "signature_date": "2025-02-20T10:00:00Z"}]}
+        base.update(change)
+        return base
+
+    verdict = module_conventions.controler(dossier, convention())
+    verifier(verdict["etat"] == "verifiee" and verdict["depot"]
+             and verdict["mention"] == "oui, récup automatiquement" and verdict["motifs"] == [],
+             "signée, même personne, même montant, même formation : récupérée automatiquement")
+    verdict = module_conventions.controler(dossier, convention(tokens=[
+        {"name": "Deal.Amount", "value": "7990"}, {"name": "Deal.StartDate", "value": "04/03/2025"}]))
+    verifier(verdict["etat"] == "averifier" and verdict["depot"] and verdict["mention"] == "oui (à vérifier)"
+             and "montant différent" in verdict["motifs"][0] and "7 490,00 € facturés" in verdict["motifs"][0],
+             "un montant différent de la facture : déposée, mais « à vérifier »")
+    verdict = module_conventions.controler(dossier, convention(tokens=[
+        {"name": "Deal.Amount", "value": "7490"}, {"name": "Deal.StartDate", "value": "15/09/2025"}]))
+    verifier(verdict["etat"] == "averifier" and verdict["depot"] and "formation différente" in verdict["motifs"][0],
+             "une autre session de formation : déposée, mais « à vérifier »")
+    verdict = module_conventions.controler(dossier, convention(status="Sent"))
+    verifier(verdict["etat"] == "ecartee" and not verdict["depot"] and verdict["mention"] == "",
+             "pas signée : rien n'est déposé")
+    sans_signature = convention()
+    sans_signature["recipients"][0]["signature_date"] = None
+    verifier(not module_conventions.controler(dossier, sans_signature)["depot"],
+             "marquée terminée sans date de signature : rien n'est déposé")
+    autre = convention(recipients=[{"recipient_type": "signer", "email": "paul.durand@exemple.fr",
+                                    "first_name": "Paul", "last_name": "Dupont",
+                                    "signature_date": "2025-02-20T10:00:00Z"}],
+                       tokens=[{"name": "Deal.Amount", "value": "7490"}, {"name": "Deal.DealName", "value": "Paul Dupont"},
+                               {"name": "Deal.StartDate", "value": "04/03/2025"}])
+    verdict = module_conventions.controler(dossier, autre)
+    verifier(verdict["etat"] == "ecartee" and not verdict["depot"]
+             and verdict["motifs"] == ["personne à confirmer : ni la même adresse mail, ni exactement le même nom"],
+             "un homonyme de nom de famille n'est pas la même personne : rien n'est déposé")
+    meme_nom = convention(recipients=[{"recipient_type": "signer", "email": "autre.adresse@exemple.fr",
+                                       "first_name": "DUPONT", "last_name": "Marie",
+                                       "signature_date": "2025-02-20T10:00:00Z"}])
+    verifier(module_conventions.controler(dossier, meme_nom)["etat"] == "verifiee",
+             "le même nom, dans un autre ordre et sous une autre adresse, est la même personne")
+
+    verifier(not module_conventions.exige_les_pieces("Contentieux - Dossier - de 4000€ / Financement personnel")
+             and not module_conventions.exige_les_pieces(
+                 "Dossier à transmettre au service contentieux - Dossier moins de 4000€ ou probleme divers")
+             and module_conventions.exige_les_pieces("Contentieux - Financement personnel")
+             and module_conventions.exige_les_pieces("Dossier à transmettre au service contentieux - Financement personnel"),
+             "aux étapes « - de 4000 € », aucune convention n'est cherchée : c'est la règle du service")
+    source = inspect.getsource(module_conventions.deposer)
+    verifier(source.index("controler(dossier, document)") < source.index("deposer_fichier")
+             and "if not verdict[\"depot\"]" in source,
+             "le dépôt refait le contrôle lui-même avant d'écrire quoi que ce soit")
+
+
 def test_page_huit_onglets() -> None:
     """La page aux huit onglets, servie par l'application : Monday lui répond
     avec le jeton du poste, le suivi reste celui de l'outil — et la recherche
@@ -9961,6 +10134,8 @@ def main() -> int:
     test_dossiers_a_trancher()
     test_preparer_pour_envoi()
     test_pieces_cles_reunies()
+    test_pieces_deposees_dans_le_tableau()
+    test_automatisation_des_pieces()
     test_resume_de_la_conversation()
     test_conversation_sans_dates()
     test_meme_courrier_parti_deux_fois()
