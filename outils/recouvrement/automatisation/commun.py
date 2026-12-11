@@ -6,6 +6,10 @@ affichés, jamais écrits dans un fichier, jamais passés dans une adresse.
 Tout est en lecture seule, à une exception près : `deposer_fichier`, qui ajoute un fichier à une
 colonne de fichier d'une ligne Monday, et `poser_statut`, qui renseigne un statut. Rien n'est
 jamais écrit dans Pennylane.
+
+Deux tableaux Monday portent les dossiers contentieux : celui du financement personnel (un
+dossier = une ligne à l'une des quatre étapes contentieuses) et celui des entreprises (un dossier
+= une ligne du groupe « Service contentieux »). Chacun a sa colonne « Relevé comptable ».
 """
 
 from __future__ import annotations
@@ -37,6 +41,14 @@ COLONNE_RELEVE = "file_mm9w8r6c"
 COLONNES_CONVENTION = ("file_mm9fnncq", "file_mm65x5w7")
 COLONNE_DEPOT_CONVENTION = "file_mm9fnncq"
 COLONNE_CONVENTION_SIGNEE = "color_mm9fgand"
+
+# Le tableau « 1.2. Entreprise - Recouvrement » : ses dossiers contentieux sont un groupe, la
+# ligne porte le numéro de facture pour nom, et la société vient d'une colonne miroir.
+TABLEAU_ENTREPRISE = 1840539926
+GROUPE_CONTENTIEUX_ENTREPRISE = "group_mkrab6as"
+COLONNE_SOCIETE = "miroir_mkn3mzpx"
+COLONNE_TOTAL_ENTREPRISE = "miroir_mkn3yt42"
+COLONNE_RELEVE_ENTREPRISE = "file_mm9ycxrm"
 
 
 class Arret(Exception):
@@ -113,8 +125,45 @@ def dossiers_personnels() -> list[dict]:
             "total": valeurs.get(COLONNE_TOTAL, ""),
             "etape": valeurs.get(COLONNE_ETAPE, ""),
             "releve": valeurs.get(COLONNE_RELEVE, ""),
+            "colonne_releve": COLONNE_RELEVE,
+            "financement": "personnel",
             "convention": " ".join(valeurs.get(c, "") for c in COLONNES_CONVENTION).strip(),
             "convention_signee": valeurs.get(COLONNE_CONVENTION_SIGNEE, ""),
+        })
+    return dossiers
+
+
+def dossiers_entreprise() -> list[dict]:
+    """Les dossiers contentieux des entreprises : le groupe « Service contentieux » du tableau."""
+    colonnes = json.dumps([COLONNE_SOCIETE, COLONNE_TOTAL_ENTREPRISE, COLONNE_RELEVE_ENTREPRISE])
+    champs = (f"cursor items {{ id name column_values(ids: {colonnes}) "
+              f"{{ id text ... on MirrorValue {{ display_value }} }} }}")
+    page = monday(f'query {{ boards(ids: [{TABLEAU_ENTREPRISE}]) {{ groups(ids: ["{GROUPE_CONTENTIEUX_ENTREPRISE}"]) '
+                  f"{{ items_page(limit: 200) {{ {champs} }} }} }} }}")["boards"][0]["groups"]
+    if not page:
+        raise Arret("Le groupe « Service contentieux » du tableau des entreprises est introuvable.")
+    page = page[0]["items_page"]
+    lignes = list(page["items"])
+    while page.get("cursor"):
+        page = monday(f'query {{ next_items_page(limit: 200, cursor: "{page["cursor"]}") {{ {champs} }} }}'
+                      )["next_items_page"]
+        lignes += page["items"]
+
+    dossiers = []
+    for ligne in lignes:
+        valeurs = {v["id"]: (v.get("display_value") or v.get("text") or "").strip() for v in ligne["column_values"]}
+        reference = re.sub(r"\s+", "", ligne.get("name") or "")
+        if not re.fullmatch(r"[A-Za-z]+-\d{4}-\d+", reference):
+            continue  # une ligne dont le nom n'est pas un numéro de facture n'est pas un dossier
+        dossiers.append({
+            "ligne": int(ligne["id"]),
+            "ref": reference,
+            "nom": valeurs.get(COLONNE_SOCIETE, ""),
+            "total": valeurs.get(COLONNE_TOTAL_ENTREPRISE, ""),
+            "etape": "",
+            "releve": valeurs.get(COLONNE_RELEVE_ENTREPRISE, ""),
+            "colonne_releve": COLONNE_RELEVE_ENTREPRISE,
+            "financement": "entreprise",
         })
     return dossiers
 

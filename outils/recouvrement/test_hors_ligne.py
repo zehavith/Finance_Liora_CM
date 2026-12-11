@@ -9428,6 +9428,144 @@ def test_automatisation_des_pieces() -> None:
     verifier(source.index("controler(dossier, document)") < source.index("deposer_fichier")
              and "if not verdict[\"depot\"]" in source,
              "le dépôt refait le contrôle lui-même avant d'écrire quoi que ce soit")
+    verdict = module_conventions.controler(dossier, convention(tokens=[
+        {"name": "Deal.Amount", "value": "6990"}, {"name": "Deal.DealName", "value": "Marie Dupont"},
+        {"name": "Deal.StartDate", "value": "10/09/2026"}]))
+    verifier(verdict["etat"] == "ecartee" and not verdict["depot"] and verdict["mention"] == ""
+             and any(motif.startswith("autre contrat") for motif in verdict["motifs"]),
+             "autre montant ET autre session : c'est un autre contrat de la même personne, rien n'est déposé")
+
+    # -- une facture reprise de l'ancien outil : pas d'écriture à elle, le compte vient d'ailleurs --
+    def ligne(identifiant, jour, journal, montant, libelle="Jean Martin"):
+        return {"id": identifiant, "date": jour, "journal": {"id": journal}, "label": libelle,
+                "debit": str(max(montant, 0)), "credit": str(max(-montant, 0)),
+                "ledger_entry": {"id": 1000 + identifiant}, "lettered_ledger_entry_lines": {"ids": []}}
+
+    grand_livre = {
+        # le compte que désigne la fiche du client, et ce qu'il porte
+        501: [ligne(1, "2024-01-12", 7, 5600.0), ligne(2, "2024-02-05", 8, -447.0)],
+        502: [ligne(3, "2024-06-14", 7, -7020.0)],                  # un avoir, rien de la facture
+        503: [ligne(4, "2024-01-26", 7, 990.0), ligne(5, "2024-02-14", 8, -990.0)],   # le jumeau qui la porte
+        504: [],                                                    # un compte sans écriture
+        505: [ligne(6, "2021-06-11", 8, -2815.0), ligne(7, "2021-11-09", 7, 2815.0)],  # tout est antérieur
+        506: [ligne(8, "2024-03-12", 8, -497.5), ligne(9, "2025-06-01", 7, 497.5)],    # a bougé depuis
+        507: [ligne(10, "2023-02-06", 7, 6000.0, "SOCIETE EXEMPLE")],                  # toutes taxes comprises
+    }
+    comptes = {501: ("411C0001", "Jean Martin"), 502: ("411C0002", "Paul Petit"), 503: ("411C0003", "PETIT PAUL"),
+               504: ("411C0004", "Luc Vide"), 505: ("411C0005", "Anne Ancien"), 506: ("411C0006", "Guy Mouvement"),
+               507: ("411C0007", "SOCIETE EXEMPLE")}
+    factures = {
+        "FACT-2405-00001": {"montant": 5600.0, "jour": "2024-01-12", "fiche": 1},
+        "FACT-2405-00002": {"montant": 990.0, "jour": "2024-01-26", "fiche": 2},
+        "FACT-2405-00004": {"montant": 3000.0, "jour": "2023-05-02", "fiche": 4},
+        "FACT-2405-00005": {"montant": 956.0, "jour": "2022-10-07", "fiche": 5},
+        "FACT-2405-00006": {"montant": 6000.0, "jour": "2022-07-20", "fiche": 6},
+        "FACT-2405-00007": {"montant": 5000.0, "jour": "2023-02-06", "fiche": 7},
+    }
+    lus = []
+
+    def faux_pennylane(chemin, **parametres):
+        lus.append(chemin)
+        if chemin == "customer_invoices":
+            reference = module_json.loads(parametres["filter"])[0]["value"]
+            facture = factures.get(reference)
+            return {"items": [] if facture is None else [{
+                "invoice_number": reference, "amount": str(facture["montant"]), "date": facture["jour"], "tax": "0.0",
+                "ledger_entry": {"id": 9000 + facture["fiche"]}, "customer": {"id": facture["fiche"]}}]}
+        if re.fullmatch(r"ledger_entries/\d+/ledger_entry_lines", chemin):
+            return {"items": []}            # facture archivée : son écriture est vide
+        if chemin.startswith("customers/"):
+            return {"id": 1, "ledger_account": {"id": 500 + int(chemin.split("/")[1])}}
+        if chemin.startswith("ledger_accounts/"):
+            numero, libelle = comptes[int(chemin.split("/")[1])]
+            return {"id": int(chemin.split("/")[1]), "number": numero, "label": libelle}
+        if chemin.startswith("journals/"):
+            return {"id": 1, "code": {"7": "RVTO", "8": "RRGL"}[chemin.split("/")[1]]}
+        return {"id": 1, "label": ""}
+
+    def fausses_pages(chemin, **parametres):
+        lus.append(chemin)
+        if chemin == "ledger_accounts":
+            return [{"id": identifiant, "number": numero, "label": libelle}
+                    for identifiant, (numero, libelle) in comptes.items()]
+        return list(grand_livre[module_json.loads(parametres["filter"])[0]["value"]])
+
+    import json as module_json  # noqa: PLC0415
+
+    vrais = (module_commun.pennylane, module_commun.toutes_les_pages, module_releves._COMPTES_CLIENTS)
+    module_commun.pennylane, module_commun.toutes_les_pages = faux_pennylane, fausses_pages
+    module_releves._COMPTES_CLIENTS = None
+    try:
+        par_fiche = module_releves.lignes_du_compte("FACT-2405-00001")
+        verifier(par_fiche["voie"] == "client" and par_fiche["compte"] == "411C0001"
+                 and module_releves.porte_la_facture(par_fiche) and module_releves.controler(par_fiche) == []
+                 and "ledger_accounts" not in lus,
+                 "facture archivée : le compte vient de la fiche du client, et il porte un débit de son montant")
+        par_jumeau = module_releves.lignes_du_compte("FACT-2405-00002")
+        verifier(par_jumeau["voie"] == "autre" and par_jumeau["compte"] == "411C0003"
+                 and module_releves.porte_la_facture(par_jumeau),
+                 "deux comptes au même nom : celui qui porte la facture, à son montant et à sa date, est retenu")
+        try:
+            module_releves.lignes_du_compte("FACT-2405-00004")
+            sans_ecriture = False
+        except module_releves.Absente as exc:
+            sans_ecriture = "aucune écriture" in str(exc)
+        verifier(sans_ecriture, "un compte sans aucune écriture : la facture est dite absente du grand livre")
+        try:
+            module_releves.lignes_du_compte("FACT-2499-99999")
+            inconnue = False
+        except module_releves.Absente:
+            inconnue = True
+        verifier(inconnue, "une facture inconnue de Pennylane est dite absente, sans panne")
+        ancien = module_releves.lignes_du_compte("FACT-2405-00005")
+        verifier(not module_releves.porte_la_facture(ancien) and not module_releves.vit_depuis_la_facture(ancien),
+                 "un compte dont tout est antérieur à la facture ne dit rien d'elle : pas de relevé")
+        mouvant = module_releves.lignes_du_compte("FACT-2405-00006")
+        verifier(not module_releves.porte_la_facture(mouvant) and module_releves.vit_depuis_la_facture(mouvant),
+                 "un compte qui a bougé depuis la facture sans la porter : relevé « à vérifier »")
+        societe = module_releves.lignes_du_compte("FACT-2405-00007")
+        verifier(module_releves.porte_la_facture(societe),
+                 "une facture d'entreprise reprise hors taxe est reconnue à son débit toutes taxes, le même jour")
+        societe["date_de_la_facture"] = "2023-03-01"
+        verifier(not module_releves.porte_la_facture(societe),
+                 "… mais pas à une autre date : la taxe seule ne suffit pas à la reconnaître")
+    finally:
+        module_commun.pennylane, module_commun.toutes_les_pages, module_releves._COMPTES_CLIENTS = vrais
+    verifier(module_releves.nom_du_fichier({"nom": "Guy Mouvement", "ref": "FACT-2405-00006"}, True)
+             == "Releve de compte - Guy Mouvement - FACT-2405-00006 (a verifier).pdf",
+             "le doute se lit dans le nom du fichier : « (a verifier) »")
+    import synthese as module_synthese  # noqa: PLC0415
+
+    verifier(module_synthese.piece_cle("Releve de compte - Guy Mouvement - FACT-2405-00006 (a verifier).pdf")
+             == "4-releve-bancaire",
+             "et l'application range ce fichier avec les relevés")
+    source = inspect.getsource(module_releves.traiter)
+    verifier(source.index("porte_la_facture") < source.index("deposer_fichier")
+             and 'dossier.get("colonne_releve")' in source,
+             "le relevé est contrôlé avant tout dépôt, et déposé dans la colonne du tableau du dossier")
+
+    # -- les dossiers des entreprises : un groupe du tableau, la facture pour nom de ligne --
+    vraie_requete = module_commun.monday
+
+    def faux_monday(requete):
+        return {"boards": [{"groups": [{"items_page": {"cursor": None, "items": [
+            {"id": "11", "name": " FACT-2507-10570 ", "column_values": [
+                {"id": module_commun.COLONNE_SOCIETE, "text": None, "display_value": "SOCIETE EXEMPLE"},
+                {"id": module_commun.COLONNE_RELEVE_ENTREPRISE, "text": ""}]},
+            {"id": "12", "name": "Ligne de titre", "column_values": []},
+            {"id": "13", "name": "FACT-2409-05431", "column_values": [
+                {"id": module_commun.COLONNE_SOCIETE, "text": None, "display_value": "AUTRE SOCIETE"},
+                {"id": module_commun.COLONNE_RELEVE_ENTREPRISE, "text": "https://exemple.fr/releve.pdf"}]}]}}]}]}
+
+    module_commun.monday = faux_monday
+    try:
+        entreprises = module_commun.dossiers_entreprise()
+    finally:
+        module_commun.monday = vraie_requete
+    verifier([d["ref"] for d in entreprises] == ["FACT-2507-10570", "FACT-2409-05431"]
+             and entreprises[0]["nom"] == "SOCIETE EXEMPLE" and not entreprises[0]["releve"] and entreprises[1]["releve"]
+             and all(d["colonne_releve"] == module_commun.COLONNE_RELEVE_ENTREPRISE for d in entreprises),
+             "les dossiers des entreprises sont lus dans leur groupe, avec leur propre colonne de relevé")
 
 
 def test_page_huit_onglets() -> None:

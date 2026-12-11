@@ -11,13 +11,14 @@ adresse mail, ou exactement le même nom. Alors :
 
   - montant de la facture et formation confirmés aussi  →  « oui, récup automatiquement »
   - l'un des deux ne l'est pas                           →  « oui (à vérifier) »
+  - ni l'un ni l'autre ne correspond (autre montant ET autre session) : c'est un autre contrat de
+    la même personne, pas la convention de ce dossier  →  rien n'est déposé
 
-Pas signée, ou personne non confirmée : rien n'est déposé, et le compte rendu dit pourquoi.
+Pas signée, ou personne non confirmée : rien n'est déposé non plus, et le compte rendu dit pourquoi.
 
-  python3 conventions.py a-chercher [--deja memoire.json] [--tous]
-        les dossiers contentieux qui exigent une convention, n'en ont pas et n'ont jamais été
-        cherchés — en JSON. Les dossiers « - de 4000 € » partent sans convention : ils ne sont
-        listés qu'avec --tous
+  python3 conventions.py a-chercher [--deja memoire.json] [--exigees-seulement]
+        les dossiers contentieux en financement personnel qui n'ont pas de convention et n'ont
+        jamais été cherchés — en JSON, ceux dont l'étape l'exige en premier
   python3 conventions.py controler --ref FACT-… --details details.json
         le verdict sur une convention (détails rendus par PandaDoc), sans rien déposer
   python3 conventions.py deposer --ref FACT-… --details details.json (--pdf fichier | --url adresse)
@@ -92,21 +93,27 @@ def dossiers() -> list[dict]:
 
 def exige_les_pieces(etape: str) -> bool:
     """La règle du service : aux étapes « - de 4000 € », le dossier part sans convention ni
-    diplôme. Ce n'est pas un manque, et il n'y a donc rien à chercher."""
+    diplôme. Son absence n'y est donc pas un manque."""
     return "de 4000" not in _plat(etape)
 
 
-def a_chercher(deja: set[str], tous: bool = False) -> list[dict]:
-    """Ceux qu'il faut chercher dans PandaDoc : la convention est exigée à leur étape, aucun
-    fichier de convention, « Convention signée » jamais renseignée, et pas déjà cherchés lors
-    d'un passage précédent."""
-    return [
+def a_chercher(deja: set[str], exigees_seulement: bool = False) -> list[dict]:
+    """Ceux qu'il faut chercher dans PandaDoc : aucun fichier de convention, « Convention signée »
+    jamais renseignée, et pas déjà cherchés lors d'un passage précédent.
+
+    Tous les dossiers en financement personnel, y compris ceux de moins de 4 000 € : la règle du
+    service les laisse partir sans convention, mais la responsable veut la convention au dossier
+    quand elle existe (demande du 11/12/2026). Ceux qui l'exigent passent en premier.
+    """
+    retenus = [
         {"ref": d["ref"], "nom": d["nom"], "ligne": d["ligne"], "mails": d.get("mails", []),
-         "total_facture": d["total"], "debut_formation": d.get("debut_formation", ""), "etape": d["etape"]}
+         "total_facture": d["total"], "debut_formation": d.get("debut_formation", ""), "etape": d["etape"],
+         "exigee": exige_les_pieces(d["etape"])}
         for d in dossiers()
         if not d["convention"] and not d["convention_signee"] and d["ref"] not in deja and d["nom"]
-        and (tous or exige_les_pieces(d["etape"]))
+        and (exige_les_pieces(d["etape"]) or not exigees_seulement)
     ]
+    return sorted(retenus, key=lambda d: (not d["exigee"], d["ref"]))
 
 
 def controler(dossier: dict, document: dict) -> dict:
@@ -148,6 +155,7 @@ def controler(dossier: dict, document: dict) -> dict:
         motifs.append("montant absent de la convention")
     elif abs(montant - total) > 1:
         motifs.append(f"montant différent : {_euros(montant)} sur la convention, {_euros(total)} facturés")
+    autre_montant = total > 0 and montant is not None and abs(montant - total) > 1
 
     debut = _date_fr(jetons.get("Deal.StartDate") or "")
     debut_monday = (dossier.get("debut_formation") or "")[:10]
@@ -157,8 +165,14 @@ def controler(dossier: dict, document: dict) -> dict:
         motifs.append("formation à confirmer : pas de date de début sur la convention")
     elif abs((date.fromisoformat(debut) - date.fromisoformat(debut_monday)).days) > 31:
         motifs.append(f"formation différente : début le {debut} sur la convention, le {debut_monday} dans Monday")
+    autre_formation = any(motif.startswith("formation différente") for motif in motifs)
 
-    depot = signee and personne
+    # Un doute se signale ; une certitude contraire écarte. Quand le montant ET la session sont
+    # tous deux connus et tous deux différents, la convention est celle d'un autre contrat.
+    autre_contrat = autre_montant and autre_formation
+    if autre_contrat:
+        motifs.append("autre contrat : ni le montant ni la session de formation ne sont ceux de ce dossier")
+    depot = signee and personne and not autre_contrat
     return {
         "ref": dossier["ref"], "nom": dossier.get("nom", ""),
         "etat": "verifiee" if not motifs else ("averifier" if depot else "ecartee"),
@@ -212,8 +226,8 @@ def main() -> int:
     actions = lecteur.add_subparsers(dest="action", required=True)
     liste = actions.add_parser("a-chercher")
     liste.add_argument("--deja", default="", help="JSON : les références déjà cherchées (liste, ou objet dont elles sont les clés)")
-    liste.add_argument("--tous", action="store_true",
-                       help="aussi les dossiers « - de 4000 € », que la règle du service dispense de convention")
+    liste.add_argument("--exigees-seulement", action="store_true",
+                       help="seulement les dossiers dont l'étape exige la convention (pas les « - de 4000 € »)")
     for nom in ("controler", "deposer"):
         action = actions.add_parser(nom)
         action.add_argument("--ref", required=True)
@@ -229,7 +243,7 @@ def main() -> int:
             if demande.deja:
                 contenu = json.loads(Path(demande.deja).read_text(encoding="utf-8"))
                 deja = {str(r) for r in (contenu if isinstance(contenu, list) else contenu.keys())}
-            json.dump(a_chercher(deja, demande.tous), sys.stdout, ensure_ascii=False, indent=1)
+            json.dump(a_chercher(deja, demande.exigees_seulement), sys.stdout, ensure_ascii=False, indent=1)
             return 0
         document = json.loads(Path(demande.details).read_text(encoding="utf-8"))
         if demande.action == "controler":
