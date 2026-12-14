@@ -146,8 +146,17 @@ console.log('    reste dû hors des quatre fenêtres (moins de 121 j, non échu)
 console.log('    compensation dans le financement : '+eur(credit0)+' à employer → '
   +eur(credit0-apres3)+' par sa tranche, '+eur(apres3-apres4)+' vers le plus ancien, '
   +eur(apres4-sansEmploi)+' vers le plus jeune');
+// « enfaite à chaque fois qu'il y a un nb de facture, je dois pv savoir de
+// quelle facture il s'agit », 15/10/2026 : un crédit qui reste sans emploi doit
+// dire DANS QUEL dispositif et pour combien, sinon l'alarme ne se traite pas.
+const sansEmploiPar=new Map();
+for(const r of reliquat) if(r.reste>0)
+  sansEmploiPar.set(r.sc||'(sans dispositif)',
+    (sansEmploiPar.get(r.sc||'(sans dispositif)')||0)+r.reste);
 console.log('    crédit resté SANS EMPLOI : '+eur(sansEmploi)
-  +' — financement sans aucune dette ouverte');
+  +' — financement sans aucune dette ouverte'
+  +(sansEmploiPar.size?' : '+[...sansEmploiPar].sort((a,b)=>b[1]-a[1])
+    .map(([k,v])=>k+' '+eur(v)).join(' · '):''));
 console.log('    dispositif sans famille de provision : '+(sansFamille.size?[...sansFamille].map(([k,v])=>k+' '+eur(v)).join(' · '):'aucun'));
 
 // ── I. échu + non échu = total, et les 9 tranches font l'échu ──

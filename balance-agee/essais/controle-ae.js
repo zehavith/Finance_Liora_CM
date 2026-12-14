@@ -83,7 +83,7 @@ console.log('    écarté par une règle de rang supérieur :');
 for(const [k,v] of [...bExc].sort((a,b)=>b[1]-a[1])) console.log('      '+String(v).padStart(6)+'  '+k);
 if(bSansDisp) console.log('    sans dispositif, donc hors barème (à compléter) : '+bSansDisp);
 console.log('    ÉCART INEXPLIQUÉ (origine « Règle » mais barème non suivi) : '+bEcart.length);
-for(const x of bEcart.slice(0,6)) console.log('      '+x.c+' '+x.f+' '+x.disp+' : '+x.base+' +'+x.j+' au lieu de '+x.attBase+' +'+x.attJ);
+for(const x of bEcart) console.log('      '+x.c+' '+x.f+' '+x.disp+' : '+x.base+' +'+x.j+' au lieu de '+x.attBase+' +'+x.attJ);
 
 // ── C. jours de retard = arrêté − échéance ──
 let cOK=0, cKO=[];
