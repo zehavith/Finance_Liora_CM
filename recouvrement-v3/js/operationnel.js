@@ -397,10 +397,51 @@
             + champ + '">Enregistrer</button></span></td>';
     }
 
+    // CPF : la « Compta Qualification » ; à défaut le « Statut appli claude » ; à défaut le « Groupe / Qualification ».
+    function qualifCpf(f) {
+        const b = (f && f.__brut) || {}, cles = Object.keys(b);
+        const lire = re => { const k = cles.find(x => re.test(x.trim())); return k ? String(b[k] || '').trim() : ''; };
+        let v = lire(/^compta\s+qualification$/i); if (v) return { v, src: 'Compta Qualification' };
+        v = lire(/^statut\s+appli\s+claude$/i); if (v) return { v, src: 'Statut appli claude' };
+        v = lire(/^groupe\s*\/\s*qualification$/i); if (v) return { v, src: 'Groupe / Qualification' };
+        return null;
+    }
+    const celluleQualifCpf = f => { if (f.financement !== 'CPF') return '<td>—</td>'; const q = qualifCpf(f);
+        return '<td>' + (q ? esc(q.v) + (q.src !== 'Compta Qualification' ? '<br><span class="op-pied">' + esc(q.src) + '</span>' : '') : '<span class="op-pied">—</span>') + '</td>'; };
+
+    // POURQUOI LA FACTURE EST DANS CETTE ÉTAPE : la règle qui l'y a rangée quand il y en a une, sinon la colonne
+    // d'état (Pôle emploi, Financement complexe), la qualification ou le groupe Monday.
+    const NOM_ETAPE = { ctl: 'Sous contrôle', adv: 'Rendre payable', rec: 'Relancer', fin: 'Clôture', cor: 'Corriger' };
+    function raisonEtape(f) {
+        const s = surcharge(), k = (s && s.get(f)) || etapeDe(f), g = groupeDe(f);
+        const etapeG = categorieDuGroupe(g), kG = etapeG === 'cours' ? 'ctl' : etapeG;
+        const qual = (k === 'rec' || k === 'fin') ? (f.qualifBascule || f.qualifRecouvrement) : f.problematique;
+        const parts = [];
+        if (f.__raisonEtape) parts.push(f.__raisonEtape);
+        else if (k === 'cor' && (f.paye || f.soldeeParAvoir)) parts.push(f.soldeeParAvoir ? 'Annulée par un avoir, encore dans Monday' : 'Payée, encore dans Monday' + (f.originePaiement ? ' (' + f.originePaiement + ')' : ''));
+        else if (k === 'cor' && f.reglementPropose) parts.push('Règlement reçu non lettré');
+        else if (estPoleAdv(f.board || g) && k === 'adv' && !etatFacture(f)) parts.push('« Avancée Etat facture » vide : à rendre payable par l’ADV');
+        else if (estPoleAdv(f.board || g) && etatFacture(f) && etatFacture(f) === etapeDe(f) && k === etapeDe(f)) {
+            const b = f.__brut || {}, c = Object.keys(b).find(x => /^(avanc[ée]e\s+)?[ée]tat\s+facture$/i.test(x.trim()));
+            parts.push('« ' + (c || 'Etat facture').trim() + ' » : ' + String(b[c] || '').trim());
+        } else if (kG !== k) {
+            const r = retard(f), ech = f.dateEcheance || f.dateEcheanceSource;
+            if (k === 'ctl') parts.push(r != null && r <= 0 ? 'Pas encore échue (échéance ' + U().dateFR(ech) + ')'
+                : /gocard/i.test(JSON.stringify(f.qualifs || {}) + ' ' + g) ? 'Prélèvement GoCardless validé' : 'Rangée sous contrôle par la règle');
+            else if (r != null && r > 0 && kG === 'ctl') parts.push('Échue depuis ' + r + ' j, encore dans un groupe « en cours »');
+            else parts.push('Rangée dans « ' + (NOM_ETAPE[k] || k) + ' » par la règle de l’application');
+        }
+        if (f.financement === 'CPF') { const q = qualifCpf(f); if (q) parts.push(q.src + ' : ' + q.v); }
+        else if (qual) parts.push((k === 'rec' || k === 'fin' ? 'Qualification recouvrement : ' : 'Problématique : ') + qual);
+        if (!parts.length || kG === k) parts.push('Groupe Monday : ' + g);
+        return parts.join(' · ');
+    }
+
     const LIGNES_MAX = 2000;
     function montrerLot(l) {
         const its = l.its.slice().sort((a, b) => montantDe(b) - montantDe(a));
         const comp = composition(its);
+        const avecCpf = its.some(f => f.financement === 'CPF');
         const resume = comp.map(c => '<span class="op-chip">' + esc(c.tableau) + ' · ' + nb(c.its.length) + '</span>').join(' ');
         const lignes = its.slice(0, LIGNES_MAX).map(f => {
             const r = retard(f), ech = f.dateEcheance || f.dateEcheanceSource;
@@ -409,6 +450,8 @@
                     ? '<br><span class="op-pied">' + esc(f.client && f.client !== '—' ? f.client : f.apprenant) + '</span>' : '')
                 + '</td><td>' + esc(tableauDe(f)) + '</td><td>' + esc(groupeDe(f)) + '</td>'
                 + '<td>' + esc(f.financement || '—') + '</td>'
+                + (avecCpf ? celluleQualifCpf(f) : '')
+                + '<td class="op-raison">' + esc(raisonEtape(f)) + '</td>'
                 + '<td class="n">' + eur(montantDe(f)) + '</td>'
                 + '<td class="n">' + (ech ? U().dateFR(ech)
                     + (r != null && r > 0 ? '<br><span class="op-pied">dépassée de ' + r + ' j</span>' : '')
@@ -421,6 +464,8 @@
             + '<p class="op-lot-resume"><span class="op-pied">Tableaux Monday :</span> ' + resume + '</p>'
             + '<div class="table-wrap"><table class="op-t"><thead><tr><th>Facture · client</th>'
             + '<th>Tableau Monday</th><th>Groupe Monday</th><th>Financement</th>'
+            + (avecCpf ? '<th>Qualification compta</th>' : '')
+            + '<th>Raison de l’étape</th>'
             + '<th class="n">Restant dû</th><th class="n">Échéance</th>'
             + (l.completer ? '<th>Date à compléter</th>' : '') + '</tr></thead><tbody>'
             + lignes + '</tbody></table></div>'
@@ -458,7 +503,11 @@
             'Facture': f.numero, 'Client': f.client, 'Apprenant': f.apprenant || '',
             'Tableau Monday': tableauDe(f), 'Groupe Monday': groupeDe(f),
             'Étape du circuit': (ETAPE[etapeVue(f)] || {}).n || '',
-            'Financement': f.financement || '', 'Problématique': f.problematique || '',
+            'Raison de l’étape': raisonEtape(f),
+            'Financement': f.financement || '',
+            'Qualification compta': f.financement === 'CPF' ? ((qualifCpf(f) || {}).v || '') : '',
+            'Qualification compta — colonne lue': f.financement === 'CPF' ? ((qualifCpf(f) || {}).src || '') : '',
+            'Problématique': f.problematique || '',
             'Restant dû': montantDe(f), 'Échéance': f.dateEcheance || f.dateEcheanceSource || '',
             'Jours de retard': retard(f) == null ? '' : retard(f),
             'Propriétaire': f.proprietaire || '',
@@ -1737,7 +1786,7 @@
     const montrerFactures = (titre, its, note) => montrerLot({ titre, its: its || [], note: note || '', completer: false });
 
     global.LioraOperationnel = {
-        ouvertesParGroupe, cleGroupe, montrerFactures,
+        ouvertesParGroupe, cleGroupe, montrerFactures, raisonEtape,
         appliquerReglages, categorieDuGroupe, estPropose, estTechnique, cleTitre,
         referentiel: REFERENTIEL, CONTROLE, CIBLES_ORIGINE,
         rendre, ouvrir, CIRCUIT, GROUPE_ETAPE, etapeDe, dernieres: () => DERNIERES,

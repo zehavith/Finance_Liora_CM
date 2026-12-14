@@ -755,6 +755,7 @@
             { key: 'montant', label: 'Montant', align: 'right', width: '90px', format: function (v) { return v == null ? '—' : Math.round(v).toLocaleString('fr-FR') + ' €'; } },
             { key: '__motif', label: 'Point à revérifier', width: '230px', format: function (v) { return v ? '<span class="v3-motif">' + esc(v) + '</span>' : '<span class="op-pied">rien à signaler</span>'; } }
         ];
+        if (G.LioraOperationnel && G.LioraOperationnel.raisonEtape) cols.push({ key: '__raisonEtape', label: 'Raison de l’étape', width: '230px', format: function (v, f) { return esc(G.LioraOperationnel.raisonEtape(f)); } });
         if (a1('__autresMotifs')) cols.push({ key: '__autresMotifs', label: 'Autres points à revérifier', width: '220px', format: function (v) { return liste(v) || '—'; } });
         if (l.its.some(function (f) { return f.__attendu; })) cols.push({ key: '__attendu', label: 'Situation et étape attendue', width: '230px', format: function (v) { return v ? esc(v) : '—'; } });
         if (l.its.some(function (f) { return f.opcoNom; })) cols.push({ key: 'opcoNom', label: 'OPCO', width: '130px', format: function (v) { return v ? esc(v) : '—'; } });
@@ -763,6 +764,7 @@
         cols.push((EDOF && l.its.some(function (f) { return f.financement === 'CPF'; }))
             ? { key: 'edof', label: 'EDOF', width: '170px', format: function (v, f) { return v ? esc(v.statut) + (v.date ? ' le ' + d(v.date) : '') : (f.edofDossier ? 'Dossier : ' + esc(f.edofDossier.statut) + (f.edofAvance ? '<br><span class="op-pied">avance versée</span>' : '') : 'Dossier introuvable'); } }
             : { key: 'dateEcheance', label: 'Échéance', width: '130px', format: function (v, f) { return v ? d(v) + (f.retardJours > 0 ? '<br><span class="op-pied">dépassée de ' + f.retardJours + ' j</span>' : '') : '<span class="op-pied">inconnue</span>'; } });
+        if (l.its.some(function (f) { return f.financement === 'CPF'; })) cols.push(colQualifCpf);
         if (l.its.some(function (f) { return f.__gcl; })) cols.push({ key: '__gcl', label: 'GoCardless', width: '260px', format: function (v) { return v ? esc(v.texte) : '—'; } });
         if (a1('__autresDossiers')) cols.push({ key: '__autresDossiers', label: 'Autre dossier EDOF de l’apprenant', width: '280px', format: function (v) { return liste(v) || '—'; } });
         if (a1('__autresFactures')) cols.push({ key: '__autresFactures', label: 'Autre facture Monday de l’apprenant', width: '280px', format: function (v) { return liste(v) || '—'; } });
@@ -779,6 +781,17 @@
             e.onclick = function () { exporterControle({ code: l.code, items: l.its }); }; pied.insertBefore(e, pied.firstChild); }, 60);
         return true;
     }
+    /** CPF : la « Compta Qualification » ; à défaut le « Statut appli claude » ; à défaut le « Groupe / Qualification ». */
+    function qualifCpf(f) {
+        var b = (f && f.__brut) || {}, cles = Object.keys(b);
+        var lire = function (re) { var k = cles.filter(function (x) { return re.test(x.trim()); })[0]; return k ? String(b[k] || '').trim() : ''; };
+        var v = lire(/^compta\s+qualification$/i); if (v) return { v: v, src: 'Compta Qualification' };
+        v = lire(/^statut\s+appli\s+claude$/i); if (v) return { v: v, src: 'Statut appli claude' };
+        v = lire(/^groupe\s*\/\s*qualification$/i); if (v) return { v: v, src: 'Groupe / Qualification' };
+        return null;
+    }
+    var colQualifCpf = { key: '__qualifCpf', label: 'Qualification compta', width: '200px', format: function (v, f) { var q = qualifCpf(f);
+        return q ? esc(q.v) + (q.src !== 'Compta Qualification' ? '<br><span class="op-pied">' + esc(q.src) + '</span>' : '') : '<span class="op-pied">—</span>'; } };
     /** Fenêtre des factures sur dossier annulé ou refusé : le dossier de la facture, le nouveau dossier et son montant. */
     function ouvrirLotDossiers(l) {
         var u = UI(); if (!u || !u.modal || !u.table) return false;
@@ -789,6 +802,7 @@
         var cols = [
             { key: 'numero', label: 'Facture', width: '150px', format: function (v, f) { return esc(v || '') + (f.apprenant ? '<br><span class="op-pied">' + esc(f.apprenant) + '</span>' : ''); } },
             { key: 'groupe', label: 'Groupe Monday' },
+            colQualifCpf,
             { key: 'montant', label: 'Montant de la facture', align: 'right', width: '110px', format: eur1 },
             { key: 'edofDossier', label: 'N° de dossier sur la facture', width: '170px', format: function (v, f) { return v ? '<span class="mono">' + esc(v.numero) + '</span><br><span class="op-pied">' + esc(v.statut)
                 + (f.dossierVientEdof ? ' · trouvé par le nom' : '') + '</span>' : '—'; } },
@@ -935,12 +949,18 @@
         };
         var parcours = '';
         // Vignette d'information « Factures en contentieux » : étape Clôture, ou groupe Monday qui nomme le contentieux.
-        var enContentieux = function (f) { return OPX.etapeDe(f) === 'fin' || /contentieux|huissier|judiciaire|injonction/i.test(String(f.groupe || '')); };
+        // Les dossiers qui SONT en contentieux (groupe Monday de contentieux) ou qui Y PASSENT (facture à relancer dont l'étape du
+        // process ou la qualification recouvrement dit « contentieux »). Les factures « perdu » et celles à annuler n'y sont pas.
+        var mentionContentieux = function (f) { var b = f.__brut || {}; return Object.keys(b).some(function (k) {
+            return /etape\s+process|qualif/i.test(k) && /contentieux/i.test(String(b[k] || '')); }); };
+        var enContentieux = function (f) { if (f.paye) return false; if (/contentieux|huissier|judiciaire|injonction/i.test(String(f.groupe || ''))) return true;
+            if (f.financement === 'CPF' || /^\s*2\.2/.test(String(f.board || ''))) return OPX.etapeDe(f) === 'fin';
+            var k = (G.__etapeCircuit instanceof Map && G.__etapeCircuit.get(f)) || OPX.etapeDe(f); return k === 'rec' && mentionContentieux(f); };
         var carteContentieux = function (liste, nom) {
             var l = liste.filter(enContentieux);
             if (!l.length) return '';
             EDOF_LOTS.push({ titre: nom + ' — factures en contentieux', its: l, motifs: true, code: 'circuit-' + CIRCUIT_FIN.toLowerCase() + '-contentieux',
-                note: 'Factures non réglées rangées dans l’étape « Clôture » (contentieux) ou dans un groupe Monday de contentieux.' });
+                note: 'Factures non réglées dans un groupe Monday de contentieux, ou à relancer avec « contentieux » dans l’étape du process ou la qualification recouvrement (dossier à transmettre au service contentieux). Les factures « perdu » et celles à annuler n’y sont pas.' });
             var i = EDOF_LOTS.length - 1, mt = Math.round(l.reduce(function (t, f) { return t + (f.montant || 0); }, 0)).toLocaleString('fr-FR') + ' €';
             return '<span class="v3-important-carte v3-info-carte"><span class="v3-important-nb">' + (l.length ? '<button type="button" class="op-lien" data-edof-lot="' + i + '"><b>' + l.length.toLocaleString('fr-FR') + '</b></button>' : '<b>0</b>')
                 + '</span><span class="v3-important-lib">Factures en contentieux</span><span class="op-pied">' + (l.length ? mt + ' <button type="button" class="v3-edof-exp" data-edof-export="' + i + '">exporter</button>' : 'aucune') + '</span></span>';
@@ -1582,7 +1602,7 @@
         var vues = {}, ailleurs = { ctl: [], adv: [], rec: [], fin: [], cor: [] };
         // LE CPF N'A PAS DE RECOUVREMENT : personne à relancer, la Caisse des Dépôts paie quand le dossier est en ordre.
         // Ce qui serait « Relancer » compte donc en « Rendre payable », et la vignette « Relancer » reste vide.
-        var placer = function (f, etape, situation) { var id = f.cle || f.numero; if (vues[id]) return; vues[id] = 1;
+        var placer = function (f, etape, situation) { var id = f.cle || f.numero; if (vues[id]) return; vues[id] = 1; if (situation) f.__raisonEtape = situation;
             if (etape === 'rec') etape = 'adv';
             var m = colDe(f); if (m === 'rec') m = 'adv'; (REPART[etape] = REPART[etape] || []).push(f);
             // Une facture n'est « rangée ailleurs » que si son groupe Monday ne convient pas à son étape, d'après les règles
@@ -2133,6 +2153,7 @@
             if (f.opcoNom) o['OPCO'] = f.opcoNom;
             if (f.__gcl) { o['GoCardless — situation'] = f.__gcl.texte.split(' — ')[0]; o['GoCardless — encaissé'] = f.__gcl.encaisse == null ? '' : f.__gcl.encaisse;
                 o['GoCardless — prélèvements encaissés'] = f.__gcl.nbOk == null ? '' : f.__gcl.nbOk; o['GoCardless — rejets'] = f.__gcl.nbRejets == null ? '' : f.__gcl.nbRejets; o['GoCardless — dernier prélèvement'] = f.__gcl.dernier || ''; }
+            if (f.financement === 'CPF') { var qc = qualifCpf(f); o['Qualification compta'] = qc ? qc.v : ''; o['Qualification compta — colonne lue'] = qc ? qc.src : ''; }
             if (f.edof) { o['EDOF — statut'] = f.edof.statut; o['EDOF — montant réglé'] = f.edof.montant; o['EDOF — date de règlement'] = d(f.edof.date);
                 o['EDOF — dossier'] = f.edof.dossier; o['EDOF — dossier en contrôle'] = f.edof.controle ? 'oui' : 'non'; }
             if (f.edofDossier) { o['EDOF — n° de dossier'] = f.edofDossier.numero; o['EDOF — statut du dossier'] = f.edofDossier.statut; o['EDOF — début de session'] = d(f.edofDossier.debut);
