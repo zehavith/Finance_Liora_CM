@@ -184,16 +184,38 @@ const appris={
 // étaient postérieures. Les avoirs viennent avec, ils portent eux aussi un type
 // de client.
 const csv=f=>ctx.Papa.parse(fs.readFileSync(f,'utf8'),{header:true,skipEmptyLines:true,delimiter:';'}).data;
-// L'ANCIEN CLASSEUR, LUI, NE PEUT PAS MANQUER — ET IL LE DIT, 14/12/2026.
-// Il porte la facturation Zoho, les avoirs Zoho et les dossiers d'alternance
-// Filiz : sans lui la balance ne serait pas incomplète, elle serait fausse. Il
-// se dépose désormais sur la page, case « Ancien classeur — Zoho et Filiz » ;
-// avant elle, il repartait avec chaque conteneur recyclé et la lecture tombait
-// sur un ENOENT muet, que rien n'expliquait.
-if(!fs.existsSync(ANC)) throw new Error('classeur absent : '+ANC
-  +' — déposez-le sur la page, case « Ancien classeur — Zoho et Filiz ». Il porte la facturation'
-  +' Zoho, les avoirs Zoho et les dossiers Filiz : sans lui la balance serait fausse.');
-const zo=feuille(ANC,'BdD Zoho - Toutes les factures ',0);
+// L'ANCIEN CLASSEUR PEUT MANQUER, ET CE QU'IL COÛTE EST MESURÉ, 14/12/2026.
+//
+// Il repartait avec chaque conteneur recyclé — le 12/11 et le 11/12 — et la
+// lecture tombait sur un ENOENT muet. Le 14/12 il a d'abord été rendu
+// obligatoire, au motif que son absence rendrait la balance fausse. C'était
+// dit sans l'avoir mesuré ; mesuré, c'est faux, et voici les trois chiffres,
+// pris sur ses propres dépôts du 14/12 :
+//
+//   — sa facturation Zoho, d'avant Sellsy : l'export Sellsy du jour couvre
+//     8 195 des 8 196 créances antérieures à FACT-2609-15986, les date à 8 144
+//     et leur donne un type de client à 8 195. La seule qu'il couvrait seul est
+//     FACT-2411-06951 (CAISSE DES DÉPÔTS, 2 490,00 €).
+//   — ses avoirs Zoho « CN-… » : AUCUN n'est au grand livre.
+//   — ses dossiers Filiz : là est le seul vrai manque, et il a fondu quand elle
+//     a déposé un export frais du financeur le 14/12 à 14h03. Celui du 12/11
+//     laissait 264 créances d'alternance sans dates de contrat (171 non
+//     soldées, 369 086,09 €) ; celui du 14/12 en date 125 de plus et n'en
+//     laisse que 149, dont 72 non soldées pour 168 471,36 € — 0,75 % de
+//     l'encours. Trois factures que seul l'export du 12/11 datait sont
+//     perdues au passage : FCT-FILIZ-DST-2026-675, -679 et -57.
+//
+// Sans lui, ces 171 créances n'ont donc pas une mauvaise échéance : elles n'en
+// ont pas, et sortent « à compléter », ce qui est précisément la règle. Une
+// balance qui le dit vaut mieux qu'une construction qui ne part pas.
+const AVEC_ANC=fs.existsSync(ANC);
+if(!AVEC_ANC) console.log('AVERTISSEMENT : '+ANC+" est absent — déposez-le sur la page, case"
+  +" « Ancien classeur — Zoho et Filiz ». Mesuré le 14/12/2026, son absence laisse"
+  +" 149 créances d'alternance sans dates de contrat (72 non soldées, 168 471,36 €,"
+  +" 0,75 % de l'encours, mesuré sur l'export du financeur du 14/12), qui sortiront"
+  +" « à compléter », et prive FACT-2411-06951"
+  +" de sa facturation. Le reste est couvert par les exports du jour.");
+const zo=AVEC_ANC?feuille(ANC,'BdD Zoho - Toutes les factures ',0):{rows:[]};
 const sellsy=(SE.lireExport(csv('depot-sellsy/sellsy.csv')).lignes||[])
   .concat(SE.lireExport(csv('depot-sellsy/avoirs.csv')).lignes||[])
   .concat(SE.lireExport(zo.rows).lignes||[]);
@@ -204,7 +226,7 @@ console.log('facturation : '+sellsy.length+' lignes (factures + avoirs + Zoho)')
 // L'export du 13/10 d'abord — 2 334 factures datées contre 1 827 — puis celui
 // du classeur, qui connaît seul onze dossiers de plus.
 const fi={rows: feuille('depot-ech/echeances.xlsx','Échéances',0).rows
-  .concat(feuille(ANC,'BdD Filiz - Facture Alternance',0).rows)};
+  .concat(AVEC_ANC?feuille(ANC,'BdD Filiz - Facture Alternance',0).rows:[])};
 // Le fichier du financeur a UNE LIGNE PAR ÉCHÉANCE, pas par facture : 4 662
 // lignes pour 2 334 factures. Garder la première ligne rencontrée revenait à
 // tirer au sort laquelle des échéances datait la facture — et sur 151 d'entre
@@ -277,7 +299,7 @@ for(const l of sellsy){
 // la balance ne lisait pas. 82 écritures du grand livre en portent le numéro,
 // 81 tombaient sur le repli. Même règle que pour les AVR- : l'avoir prend les
 // dates de la facture qu'il annule, et d'aucune autre.
-for(const r of feuille(ANC,'BdD Zoho -Avoir Zoho',0).rows){
+for(const r of (AVEC_ANC?feuille(ANC,'BdD Zoho -Avoir Zoho',0).rows:[])){
   const n=String(r['Facture d’avoir#']||'').trim(), p=String(r['N° de facture']||'').trim();
   if(!n||!p) continue;
   const cle=I.factureKey(n); if(!cle) continue;
@@ -321,7 +343,7 @@ for(const l of sellsy){
   const p=l.champs && l.champs['Facture parente'];
   if(p && l.cle && !parenteExport.has(l.cle)) parenteExport.set(l.cle,String(p).trim());
 }
-for(const r of feuille(ANC,'BdD Zoho -Avoir Zoho',0).rows){
+for(const r of (AVEC_ANC?feuille(ANC,'BdD Zoho -Avoir Zoho',0).rows:[])){
   const n=String(r['Facture d’avoir#']||'').trim(), p=String(r['N° de facture']||'').trim();
   if(!n||!p) continue;
   const cle=I.factureKey(n); if(cle && !parenteExport.has(cle)) parenteExport.set(cle,p);
@@ -357,7 +379,7 @@ const datesDeLaParente=new Map(datesAvoirs.map(a=>[a.cle,a]));
 const CONNUS=new Map();
 { const pose=n=>{const k=I.factureKey(n); if(k&&!CONNUS.has(k)) CONNUS.set(k,String(n).trim());};
   for(const l of sellsy) pose(l.numero);
-  for(const r of feuille(ANC,'BdD Zoho -Avoir Zoho',0).rows) pose(r['Facture d’avoir#']);
+  for(const r of (AVEC_ANC?feuille(ANC,'BdD Zoho -Avoir Zoho',0).rows:[])) pose(r['Facture d’avoir#']);
   for(const r of fi.rows) for(const n of numerosDeLaCellule(r['NUMERO FACTURE'])) pose(n); }
 const nouv=feuille(NOUV,'Grand livre - Clients',0);
 

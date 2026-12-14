@@ -53,18 +53,25 @@ const JOUR = (() => { const j = new Date(); j.setHours(0, 0, 0, 0); return j; })
 // ───────── la table de réparation, comme construire.js la construit ─────────
 const csv = f => ctx.Papa.parse(fs.readFileSync(path.resolve(D, f), 'utf8'),
   { header: true, skipEmptyLines: true, delimiter: ';' }).data;
-const zo = feuille(path.resolve(D, ANC), 'BdD Zoho - Toutes les factures ', 0);
+// L'ancien classeur peut manquer — il repart avec le conteneur recyclé. La
+// référence de cet essai refait ce que fait construire.js, et doit donc le
+// rendre facultatif de la même façon : sans cette garde, l'essai tombait sur
+// un ENOENT et ne contrôlait plus rien, alors que la balance, elle, se
+// construisait. 14/12/2026.
+const AVEC_ANC = fs.existsSync(path.resolve(D, ANC));
+if (!AVEC_ANC) console.log('ancien classeur absent — la référence s’en passe, comme la construction');
+const zo = AVEC_ANC ? feuille(path.resolve(D, ANC), 'BdD Zoho - Toutes les factures ', 0) : { rows: [] };
 const sellsy = (SE.lireExport(csv('depot-sellsy/sellsy.csv')).lignes || [])
   .concat(SE.lireExport(csv('depot-sellsy/avoirs.csv')).lignes || [])
   .concat(SE.lireExport(zo.rows).lignes || []);
 const fi = { rows: feuille(path.resolve(D, 'depot-ech/echeances.xlsx'), 'Échéances', 0).rows
-  .concat(feuille(path.resolve(D, ANC), 'BdD Filiz - Facture Alternance', 0).rows) };
+  .concat(AVEC_ANC ? feuille(path.resolve(D, ANC), 'BdD Filiz - Facture Alternance', 0).rows : []) };
 const numerosDeLaCellule = v => String(v == null ? '' : v).split(/[;,\n\r\/]+/)
   .map(s => s.trim()).filter(Boolean);
 const CONNUS = new Map();
 { const pose = n => { const k = I.factureKey(n); if (k && !CONNUS.has(k)) CONNUS.set(k, String(n).trim()); };
   for (const l of sellsy) pose(l.numero);
-  for (const r of feuille(path.resolve(D, ANC), 'BdD Zoho -Avoir Zoho', 0).rows) pose(r['Facture d’avoir#']);
+  for (const r of (AVEC_ANC ? feuille(path.resolve(D, ANC), 'BdD Zoho -Avoir Zoho', 0).rows : [])) pose(r['Facture d’avoir#']);
   for (const r of fi.rows) for (const n of numerosDeLaCellule(r['NUMERO FACTURE'])) pose(n); }
 const REPARATIONS = new Map();
 { const vus = new Map();
