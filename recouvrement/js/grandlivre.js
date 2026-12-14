@@ -4744,6 +4744,16 @@
         const fins = (cle.parts || []).map(p => p.fin).filter(Boolean);
         return fins.length > 0 && fins.every(f => AIF_POEI.has(f));
     };
+    // « On ne répartit au prorata que les lignes que l'on ne sait pas classer »,
+    // « c'est sa décision qui prime » — 20/10/2026. Ce qu'elle a tranché à la
+    // main, repris de ses balances remises aux commissaires ou décidé sur le
+    // client EST classé : ni le prorata ni la règle du montant ne repassent
+    // derrière. Le commentaire de la chaîne l'annonçait déjà ; le code, lui,
+    // appelait le prorata APRÈS les compléments et réécrivait par-dessus — son
+    // complément « AIF » du 14/12/2026 sur le crédit FA-AIF-0000166 repartait
+    // en POEI à chaque construction, sans un mot.
+    const A_LA_MAIN = /^(Complété à la main|Décision à la main|Repris de la balance âgée)/;
+    const aLaMain = o => A_LA_MAIN.test(String((o && o.origineClassement) || ''));
     const ORIGINE_MONTANT = 'Montant du règlement (règle France Travail)';
     const parLeMontant = montant => Math.abs(montant || 0) > SEUIL_POEI ? 'POEI' : 'AIF';
     const preuveDuMontant = montant => Math.abs(montant || 0) > SEUIL_POEI
@@ -4769,6 +4779,7 @@
         // prouvé et rien ne le remplace.
         const parMontantSeul = (objet, montant, poser) => {
             if (objet.numero) return false;
+            if (aLaMain(objet)) return false;
             if (objet.lettre && objet.lettre !== POOL_NON_LETTRE) return false;
             if (!AIF_POEI.has(objet.financement)) return false;
             if (objet.origineClassement === ORIGINE_MONTANT) return false;
@@ -4818,6 +4829,7 @@
             // ligne héritée d'une facture Filiz n'est pas mieux classée pour
             // autant si rien ne la lie à cette facture.
             if (l.numero) continue;
+            if (aLaMain(l)) continue;
             if (l.lettre && l.lettre !== POOL_NON_LETTRE) continue;
             const cli = cles.client(l);
             if (!cles.has(cli)) continue;
@@ -4871,6 +4883,7 @@
         const parCompteC = new Map();
         for (const c of (creances || [])) {
             if (c.numero || c.cle) continue;
+            if (aLaMain(c)) continue;
             // Même règle pour les soldes de compte : lettré, donc classé.
             if (c.lettre && c.lettre !== POOL_NON_LETTRE) continue;
             const cli = cles.client(c);

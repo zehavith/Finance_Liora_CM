@@ -1059,9 +1059,18 @@ if(complements.length){
     return parLotSansFacture.get(lot) || parComptesSansFacture.get(cpt) || [];
   };
   let poses=0, rattrapes=0, eclates=0;
+  // « à chaque fois qu'il y a un nb de facture, je dois pv savoir de quelle
+  // facture il s'agit ». Un complément qui ne retrouve plus sa créance ne
+  // disparaît pas de la base : il cesse simplement d'agir, en silence. Quand
+  // elle redépose le grand livre, le lettrage change et les rangs des soldes
+  // sans facture — « #2 », « #3 » — se décalent : son travail peut s'évaporer
+  // sans un mot. On nomme donc, un par un, ceux qui n'ont pas trouvé.
+  const sansCreance=[], sansDispositif=[];
   for(const v of complements){
     const exact=parCleCreance.get(v.cle);
     const liste=retrouver(v), k=parLabel.get(v.dispositif);
+    if(!k) sansDispositif.push(v);
+    else if(!liste.length) sansCreance.push(v);
     if(!liste.length||!k) continue;          // une écriture, pas une créance : voir plus bas
     if(!exact) rattrapes++;
     if(liste.length>1) eclates+=liste.length-1;
@@ -1081,6 +1090,20 @@ if(complements.length){
   console.log('compléments repris sur les créances : '+poses+' / '+complements.length
     +(rattrapes?' · dont '+rattrapes+' retrouvés malgré un lettrage changé':'')
     +(eclates?' · '+eclates+' créances de plus touchées par une décision prise sur un solde de compte':''));
+  const nommer=v=>'      '+v.cle+' — '+(v.tiers||'tiers non renseigné')
+    +(v.facture?' — facture '+v.facture:'')+' → '+v.dispositif
+    +(v.quand?' (le '+v.quand+')':'');
+  if(sansDispositif.length){
+    console.log('ATTENTION : '+sansDispositif.length+' complément(s) portent un type de '
+      +'financement que la chaîne ne connaît pas — ils ne s’appliquent nulle part :');
+    for(const v of sansDispositif) console.log(nommer(v));
+  }
+  if(sansCreance.length){
+    console.log(sansCreance.length+' complément(s) n’ont pas retrouvé de créance à cette date — '
+      +'ils visent peut-être une écriture d’un lot déjà soldé (repris plus bas), '
+      +'sinon leur créance a changé de clé et le classement est à reposer :');
+    for(const v of sansCreance) console.log(nommer(v));
+  }
 }
 
 // ───────── la justification, mot pour mot comme dans l'appli ─────────
