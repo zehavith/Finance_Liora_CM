@@ -35,13 +35,30 @@ const ok = (t, c) => { console.log((c ? '  OK   ' : ' ÉCHEC ') + t); if (!c) pr
 // IL Y EN A DEUX, ET C'EST VOULU. Les colonnes « Base de l'échéance » et
 // « Délai » du classeur remis au commissaire aux comptes ne sortent PAS de
 // recouvrement/js/rules.js : elles sortent des quatre ensembles écrits en tête
-// de cac/transformer.js, qui recopient son onglet « Règles CAC ». La maison,
-// elle, date ses créances avec les champs base/jours de rules.js. Figer l'un
-// sans l'autre laisserait la moitié des règles libres de bouger.
+// de cac/transformer.js, qui recopient son onglet « Règles CAC ».
+//
+// ET LE BARÈME MAISON SE LIT DANS LA PAGE, PAS DANS rules.js. Vérification
+// faite le 14/12/2026 : construire.js réécrit la base et le délai de quatre
+// dispositifs avant de les publier — rules.js donne « date de facture + 30 j »
+// à B2C-Entreprise là où la page affiche « fin de formation + 60 j », et
+// l'inverse pour ETAT et OPCO - Alternance. Figer rules.js seul laisserait
+// donc libre ce que le document dit vraiment. On fige les deux : les mots
+// reconnus, qui viennent bien de rules.js, et la base et le délai tels que la
+// page les publie.
+const publies = (() => {
+  try { const d = JSON.parse(fs.readFileSync(path.resolve(D, 'art', 'balance.json'), 'utf8'));
+    const m = new Map(); for (const r of d.regles || []) m.set(r.dispositif, r); return m;
+  } catch (e) { return null; }
+})();
 const dispositifs = (R.DEFAULT_ECHEANCE_RULES || []).slice()
   .sort((a, b) => String(a.label).localeCompare(String(b.label), 'fr'))
-  .map(r => [r.label, r.perimetre || '', r.base || '',
-             r.jours == null ? '' : r.jours, (r.match || r.mots || []).join(' · ')].join(' | '));
+  .map(r => { const p = publies && publies.get(r.label);
+    return [r.label, r.perimetre || '',
+            p ? p.base : '(' + r.base + ', non publié)',
+            p ? p.jours : '(' + r.jours + ', non publié)',
+            (r.match || r.mots || []).join(' · ')].join(' | '); });
+if (!publies) console.log('  (art/balance.json absent : base et délai lus dans rules.js,'
+  + ' et non tels que la page les publie)');
 
 // Les ensembles du classeur CAC, lus dans le transformateur lui-même.
 const tr = fs.readFileSync(path.resolve(D, 'cac', 'transformer.js'), 'utf8');

@@ -12,23 +12,23 @@ bornes des tranches (jours de retard) : 90 / 120 / 180 / 360 / 540 / 720 / 1080 
 
 ## BARÈME PAR DISPOSITIF — RÈGLES DE LA MAISON
 (dispositif | périmètre | base | délai | mots reconnus)
-Agefiph | B2C | dateFinFormation | 60 | agefiph · fiphfp
-AIF | B2C | dateFinFormation | 60 | aif · aide individuelle a la formation · pole emploi aif · france travail aif
-Alternance | Corporate | dateFinFormation | 60 | alternance · apprentissage · contrat pro
-B2B | Corporate | dateFinFormation | 60 | b2b · btob · entreprise · corporate
-B2C-Entreprise | Corporate | dateFacture | 30 | b2c entreprise · b2c ent · btc entreprise · btc ent · b2c corporate · btc corporate
-Corporate - Alternance | Corporate | dateFacture | 30 | corporate alternance · corporate-alternance
-CPF | B2C | dateFinFormation | 60 | cpf · compte personnel de formation · edof · caisse des depots · cdc
-ETAT | Corporate | dateFinFormation | 60 | etat · public etat · ministere · prefecture
-Financement personnel | B2C | dateDebutFormation | 0 | b2c perso · btc perso · financement personnel · perso · personnel · fonds propres · auto financement · autofinancement · b2c · btc
-Interco | Corporate | dateFinFormation | 60 | interco · intercompany · inter co · intra groupe · interne · interne ue · intra groupe · inter societe
-Interne - DST Allemagne | Corporate | dateFinFormation | 60 | dst allemagne · interne dst allemagne · dst · allemagne · germany · bu1 germany
-OPCO | Corporate | dateFinFormation | 30 | opco · akto · atlas · uniformation · ocapiat · constructys · afdas · opcommerce · l opcommerce · opco ep · opco 2i · opco mobilites · opco sante
-OPCO - Alternance | Corporate | dateFinFormation | 60 | opco alternance · opco-alternance
-Perso-Alternance | B2C | dateDebutFormation | 0 | perso alternance · perso-alternance
-POEI | B2C | dateFinFormation | 60 | poei · poec · preparation operationnelle
-Region | B2C | dateFinFormation | 60 | region · conseil regional · regional
-Transition Pro | B2C | dateFinFormation | 60 | transition pro · transitions pro · transition · ptp · projet de transition · atpro · associations transitions pro
+Agefiph | B2C | fin de formation | 60 | agefiph · fiphfp
+AIF | B2C | fin de formation | 60 | aif · aide individuelle a la formation · pole emploi aif · france travail aif
+Alternance | Corporate | fin de formation | 60 | alternance · apprentissage · contrat pro
+B2B | Corporate | fin de formation | 60 | b2b · btob · entreprise · corporate
+B2C-Entreprise | Corporate | fin de formation | 60 | b2c entreprise · b2c ent · btc entreprise · btc ent · b2c corporate · btc corporate
+Corporate - Alternance | Corporate | date de facture de la facturation | 30 | corporate alternance · corporate-alternance
+CPF | B2C | fin de formation | 60 | cpf · compte personnel de formation · edof · caisse des depots · cdc
+ETAT | Corporate | fin de formation | 30 | etat · public etat · ministere · prefecture
+Financement personnel | B2C | début de formation | 0 | b2c perso · btc perso · financement personnel · perso · personnel · fonds propres · auto financement · autofinancement · b2c · btc
+Interco | Corporate | fin de formation | 60 | interco · intercompany · inter co · intra groupe · interne · interne ue · intra groupe · inter societe
+Interne - DST Allemagne | Corporate | fin de formation | 60 | dst allemagne · interne dst allemagne · dst · allemagne · germany · bu1 germany
+OPCO | Corporate | fin de formation | 30 | opco · akto · atlas · uniformation · ocapiat · constructys · afdas · opcommerce · l opcommerce · opco ep · opco 2i · opco mobilites · opco sante
+OPCO - Alternance | Corporate | fin de formation | 30 | opco alternance · opco-alternance
+Perso-Alternance | B2C | début de formation | 0 | perso alternance · perso-alternance
+POEI | B2C | fin de formation | 60 | poei · poec · preparation operationnelle
+Region | B2C | fin de formation | 60 | region · conseil regional · regional
+Transition Pro | B2C | fin de formation | 60 | transition pro · transitions pro · transition · ptp · projet de transition · atpro · associations transitions pro
 
 ## MODÈLE DE PROVISION
 fenêtres : 121 - 180 j = 4 à 6 mois  ·  181 - 360 j = 6 à 12 mois  ·  361 - 720 j = 12 à 18 mois + 18 à 24 mois  ·  > 720 j = 24 à 36 mois + 36 à 48 mois + > 48 mois
