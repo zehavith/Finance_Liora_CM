@@ -10103,6 +10103,10 @@ def test_page_huit_onglets() -> None:
             verifier("async function boiteDuConnecteur()" in gabarit_page
                      and "le brouillon n'y est pas créé, il doit s'écrire dans" in gabarit_page,
                      "page publiée : un brouillon ne s'écrit que dans la boîte de l'adresse qui signe")
+            tableau_de_bord = gabarit_page[gabarit_page.index("function bord(){"):gabarit_page.index("bordPlus();")]
+            verifier(tableau_de_bord.count("tuile(c,") == 3 and "Pennylane" not in tableau_de_bord.split("*/")[-1],
+                     "le tableau de bord porte trois vignettes — créance totale, financement personnel, "
+                     "entreprise — et plus celles du rapprochement Pennylane, qui a son onglet")
         finally:
             serveur.shutdown()
             serveur.server_close()

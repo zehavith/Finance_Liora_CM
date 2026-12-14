@@ -1228,17 +1228,12 @@ function versTable(id){ const z = document.getElementById(id);
 let SEL_SUIVI = "tous", SEL_PIECES = "", SEL_COMPTA = "";
 function bord(){
   const P = D.filter(d=>d.per==="P"), E = D.filter(d=>d.per==="E");
-  const ec = D.filter(d=>d.ecart), sansPl = D.filter(d=>d.pl===null);
   const c = txt(document.getElementById("tuiles"),""); c.innerHTML="";
+  /* Trois vignettes, pas davantage : le rapprochement avec Pennylane — soldes différents, factures
+     introuvables — a son onglet, Comptabilité, et n'a plus sa place ici (demande du 14/12/2026). */
   tuile(c,"Créance totale",eur(somme(D)),D.length+" dossiers",false,()=>allerDossiers("",""));
   tuile(c,"Financement personnel",eur(somme(P)),P.length+" dossiers",false,()=>allerDossiers("P",""));
   tuile(c,"Entreprise",eur(somme(E)),E.length+" dossiers",false,()=>allerDossiers("E",""));
-  tuile(c,"Solde différent de Pennylane",String(ec.length),
-    ec.length? "sur "+(D.length-sansPl.length)+" factures présentes en comptabilité" : "aucun écart", ec.length>0,
-    ()=>allerDossiers("","ec"));
-  tuile(c,"Introuvables dans Pennylane",String(sansPl.length),
-    eur(somme(sansPl))+" non vérifiables : factures d'avant juillet 2024",
-    sansPl.length>0, ()=>allerDossiers("","pl"));
 
   const par = {};
   D.forEach(d=>{ (par[d.etape] = par[d.etape] || []).push(d); });
