@@ -954,6 +954,72 @@ const soldees=GL.classer(GL.facturesToutes(lu)
 appliquerDecisions(soldees,'factures soldées');
 const ecr=GL.classerEcritures(plat,cl,soldees,{sellsy,rules:RG,factures:DATES,appris});
 const lignesEcr=ecr.lignes||ecr;
+
+// ───────── LA CONTREPARTIE SUR LE MÊME COMPTE ─────────
+//
+// « mm si elles s'annulent il faut les classer », le 14/12/2026. Une écriture
+// qui se neutralise avec une autre ne pèse rien dans la balance, mais elle
+// reste une ligne du grand livre : elle doit porter son type de financement.
+//
+// Ce qui les classe : leur CONTREPARTIE. Un débit de 2 400 € sur le compte
+// d'Unité Consulting fait face à un crédit de 2 400 € déjà rangé en
+// B2C - Entreprise ; les cinq prélèvements de 243,75 € rejetés chez Ulrich
+// Biyong font face aux prélèvements du même montant déjà rangés sur son
+// compte. C'est la même opération, vue des deux côtés — l'outil regardait la
+// facture, le lettrage, le compte et le libellé, jamais le montant qui répond.
+//
+// Deux prudences. Le sens doit être OPPOSÉ : un débit ne se justifie pas par
+// un autre débit. Et les lignes qui répondent doivent être UNANIMES, comme
+// partout ailleurs : au premier désaccord, la ligne reste à compléter plutôt
+// que mal classée.
+{
+  const centimes=l=>Math.round(Math.abs((l.debit||0)-(l.credit||0))*100);
+  const sens=l=>((l.debit||0)-(l.credit||0))>0?1:-1;
+  const face=new Map();                       // compte | sens | centimes -> dispositifs
+  for(const l of lignesEcr){
+    if(!l.financement||!l.compte) continue;
+    const m=centimes(l); if(!m) continue;
+    const k=l.compte+'|'+sens(l)+'|'+m;
+    const e=face.get(k)||new Set(); e.add(l.financement); face.set(k,e);
+  }
+  let seules=0, groupees=0;
+  for(const l of lignesEcr){
+    if(l.financement||!l.compte) continue;
+    const m=centimes(l); if(!m) continue;
+    const e=face.get(l.compte+'|'+(-sens(l))+'|'+m);
+    if(!e||e.size!==1) continue;
+    l.financement=[...e][0];
+    l.origineClassement='Contrepartie exacte sur le même compte';
+    l.preuveClassement=ar(m/100)+' au sens inverse sur le compte '+l.compte;
+    seules++;
+  }
+  // La contrepartie peut être à PLUSIEURS lignes : chez MEMBRE DE BDO, deux
+  // débits de 5 000 € et 2 245 € font face à un seul crédit de 7 245 € déjà
+  // rangé. On ne regroupe que ce qui reste à compléter dans un même lot, et
+  // seulement si la somme tombe juste.
+  const lots=new Map();
+  for(const l of lignesEcr){
+    if(l.financement||!l.compte) continue;
+    const k=l.compte+'|'+(l.lettre||GL.POOL_NON_LETTRE)+'|'+sens(l);
+    (lots.get(k)||lots.set(k,[]).get(k)).push(l);
+  }
+  for(const [k,groupe] of lots){
+    if(groupe.length<2) continue;
+    const [cpt,,sg]=k.split('|');
+    const somme=groupe.reduce((a,l)=>a+centimes(l),0);
+    const e=face.get(cpt+'|'+(-Number(sg))+'|'+somme);
+    if(!e||e.size!==1) continue;
+    for(const l of groupe){
+      l.financement=[...e][0];
+      l.origineClassement='Contrepartie exacte, à plusieurs lignes, sur le même compte';
+      l.preuveClassement=groupe.length+' lignes pour '+ar(somme/100)
+        +' au sens inverse sur le compte '+cpt;
+      groupees++;
+    }
+  }
+  console.log('classées par leur contrepartie : '+seules+' seules à seule, '
+    +groupees+' en groupe');
+}
 // La répartition au prorata, posée AVANT les compléments : une ligne qu'elle a
 // tranchée à la main ne se redistribue pas, c'est sa décision qui prime.
 {

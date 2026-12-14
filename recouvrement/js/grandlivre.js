@@ -4216,6 +4216,12 @@
         // propres balances devenait invisible dans l'export.
         'Appris de vos balances publiées',
         'Type de client (facturation) — par élimination',
+        // Et la contrepartie : elle se lit sur le COMPTE de la ligne et sur son
+        // montant, pas sur une facture. « mm si elles sannulent il faut les
+        // classer », 14/12/2026 — la preuve qui le dit doit tenir dans la
+        // colonne d'audit, sinon la page nomme une facture qui n'a rien classé.
+        'Contrepartie exacte sur le même compte',
+        'Contrepartie exacte, à plusieurs lignes, sur le même compte',
     ]);
     const ALTERNANCES = new Set(['ALTERNANCE', 'CORPORATE_ALTERNANCE',
                                  'OPCO_ALTERNANCE', 'PERSO_ALTERNANCE']);

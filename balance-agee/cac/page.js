@@ -11,12 +11,14 @@ const fs=require('fs'), path=require('path');
 const ICI=f=>path.join(__dirname,'..',f);
 const src=fs.readFileSync(ICI('art/balance-agee.html'),'utf8');
 const avant=[
-  // LES DEUX NOMS SONT ÉCHANGÉS, 10/11/2026 : « inverse le nom des artefact
-  // balance agé ». Le code de nomenclature « 05.01. » revient à la balance
-  // remise aux commissaires aux comptes, et « Balance âgée - Liora » à celle
-  // du grand livre clients. Seul le nom de l'artefact change ; le titre écrit
-  // en haut de chaque page reste celui qu'il était.
-  ['<title>Balance âgée - Liora</title>','<title>05.01. Balance âgée clients</title>'],
+  // LES DEUX NOMS SONT REVENUS À LEUR PLACE, 14/12/2026 : « et re appel le
+  // 05.01. Balance âgée clients ». L'échange du 10/11/2026 est défait : le code
+  // de nomenclature « 05.01. » est de nouveau celui de la balance du grand
+  // livre clients — la seule qu'elle publie depuis qu'elle a supprimé l'autre,
+  // figée au 12/11 — et « Balance âgée - Liora » revient à la balance remise
+  // aux commissaires aux comptes. Seul le nom de l'artefact change ; le titre
+  // écrit en haut de chaque page reste celui qu'il était.
+  ['<title>05.01. Balance âgée clients</title>','<title>Balance âgée - Liora</title>'],
   ['<h1>Balance âgée · Grand livre Clients</h1>',
    '<h1>Balance âgée - Liora</h1>'],
 ];
