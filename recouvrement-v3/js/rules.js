@@ -102,8 +102,10 @@
         },
         {
             key: 'TRANSITION', label: 'Transition Pro',
-            base: 'dateFinFormation', jours: 60,
-            note: 'Fin de formation +60 jours', categorie: 'Étatique', perimetre: 'B2C',
+            // « transition pro échéance à fin de formation +30 jours », 14/12/2026 (au lieu de 60). Le grand livre
+            // (gl) garde sa lecture.
+            base: 'dateFinFormation', jours: 30,
+            note: 'Fin de formation +30 jours', categorie: 'Étatique', perimetre: 'B2C',
             match: ['transition pro', 'transitions pro', 'transition', 'ptp', 'projet de transition', 'atpro', 'associations transitions pro'],
             gl: { base: 'dateFinFormation', jours: 60 },
         },

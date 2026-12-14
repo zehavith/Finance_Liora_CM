@@ -324,6 +324,8 @@
             const d = R.DEFAULT_ECHEANCE_RULES.find(x => x.key === r.key); if (!d) return;
             if (r.key === 'BTC_ENTREPRISE' && !r.bascule && d.bascule) { r.bascule = { ...d.bascule }; r.note = d.note; }
             if (r.key === 'B2B' && r.base === 'dateFinFormation' && +r.jours === 30) { r.jours = d.jours; r.note = d.note; }
+            // Transition Pro, 14/12/2026 : fin de formation + 30 jours. Une copie restée à l'ancien délai de 60 jours suit.
+            if (r.key === 'TRANSITION' && r.base === 'dateFinFormation' && +r.jours === 60) { r.jours = d.jours; r.note = d.note; }
         });
         if (options && options.options) Object.assign(state.options, options.options);
 
