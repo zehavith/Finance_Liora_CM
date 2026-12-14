@@ -2408,10 +2408,40 @@
      * ancien dispositif — trois lignes Randstad et France Travail portaient
      * « fin de formation + 30 j » là où le barème POEI dit + 60.
      */
+    // UN AVOIR GARDE SA PROPRE DATE.
+    //
+    // « garder la sienne, comme ce qui etait fait pour la balance agé que je
+    // t'ai donné », 14/12/2026.
+    //
+    // Le mandat de prélèvement est une exception faite aux FACTURES : chez un
+    // client prélevé l'argent est appelé automatiquement, donc la facture est
+    // due trente jours après la fin de la formation. Un avoir n'est pas
+    // appelé : il ne se prélève pas, il s'impute. Le classeur qu'elle a remis
+    // aux commissaires ne laissait donc jamais le mandat dater un avoir — il
+    // les datait tous au barème de leur dispositif.
+    //
+    // Mesuré sur l'arrêté du 30/06 : trois avoirs y perdaient leur
+    // antériorité, re-datés « fin de formation + 30 j » et rendus jeunes —
+    // AVR-2605-02982 (Marwan Zein, 10 791 € au crédit, son classeur le range
+    // en 6 à 12 mois, la chaîne en 0 à 3), AVR-2509-01956 (Gilles Affaton,
+    // 149 €, 12 à 18 mois) et AVR-2601-02452 (Dabé Koffi, 200 €, 4 à 6 mois).
+    // Ensemble, 4 490 € de provision qui manquaient.
+    //
+    // Le mandat reste lu et reste affiché : le client EST prélevé. Il ne date
+    // simplement plus un avoir.
+    // Une créance « solde de lot » ne porte pas de numéro : son identité
+    // serait celle d'une voisine. Le document qu'elle nomme, lui, est écrit —
+    // c'est par là qu'elle va chercher ses dates de formation, et c'est par là
+    // qu'on sait que ce reliquat EST un avoir. Sans cette lecture,
+    // AVR-2605-02982 restait daté par le mandat de sa facture.
+    const estAvoir = c => String(c && c.nature) === 'avoir'
+        || EST_AVOIR.test(String((c && c.numero) || ''))
+        || EST_AVOIR.test(String((c && c.numeroDocument) || ''));
+
     function datation(c, fin, o) {
         const ech = R.computeEcheance(
             { ...c, financement: fin, dateEcheanceSource: null,
-              mandatGocardless: c.mandatGocardless || mandatDecide(c),
+              mandatGocardless: !estAvoir(c) && (c.mandatGocardless || mandatDecide(c)),
               dateEcheanceComptable: c.dateEcheanceLivre || null,
               dateEcheanceRepli: c.dateEcheanceRepli || c.dateEcheance || null,
               echeance1Jours: c.echeance1Jours || 0 },
@@ -3810,6 +3840,32 @@
             // L'avoir n'est pas concerné : il annule une facture, et il prend
             // les dates de celle qu'il annule — sa règle du même jour.
             const dateDeSoi = l.nature === 'reglement' && l.date ? l.date : null;
+            // MAIS UN AVOIR NE SE PRÉLÈVE PAS.
+            //
+            // « garder la sienne, comme ce qui etait fait pour la balance agé
+            // que je t'ai donné », 14/12/2026.
+            //
+            // L'avoir garde bien les dates de la facture qu'il annule — sa
+            // règle du 20/10/2026, juste au-dessus. Ce qu'il ne garde pas,
+            // c'est l'exception faite aux clients prélevés : le mandat appelle
+            // l'argent d'une facture, il n'appelle rien d'un avoir. Le classeur
+            // remis aux commissaires datait donc les avoirs au barème de leur
+            // dispositif, jamais « fin de formation + 30 j ».
+            //
+            // Seule cette exception-là est défaite, et seulement quand c'est
+            // elle qui a daté la facture : la date est alors recalculée sur les
+            // dates de la facture, rang 1 et rang 3 compris, par le même
+            // chemin que tout le reste. Trois avoirs sur l'arrêté du 30/06 —
+            // AVR-2605-02982 (Marwan Zein, 10 791 € au crédit, rendu « 0 à
+            // 3 mois » là où son classeur dit « 6 à 12 »), AVR-2509-01956
+            // (Gilles Affaton, 149 €) et AVR-2601-02452 (Dabé Koffi, 200 €).
+            const sousMandat = source
+                && source.echeanceMotif === 'Mandat de prélèvement en place';
+            const avoirRedate = (l.nature === 'avoir' && sousMandat)
+                ? datation({ ...source, nature: 'avoir',
+                             numero: l.numero || source.numero || '' },
+                           finHerite, { rules: sources.rules })
+                : null;
             const ligne = {
                 ...l,
                 financement: finHerite,
@@ -3856,6 +3912,7 @@
                 // la ligne porte. Elle est portée par la ligne elle-même, et
                 // le motif dit d'où elle vient : rien n'est ni inventé ni muet.
                 dateEcheance: dateDeSoi
+                    || (avoirRedate && avoirRedate.dateEcheance)
                     || (source && source.dateEcheance) || echeanceDuRepli(l) || null,
                 // Quand la ligne se date elle-même, ce qui l'a datée se dit :
                 // la base retenue est l'échéance 1 — dernière date du libellé,
@@ -3868,10 +3925,12 @@
                 // étaient muettes, et dont « Détail du calcul » ne montrait
                 // qu'une date sans sa justification.
                 echeanceBase: dateDeSoi ? 'dateReglement'
-                    : ((source && source.echeanceBase)
+                    : (avoirRedate ? avoirRedate.echeanceBase
+                       : (source && source.echeanceBase)
                        || (seDateSeule ? 'echeance1' : '')),
                 echeanceMotif: dateDeSoi
                     ? 'encaissement daté ' + nomDeLaDate(l.dateSource)
+                    : avoirRedate ? avoirRedate.echeanceMotif
                     : ((source && source.echeanceMotif)
                        // La phrase doit tenir en face de la colonne « Let. ».
                        // Les dix-sept lignes concernées sont TOUTES dans le pool
@@ -3892,6 +3951,7 @@
                 // zéro faisait mentir « base + délai = échéance » de trente
                 // jours sur les factures qui se datent elles-mêmes.
                 echeanceJours: dateDeSoi ? 0
+                    : avoirRedate ? avoirRedate.echeanceJours
                     : (source && source.echeanceJours != null
                        ? source.echeanceJours
                        : (seDateSeule ? (l.echeance1Jours || 0) : null)),
@@ -3900,6 +3960,7 @@
                 // « échéance reprise du grand livre » démentait le motif écrit
                 // juste à côté — même correction qu'au classement « à qualifier ».
                 echeanceOrigine: dateDeSoi ? 'Règle'
+                    : avoirRedate ? avoirRedate.echeanceOrigine
                     : ((source && source.echeanceOrigine)
                        || (seDateSeule ? 'Règle' : '')),
                 dateEcheanceGrandLivre: source ? (source.dateEcheanceGrandLivre || null) : null,
