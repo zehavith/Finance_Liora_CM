@@ -71,6 +71,7 @@ h2{font-size:1rem;font-weight:700;margin-bottom:10px}
   .tuile .v{white-space:nowrap;font-size:min(1.45rem, calc(100cqi / (var(--car, 8) * .6)))}
 }
 .tuile .n{font-size:.76rem;color:var(--mine);margin-top:3px}
+.tuile .src{font-size:.68rem;font-weight:600;color:var(--mine);margin-top:6px}
 /* Une étape se lit comme une phrase, pas comme un sigle : son libellé garde ses minuscules. */
 .tuile.etape .et{text-transform:none;letter-spacing:0;font-size:.78rem;line-height:1.3}
 .tuile.alerte{border-color:var(--rouge);background:var(--rouge-fond)}
@@ -1199,11 +1200,14 @@ function suiviEnJson(){
 }
 
 /* ---------------- tableau de bord ---------------- */
-function tuile(parent,etiquette,valeur,note,alerte,action,active){
+/* « source » : d'où vient le chiffre — Monday, Pennylane, PandaDoc. Monday et Pennylane ne disent pas
+   toujours le même reste à payer : la vignette nomme donc sa source (demande du 14/12/2026). */
+function tuile(parent,etiquette,valeur,note,alerte,action,active,source){
   const t = el(action ? "button" : "div","tuile"+(alerte?" alerte":""));
   t.appendChild(el("div","et",etiquette));
   const v = el("div","v",valeur); v.style.setProperty("--car", String(Math.max(4, String(valeur).length))); t.appendChild(v);
   if(note) t.appendChild(el("div","n",note));
+  if(source) t.appendChild(el("div","src","Source : " + source));
   if(action){
     t.type = "button"; t.setAttribute("aria-pressed", String(!!active));
     t.appendChild(el("div","voir", active ? "affichés ci-dessous" : "voir les dossiers →"));
@@ -1254,7 +1258,7 @@ function bord(){
      facturé moins ce qui a été reçu —, pas le total facturé. La vignette le dit, l'infobulle le chiffre. */
   const facture = lot => lot.reduce((t,d)=>t + (d.total || 0), 0);
   [["Créance totale", D, ""], ["Financement personnel", P, "P"], ["Entreprise", E, "E"]].forEach(([titre, lot, per])=>{
-    tuile(c, titre, eur(somme(lot)), lot.length + " dossiers · reste à payer", false, ()=>allerDossiers(per,"")).title =
+    tuile(c, titre, eur(somme(lot)), lot.length + " dossiers · reste à payer", false, ()=>allerDossiers(per,""), false, "Monday").title =
       "Reste à payer d'après Monday : " + eur(somme(lot)) + ", soit le montant facturé (" + eur(facture(lot)) + ") moins ce qui a déjà été reçu (" + eur(Math.max(0, facture(lot) - somme(lot))) + ")."; });
 
   const par = {};
@@ -1414,19 +1418,19 @@ function suivi(){
   const c = document.getElementById("tuilesSuivi"); c.innerHTML="";
   const choisir = cle => () => { SEL_SUIVI = cle; suivi(); versTable("filSuivi"); };
   tuile(c,"Dossiers transmis",String(tr.length),
-    eur(somme(tr))+" restant à payer d'après Monday", false, choisir("tous"), SEL_SUIVI==="tous");
+    eur(somme(tr))+" restant à payer", false, choisir("tous"), SEL_SUIVI==="tous", "Monday");
   tuile(c,"Encaissé depuis",eur(Math.abs(encaisse.reduce((t,d)=>t+mouv(d),0))),
     encaisse.length ? encaisse.length+" dossiers ont payé" : "aucun paiement reçu",
-    false, choisir("encaisse"), SEL_SUIVI==="encaisse");
+    false, choisir("encaisse"), SEL_SUIVI==="encaisse", "Monday");
   tuile(c,"Dette revenue",eur(revenu.reduce((t,d)=>t+mouv(d),0)),
     revenu.length ? revenu.length+" paiements rejetés" : "aucun rejet", revenu.length>0,
-    choisir("revenu"), SEL_SUIVI==="revenu");
+    choisir("revenu"), SEL_SUIVI==="revenu", "Monday");
   tuile(c,"Prélèvements tentés depuis",String(tentes.length),
     tentes.length ? tentes.filter(d=>d.gcl[2]==="failed").length+" échoués" : "aucun",
-    false, choisir("tentes"), SEL_SUIVI==="tentes");
+    false, choisir("tentes"), SEL_SUIVI==="tentes", "Monday");
   tuile(c,"Transmis — date de transmission manquante",String(sansDate.length),
     sansDate.length ? "date à saisir ici, dossier par dossier" : "tout est daté", sansDate.length>0,
-    choisir("sansdate"), SEL_SUIVI==="sansdate");
+    choisir("sansdate"), SEL_SUIVI==="sansdate", "Monday");
   const LOTS = {tous:[tr,"Dossiers transmis au service contentieux"],
     encaisse:[encaisse,"Dossiers qui ont payé depuis la transmission"],
     revenu:[revenu,"Paiements rejetés, revenus dans la dette"],
@@ -1581,7 +1585,7 @@ function dossiers(){
   etapesPresentes().forEach(e=>{
     const t = tuile(T, etapeCourte(e.nom), String(e.lot.length), eur(somme(e.lot)) + " restant à payer", false,
       ()=>{ ["q","fPer","fManque"].forEach(id=>{ document.getElementById(id).value = ""; });
-        fe.value = fe.value === e.code ? "" : e.code; dossiers(); }, fe.value === e.code);
+        fe.value = fe.value === e.code ? "" : e.code; dossiers(); }, fe.value === e.code, "Monday");
     t.classList.add("etape"); t.title = e.nom;
   });
   const lot = filtrer();
@@ -2036,7 +2040,7 @@ function pieces(){
         nDip  = exige.filter(d=>d.dip==="oui").length,
         nRel  = exige.filter(d=>d.rel || RELEVES[d.ref]).length;
   tuile(c,"Dossiers exigeant les pièces",String(exige.length),
-    eur(somme(exige))+" de créance");
+    eur(somme(exige))+" de créance", false, null, false, "Monday");
   const selP = cle => () => { SEL_PIECES = SEL_PIECES === cle ? "" : cle; pieces(); versTable("nbExige"); };
   const nPd = exige.filter(d=>pandaDe(d) === "conforme").length;
   const nFac = exige.filter(d=>d.fac).length;
@@ -2046,27 +2050,27 @@ function pieces(){
   const part = (n, un, plusieurs) => n ? n + " " + (n > 1 ? plusieurs : un) : "";
   const reparti = morceaux => morceaux.filter(Boolean).join(" · ");
   tuile(c,"Facture PDF",nFac+" / "+exige.length,
-    "la facture déposée dans Monday", nFac<exige.length, selP("fac"), SEL_PIECES==="fac");
+    "la facture déposée", nFac<exige.length, selP("fac"), SEL_PIECES==="fac", "Monday");
   const convAV = exige.filter(d=>!convOui(d) && d.convf).length, convSans = exige.length - nConv - convAV;
   tuile(c,"Convention signée",nConv+" / "+exige.length,
     reparti([part(nConv,"confirmée","confirmées") || "aucune confirmée", part(convAV,"(à vérifier)","(à vérifier)"), part(convSans,"sans fichier","sans fichier")]),
-    nConv<exige.length, selP("conv"), SEL_PIECES==="conv").title =
+    nConv<exige.length, selP("conv"), SEL_PIECES==="conv", "Monday").title =
     "Sur les " + exige.length + " dossiers qui exigent les pièces. Confirmée : la colonne « Convention signée » de Monday dit oui. À vérifier : le fichier est dans Monday, mais un contrôle n'a pas passé (le plus souvent, le montant de la convention n'est pas celui de la facture). Sans fichier : aucune convention dans Monday.";
   const pdAV = exige.filter(d=>pandaDe(d) === "averifier").length, pdSans = exige.length - nPd - pdAV;
   tuile(c,"Convention vérifiée dans PandaDoc",nPd+" / "+exige.length,
     reparti([part(nPd,"conforme","conformes") || "aucune conforme", part(pdAV,"(à vérifier)","(à vérifier)"), part(pdSans,"non trouvée","non trouvées")]),
-    nPd<exige.length, selP("pd"), SEL_PIECES==="pd").title =
+    nPd<exige.length, selP("pd"), SEL_PIECES==="pd", "PandaDoc").title =
     "Sur les " + exige.length + " dossiers qui exigent les pièces. Conforme : la convention trouvée dans PandaDoc est signée, au nom de la bonne personne, du même montant que la facture et pour la même formation. À vérifier : elle existe et elle est signée, mais un de ces points diffère. Non trouvée : rien à ce nom dans PandaDoc.";
   const dipAV = exige.filter(d=>d.dip!=="oui" && d.dipf).length, dipSans = exige.length - nDip - dipAV;
   tuile(c,"Diplôme reçu",nDip+" / "+exige.length,
     reparti([part(nDip,"reçu","reçus") || "aucun reçu", part(dipAV,"(à vérifier)","(à vérifier)"), part(dipSans,"sans fichier","sans fichier")]),
-    nDip<exige.length, selP("dip"), SEL_PIECES==="dip").title =
+    nDip<exige.length, selP("dip"), SEL_PIECES==="dip", "Monday").title =
     "Sur les " + exige.length + " dossiers qui exigent les pièces. Reçu : la colonne « Diplôme reçu » de Monday dit oui. À vérifier : un diplôme est dans Monday mais la colonne ne dit pas encore oui. Sans fichier : aucun diplôme dans Monday.";
   tuile(c,"Relevé comptable",nRel+" / "+exige.length,
     exige.filter(d=>d.rel).length + " dans Monday, " + exige.filter(d=>!d.rel && RELEVES[d.ref]).length + " créés depuis Pennylane",
-    nRel<exige.length, selP("rel"), SEL_PIECES==="rel");
+    nRel<exige.length, selP("rel"), SEL_PIECES==="rel", "Monday et Pennylane");
   tuile(c,"Absence justifiée",String(justifie.length),
-    "dossiers sous 4 000 € — pièces non exigées", false, ()=>allerDossiers("P",""));
+    "dossiers sous 4 000 € — pièces non exigées", false, ()=>allerDossiers("P",""), false, "Monday");
   const MANQ = {pd:d=>pandaDe(d) !== "conforme", fac:d=>!d.fac, conv:d=>!convOui(d), dip:d=>d.dip!=="oui", rel:d=>!d.rel && !RELEVES[d.ref]};
   const montres = SEL_PIECES ? exige.filter(MANQ[SEL_PIECES]) : exige;
 
@@ -2286,12 +2290,12 @@ function compta(){
   const rec = D.filter(d=>d.pl!==null), ec = rec.filter(d=>d.ecart);
   const c = document.getElementById("tuilesCompta"); c.innerHTML="";
   const selC = cle => () => { SEL_COMPTA = cle; compta(); versTable("corpsCompta"); };
-  tuile(c,"Recoupées",rec.length+" / "+D.length,"dans Pennylane",false,selC(""),SEL_COMPTA==="");
-  tuile(c,"Identiques",String(rec.length-ec.length),"au centime près",false,selC("ok"),SEL_COMPTA==="ok");
+  tuile(c,"Recoupées",rec.length+" / "+D.length,"factures retrouvées",false,selC(""),SEL_COMPTA==="","Pennylane");
+  tuile(c,"Identiques",String(rec.length-ec.length),"au centime près",false,selC("ok"),SEL_COMPTA==="ok","Monday comparé à Pennylane");
   tuile(c,"Divergentes",String(ec.length),
-    eur(ec.reduce((t,d)=>t+Math.abs(d.ecart),0))+" en jeu", ec.length>0, selC("ec"), SEL_COMPTA==="ec");
+    eur(ec.reduce((t,d)=>t+Math.abs(d.ecart),0))+" en jeu", ec.length>0, selC("ec"), SEL_COMPTA==="ec", "Monday comparé à Pennylane");
   tuile(c,"Introuvables",String(D.length-rec.length),
-    eur(somme(D.filter(d=>d.pl===null))), D.length-rec.length>0, ()=>allerDossiers("","pl"));
+    eur(somme(D.filter(d=>d.pl===null))) + " d'après Monday", D.length-rec.length>0, ()=>allerDossiers("","pl"), false, "Pennylane");
   const vusC = SEL_COMPTA==="ec" ? ec : SEL_COMPTA==="ok" ? rec.filter(d=>!d.ecart) : rec;
   const b = document.getElementById("corpsCompta"); b.innerHTML="";
   vusC.slice().sort((a,b2)=>Math.abs(b2.ecart)-Math.abs(a.ecart)).forEach(d=>{

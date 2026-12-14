@@ -596,6 +596,12 @@ contredire. La vignette « Convention vérifiée dans PandaDoc » se lit aussi
 dans l'application, qui ne lit pas PandaDoc : elle reprend ce que
 l'automatisation a écrit dans la colonne « Convention signée » de Monday.
 
+**Chaque vignette nomme sa source** (14/12/2026) — « Source : Monday »,
+« Source : Pennylane », « Source : PandaDoc » — dans la page comme dans l'écran
+d'origine. Le reste à payer des tableaux de bord est celui de Monday ; quand
+Pennylane en dit un autre (un paiement que Monday n'a pas encore repris), les
+deux chiffres diffèrent et c'est l'onglet Comptabilité qui montre l'écart.
+
 Deux précisions de méthode, parce qu'elles changent la lecture :
 
 - le **taux de réussite** ne porte que sur les dossiers clôturés ; le calculer

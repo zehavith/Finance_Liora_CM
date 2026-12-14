@@ -6452,6 +6452,13 @@ def test_part_abandon_possible() -> None:
     verifier(not any(f'["{nom}"' in tuiles_du_bord for nom in retires)
              and '["Durée médiane"' in tuiles_du_bord and '["Dossiers suivis"' in tuiles_du_bord,
              "coût du recouvrement, dossiers en souffrance et possible abandon ne sont plus des tuiles du tableau de bord")
+    # Chaque tuile nomme sa source (14/12/2026) : Monday et Pennylane ne disent pas
+    # toujours le même reste à payer.
+    import re as _re  # noqa: PLC0415
+    sources = _re.findall(r'"(Monday|suivi saisi dans l\'appli|Monday et suivi de l\'appli|suivi de l\'appli)"\],\n', tuiles_du_bord)
+    verifier(len(sources) == 9 and tuiles_du_bord.count('\n    ["') == 9 and sources.count("Monday") == 4
+             and '<div class="src">Source : ${source}</div>' in page,
+             "écran d'origine : chacune des neuf tuiles du tableau de bord nomme sa source")
     import page_locale  # noqa: PLC0415
 
     gabarit = page_locale.GABARIT.read_text(encoding="utf-8")
@@ -10179,6 +10186,16 @@ def test_page_huit_onglets() -> None:
             verifier('+" fichiers déposés"' not in gabarit_page and '" trouvées mais à vérifier",' not in gabarit_page
                      and gabarit_page.count('"(à vérifier)","(à vérifier)"') == 3,
                      "onglet Pièces : sous « 4 / 12 », la ligne répartit les douze dossiers au lieu d'un second compte")
+            # La source sur les vignettes (14/12/2026) : le reste à payer vient de Monday,
+            # le rapprochement de Pennylane, et les deux ne s'accordent pas toujours.
+            appels = [ligne for ligne in gabarit_page.split("\n") if "tuile(" in ligne and "function tuile" not in ligne]
+            verifier('t.appendChild(el("div","src","Source : " + source))' in gabarit_page
+                     and '()=>allerDossiers(per,""), false, "Monday").title' in gabarit_page
+                     and 'SEL_COMPTA==="","Pennylane");' in gabarit_page
+                     and gabarit_page.count(', "Monday");') + gabarit_page.count(', "Monday").title') >= 12
+                     and 'SEL_PIECES==="pd", "PandaDoc").title' in gabarit_page
+                     and "restant à payer d'après Monday\"" not in gabarit_page,
+                     f"les vignettes nomment leur source — Monday, Pennylane ou PandaDoc ({len(appels)} appels)")
             tableau_de_bord = gabarit_page[gabarit_page.index("function bord(){"):gabarit_page.index("bordPlus();")]
             verifier('[["Créance totale", D, ""], ["Financement personnel", P, "P"], ["Entreprise", E, "E"]]' in tableau_de_bord
                      and tableau_de_bord.count("tuile(c") == 1 and "Pennylane" not in tableau_de_bord.split("*/")[-1],

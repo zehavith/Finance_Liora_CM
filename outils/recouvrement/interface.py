@@ -2798,6 +2798,7 @@ nav.principal button.actif{color:var(--accent);border-bottom-color:var(--accent)
   display:flex;align-items:center;gap:6px}
 .tuile .val{font-size:23px;font-weight:700;letter-spacing:-.5px}
 .tuile .sous{font-size:11px;color:var(--texte-3);margin-top:3px}
+.tuile .src{font-size:10.5px;font-weight:600;color:var(--texte-3);margin-top:5px}
 .pastille{width:9px;height:9px;border-radius:2px;flex-shrink:0}
 table.donnees{width:100%;border-collapse:collapse;font-size:12.5px}
 table.donnees th{text-align:left;font-weight:600;color:var(--texte-2);font-size:11px;
@@ -6142,41 +6143,46 @@ function rendreBord() {
     ["Dossiers suivis", a.nb_dossiers,
      `dont ${a.nb_en_cours} en cours`
      + (a.nb_factures && a.nb_factures !== a.nb_dossiers
-        ? ` · ${a.nb_factures} facture(s)` : ""), ""],
+        ? ` · ${a.nb_factures} facture(s)` : ""), "", "", "Monday"],
     ["Montant en contentieux", euro(a.montant_en_cours),
      a.montant_abandon_possible
        ? `dossiers non clôturés, dont ${euro(a.montant_abandon_possible)} `
          + "en possible abandon"
-       : "dossiers non clôturés", ""],
+       : "dossiers non clôturés", "", "", "Monday"],
     ["Transmis au contentieux",
      a.part_transmis === null ? "—" : a.part_transmis + " %",
      `${a.nb_transmis} dossier(s) sur ${a.nb_dossiers} · `
-       + `${euro(a.montant_transmis)}`, ""],
-    ["Frais engagés", euro(a.frais_engages), "avocat, huissier, greffe", ""],
+       + `${euro(a.montant_transmis)}`, "", "", "Monday"],
+    ["Frais engagés", euro(a.frais_engages), "avocat, huissier, greffe", "", "",
+     "suivi saisi dans l'appli"],
     ["Recouvré", euro(a.montant_gagne),
      `${a.nb_sans_tribunal} sans tribunal · ${a.nb_au_tribunal} au tribunal`,
-     "#0ca30c", "✓"],
-    ["Perdu", euro(a.montant_perdu), `${a.nb_perdus} dossier(s) perdu(s)`, "#d03b3b", "✕"],
+     "#0ca30c", "✓", "Monday et suivi de l'appli"],
+    ["Perdu", euro(a.montant_perdu), `${a.nb_perdus} dossier(s) perdu(s)`, "#d03b3b", "✕",
+     "Monday et suivi de l'appli"],
     // Un dossier a moitie paye n'est pas un dossier perdu, et « Recouvre » ne
     // compte que les dossiers clos : sans cette tuile, le portefeuille parait
     // plus mauvais qu'il n'est.
     ["Déjà encaissé", euro(a.montant_recu),
-     `${a.nb_partiellement_regles} dossier(s) ont reçu un paiement partiel`, ""],
+     `${a.nb_partiellement_regles} dossier(s) ont reçu un paiement partiel`, "", "", "Monday"],
     ["Taux de réussite", a.taux_reussite === null ? "—" : a.taux_reussite + " %",
-     "sur les dossiers clôturés", ""],
+     "sur les dossiers clôturés", "", "", "suivi de l'appli"],
     ["Durée médiane", a.duree_mediane === null ? "—" : a.duree_mediane + " j",
-     "de la transmission à la clôture", ""],
+     "de la transmission à la clôture", "", "", "Monday et suivi de l'appli"],
     // Le coût du recouvrement, les dossiers en souffrance et la part des
     // possibles abandons ne sont plus des tuiles (demande du service,
     // 14/12/2026) — ici comme dans la page aux huit onglets.
   ];
 
-  $("tuilesBord").innerHTML = tuiles.map(([lib, val, sous, couleur, icone]) => `
+  // Chaque tuile nomme sa source (demande du service, 14/12/2026) : Monday et
+  // Pennylane ne disent pas toujours le meme reste a payer.
+  $("tuilesBord").innerHTML = tuiles.map(([lib, val, sous, couleur, icone, source]) => `
     <div class="tuile">
       <div class="lib">${couleur ? `<span class="pastille" style="background:${couleur}"></span>` : ""}
         ${icone ? icone + " " : ""}${lib}</div>
       <div class="val">${val}</div>
       <div class="sous">${sous}</div>
+      <div class="src">Source : ${source}</div>
     </div>`).join("");
 
   rendreCourbe();
