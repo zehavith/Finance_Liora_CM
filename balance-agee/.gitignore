@@ -28,5 +28,6 @@ essais/essai-*.xlsx
 # Vos décisions et vos mandats : ils vivent dans la base de l'artefact et dans
 # votre export GoCardless, pas ici.
 complements.json
+decisions.json
 mandats.json
 parametres.json

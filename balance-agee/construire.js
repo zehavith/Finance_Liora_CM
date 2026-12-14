@@ -243,6 +243,32 @@ for(const [k,v] of Object.entries(luAnc.apprisComptes||{}))
   voter(voixComptes,sourcesComptes,k,v.qualif,v.nb||1,'classeur de référence');
 // 3. sa règle d'unanimité, celle du code, appliquée à l'union des voix
 const apprisTiers=GL.unanimes(voixTiers,RG), apprisComptes=GL.unanimes(voixComptes,RG);
+
+// ───────── CE QU'ELLE A TRANCHÉ À LA MAIN SUR UN CLIENT ─────────
+//
+// « en cas de désaccord il faut pd ce que moi j'ai dit manuellement », le
+// 14/12/2026. Un compte ou un tiers dont les balances publiées portent deux
+// dispositifs n'enseigne rien, et ses lignes sans facture partent
+// « à compléter » : c'est le cas qu'elle vient de trancher pour quatre
+// clients — « safran c tjrs du b2B », « Orange SA — CSPCF ici c du B2B »,
+// « google B2B, R benaim B2C entreprise ».
+//
+// Sa décision ne vote pas : elle REMPLACE le vote. Elle passe donc devant
+// l'unanimité, devant la facturation et devant ce que ses propres arrêtés
+// portaient — c'est le sens de « ce que moi j'ai dit manuellement ». Elle
+// reste moins précise qu'un complément posé sur UNE ligne dans la page :
+// celui-là passe après, et gagne.
+let decisions=[];
+try{ decisions=JSON.parse(fs.readFileSync('decisions.json','utf8')); }catch(e){}
+const DECISIONS_T=new Map(), DECISIONS_C=new Map();
+for(const d of decisions){
+  if(!d||!d.cle||!d.dispositif) continue;
+  const v={qualif:d.dispositif, nb:0, part:1, main:true, quand:d.quand||'', client:d.client||''};
+  if(d.quoi==='tiers'){ DECISIONS_T.set(String(d.cle).trim(),v); apprisTiers[String(d.cle).trim()]=v; }
+  else if(d.quoi==='compte'){ DECISIONS_C.set(String(d.cle).trim(),v); apprisComptes[String(d.cle).trim()]=v; }
+}
+if(decisions.length) console.log('décisions prises à la main sur un client : '+decisions.length
+  +' ('+[...new Set(decisions.map(d=>d.client||d.cle))].join(', ')+')');
 // 4. et ce qu'elle refuse d'apprendre devient une question pour elle
 const DESACCORDS=[];
 for(const [quoi,carte,retenu,sources] of [
@@ -580,6 +606,32 @@ const cl=GL.classer(GL.creancesOuvertes(lu),
 // « B2C-Perso » est devenu « Financement personnel » le 16/10/2026, et huit de
 // ses décisions le portent encore.
 const ANCIENS=[['B2C-Perso','BTC_PERSO']];
+// Sa décision sur le client passe devant ce que la cascade a déduit : une
+// facture Safran que la facturation marque « B2C » redevient du B2B, puisque
+// « safran c tjrs du b2B ». Le barème suit le dispositif — redater() emprunte
+// le même chemin que poser(), donc la date d'échéance se recalcule au lieu de
+// garder celle de l'ancien dispositif.
+const parLabelDec=new Map(RG.filter(r=>r&&r.key&&r.label).map(r=>[r.label,r.key]));
+const appliquerDecisions=(lot,nom)=>{
+  if(!DECISIONS_T.size&&!DECISIONS_C.size) return;
+  let changees=0, deja=0;
+  for(const c of (lot||[])){
+    const d=DECISIONS_T.get(String(c.identifiantTiers||'').trim())
+          ||DECISIONS_C.get(String(c.compte||'').trim());
+    if(!d) continue;
+    const k=parLabelDec.get(d.qualif);
+    if(!k) continue;
+    if(c.financement===k){ deja++; continue; }
+    Object.assign(c, GL.redater(c, k, {rules:RG}));
+    c.origineClassement='Décision à la main sur le client';
+    c.preuveClassement=d.qualif+(d.quand?' · le '+d.quand:'');
+    changees++;
+  }
+  console.log('décisions client appliquées aux '+nom+' : '+changees+' reclassées, '
+    +deja+' déjà au bon dispositif');
+};
+appliquerDecisions(cl,'créances');
+
 let complements=[];
 try{ complements=JSON.parse(fs.readFileSync('complements.json','utf8')); }catch(e){}
 // Ce fichier est un INSTANTANÉ de la base de l'artefact, pas la base elle-même :
@@ -886,7 +938,12 @@ const plat=GL.ecrituresAPlat(lu);
 const soldees=GL.classer(GL.facturesToutes(lu)
   .filter(c=>c.statut&&c.statut!=='Ouverte'&&c.statut!=='Partiellement réglée'),
   {rules:RG, sellsy, factures:DATES, mandats:MANDATS, referentiel:{}, regles:[], appris});
-const ecr=GL.classerEcritures(plat,cl,soldees,{sellsy,rules:RG,factures:DATES});
+// « prk il y en a encore 93 et non 5 ? », 14/12/2026 : les créances recevaient
+// l'apprentissage fait sur ses balances publiées, les écritures non. Le
+// compteur de la page compte des ÉCRITURES — d'où l'écart entre 5 créances
+// et 93 lignes à compléter.
+appliquerDecisions(soldees,'factures soldées');
+const ecr=GL.classerEcritures(plat,cl,soldees,{sellsy,rules:RG,factures:DATES,appris});
 const lignesEcr=ecr.lignes||ecr;
 // La répartition au prorata, posée AVANT les compléments : une ligne qu'elle a
 // tranchée à la main ne se redistribue pas, c'est sa décision qui prime.
@@ -1815,9 +1872,21 @@ for(const c of cl){
   if(idT) bloquantes.add('identifiant du tiers|'+idT);
   if(cpt) bloquantes.add('compte|'+cpt);
 }
+// Et celles qui laissent une ÉCRITURE sans type de financement. « ce st des
+// anciennes ecritures, prk tu ne peux pas classer ? », 14/12/2026 : parce que
+// ses propres balances portent DEUX dispositifs sur ce compte — à l'unanimité
+// il n'enseigne rien. Ces clés-là n'apparaissaient pas dans la feuille, qui ne
+// regardait que les créances : vingt-sept écritures restaient à compléter sans
+// que rien ne dise de quoi elles attendaient la réponse.
+for(const e of lignesEcr){
+  if(e.financement) continue;
+  const idT=String(e.identifiantTiers||'').trim(), cpt=String(e.compte||'').trim();
+  if(idT) bloquantes.add('identifiant du tiers|'+idT);
+  if(cpt) bloquantes.add('compte|'+cpt);
+}
 const aTrancher=DESACCORDS.filter(d=>bloquantes.has(d.quoi+'|'+d.cle));
 console.log('désaccords à lui soumettre : '+aTrancher.length+' sur '+DESACCORDS.length
-  +' — les autres portent sur des clés dont chaque créance se classe déjà seule');
+  +' — les autres portent sur des clés dont chaque ligne se classe déjà seule');
 // DE QUI ET DE COMBIEN IL S'AGIT.
 // « à chaque fois qu'il y a un nb de facture, je dois pv savoir de quelle
 // facture il s'agit » : une clé nue ne se tranche pas. La feuille porte donc
@@ -1834,6 +1903,19 @@ for(const c of cl){
     bloqueesPar.set(k,o);
   }
 }
+for(const e of lignesEcr){
+  if(e.financement) continue;
+  for(const k of [e.identifiantTiers?'identifiant du tiers|'+String(e.identifiantTiers).trim():null,
+                  e.compte?'compte|'+String(e.compte).trim():null]){
+    if(!k) continue;
+    const o=bloqueesPar.get(k)||{n:0,euros:0,tiers:'',quoi:[],ecr:0,net:0};
+    o.ecr=(o.ecr||0)+1; o.net=(o.net||0)+((e.debit||0)-(e.credit||0));
+    o.tiers=o.tiers||e.tiers||'';
+    if(o.quoi.length<6) o.quoi.push((e.numero||'écriture sans n° du '+fr(e.date))
+      +' · '+ar(Math.abs((e.debit||0)-(e.credit||0)))+(e.debit?' au débit':' au crédit'));
+    bloqueesPar.set(k,o);
+  }
+}
 const compacter=ou=>{ const d=String(ou).match(/\d{4}-\d{2}-\d{2}/g)||[];
   if(d.length<=1) return String(ou);
   return d.length+' arrêtés, du '+fr(new Date(d[0]))+' au '+fr(new Date(d[d.length-1])); };
@@ -1844,7 +1926,9 @@ for(const d of aTrancher){
     'Type de financement en présence':c.qualif,
     'Lignes qui le portent':c.lignes, 'Vu dans':compacter(c.ou),
     'Créances que ce désaccord laisse sans type':b.n,
+    'Écritures que ce désaccord laisse sans type':b.ecr||0,
     'Reste dû en jeu':ar(b.euros),
+    'Net des écritures en jeu':ar(b.net||0),
     'Lesquelles':b.quoi.join(', '),
     'Ce qu’il faut faire':'Trancher, puis le poser dans la page — une décision à la main passe devant'});
 }

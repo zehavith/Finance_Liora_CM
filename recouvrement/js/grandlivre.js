@@ -3280,6 +3280,10 @@
         // aucune créance n'en sort, et l'écriture finissait « dispositif à
         // qualifier » alors que Sellsy répond « B2C ». La facturation est donc
         // interrogée en dernier, après la créance et la facture soldée.
+        // Ce que ses balances âgées déjà publiées enseignent, par identifiant
+        // de tiers et par compte. Les créances le recevaient depuis le
+        // 14/12/2026, les écritures non.
+        const appris = (sources && sources.appris) || null;
         const parSellsy = new Map(), brutSellsyEcr = new Map(),
               parNomSellsyEcr = new Map(), alternanceEcr = new Set();
         for (const l of ((sources && sources.sellsy) || [])) {
@@ -3429,6 +3433,35 @@
                                     origineClassement: 'Financement unanime du compte client',
                                     preuveClassement: 'toutes les factures connues de ' + (l.compte || ''),
                                     dateEcheance: null, echeanceBase: '', echeanceMotif: '', numero: '' };
+            }
+            // CE QUE SES PROPRES BALANCES ONT DÉJÀ CLASSÉ — ICI AUSSI.
+            //
+            // « prk il y en a encore 93 et non 5 ? », 14/12/2026. Les créances
+            // profitaient de l'apprentissage fait sur les balances âgées déjà
+            // publiées, les ÉCRITURES non : classerEcritures ne le recevait
+            // même pas. Quatre-vingt-dix écritures sortaient donc « type de
+            // financement à qualifier » alors que le client porte son
+            // dispositif dans ses huit arrêtés — un report à nouveau sans
+            // numéro sur un compte dont toutes les factures sont B2B.
+            //
+            // La place est la même que pour une créance : après le compte
+            // unanime du mois, AVANT le libellé du compte, le paiement
+            // GoCardless et la facturation. Et comme pour une créance, elle ne
+            // comble qu'un vide : une écriture déjà classée par sa facture, son
+            // lettrage ou son compte ne bouge pas.
+            if (!source && appris) {
+                const idT = String(l.identifiantTiers || '').trim();
+                const cpt = String(l.compte || '').trim();
+                const parT = (appris.tiers || {})[idT], parC = (appris.comptes || {})[cpt];
+                // unanimes() rend l'ÉTIQUETTE — « B2B » — pas la clé interne :
+                // la même conversion que pour une créance, sinon le dispositif
+                // ne se reconnaît pas et la ligne repart « à qualifier ».
+                const dit = R.detectFinancement((parT || parC || {}).qualif || '', sources.rules);
+                if (dit) source = { financement: dit, typeClient: null,
+                    origineClassement: 'Appris de vos balances publiées',
+                    preuveClassement: (parT ? 'identifiant du tiers ' + idT : 'compte ' + cpt)
+                        + ' · ' + ((parT || parC).nb || 0) + ' lignes déjà classées, toutes d’accord',
+                    dateEcheance: null, echeanceBase: '', echeanceMotif: '', numero: '' };
             }
             // LE LIBELLÉ DU COMPTE NOMME LE FINANCEUR — ICI AUSSI.
             //

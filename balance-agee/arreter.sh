@@ -24,7 +24,7 @@ cd "$TRAVAIL"
 for d in depot-ancienne depot-nouvelle depot-sellsy depot-ech depot-pennylane; do
   [ -e "$SRC/$d" ] && ln -s "$SRC/$d" . || true
 done
-for f in Reference-septembre.xlsx complements.json mandats.json parametres.json principale.json; do
+for f in Reference-septembre.xlsx complements.json decisions.json mandats.json parametres.json principale.json; do
   [ -e "$SRC/$f" ] && ln -s "$SRC/$f" . || true
 done
 # Les arretes deja publies sont la source de l'apprentissage depuis le
