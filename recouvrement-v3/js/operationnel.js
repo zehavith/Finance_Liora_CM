@@ -1298,14 +1298,16 @@
         // Le portefeuille compte aussi les factures sous contrôle : elles sont non réglées, la plupart pas encore échues.
         const dejaVues = new Set(items);
         const tousOuverts = items.concat((st.ctl.its || []).filter(f => !dejaVues.has(f)));
-        // « Les factures non échues dans le circuit car GoCardless doivent être aussi non échues dans les vignettes en haut »
-        // (14/12/2026) : une facture rangée en Sous contrôle parce que son prélèvement GoCardless est validé suit son
-        // échéancier ; même si son échéance d'origine est passée, elle compte dans « Non échu », pas dans « En recouvrement ».
+        // LES TUILES SUIVENT LE CIRCUIT (14/12/2026) : « les 2 doivent cadrer ». « Non échu » est exactement la carte
+        // « Sous contrôle », « En recouvrement » exactement la somme des quatre étapes (Rendre payable, Relancer, Corriger,
+        // Clôture). Une facture compte là où le circuit la range, pas d'après sa seule date : une facture sous prélèvement
+        // GoCardless validé ou un dossier CPF en session reste « non échu » ; une facture déjà mise dans une étape compte
+        // « en recouvrement ». Les écarts avec l'échéance calculée par les règles sont écrits sous chaque tuile, et s'ouvrent.
         const ctlSet = new Set(st.ctl.its || []);
-        const sousGcl = f => { if (!ctlSet.has(f)) return false; const q = f.qualifs || {};
-            return /gocard/i.test([q['Qualification Générale'], q['Groupe'], f.groupeOrigine, f.groupe].join(' ')); };
-        const ech = tousOuverts.filter(f => { const r = retard(f); return r != null && r > 0 && !sousGcl(f); });
-        const nonEch = tousOuverts.filter(f => { const r = retard(f); return r != null && (r <= 0 || sousGcl(f)); });
+        const ech = tousOuverts.filter(f => !ctlSet.has(f));
+        const nonEch = tousOuverts.filter(f => ctlSet.has(f));
+        const echAvant = ech.filter(f => { const r = retard(f); return r != null && r <= 0; });
+        const nonEchPasse = nonEch.filter(f => { const r = retard(f); return r != null && r > 0; });
         const sans = tousOuverts.filter(f => retard(f) == null);
         // Une facture payée ou annulée par un avoir, encore dans Monday, compte dans le nombre mais plus rien n'est à encaisser dessus.
         const montantDu = f => (f.paye || f.soldeeParAvoir) ? 0 : montantDe(f);
@@ -1322,19 +1324,23 @@
                 'Reste à encaisser — le circuit', tousOuverts,
                 'Toutes les factures non réglées suivies, échues ou non, y compris celles sous contrôle.') + ' dans Monday' + (soldees ? ', dont ' + nb(soldees) + ' payées ou annulées par avoir à sortir' : ''))
             + tuile('En recouvrement', eur(somme(ech, montantDu)), ouvrable(nb(ech.length) + ' factures',
-                'En recouvrement — échues et non réglées', ech,
-                'Factures du circuit dont l’échéance calculée est dépassée et qui ne sont pas réglées.')
-                + ' échues · ' + nb(tot ? somme(ech, montantDu) / tot * 100 : 0) + ' % du reste')
+                'En recouvrement — les quatre étapes du circuit', ech,
+                'Factures rangées dans Rendre payable, Relancer, Corriger ou Clôture : la somme des quatre cartes du circuit.')
+                + ' dans le circuit · ' + nb(tot ? somme(ech, montantDu) / tot * 100 : 0) + ' % du reste'
+                + (echAvant.length ? ' — dont ' + ouvrable(nb(echAvant.length) + ' pas encore échues', 'En recouvrement avant leur échéance', echAvant,
+                    'Factures rangées dans une étape du circuit alors que leur échéance, calculée par la règle de leur financement, n’est pas passée : passage en recouvrement anticipé, ou date à vérifier.') + ' selon la règle d’échéance' : ''))
             + tuile('Non échu', eur(somme(nonEch, montantDu)), ouvrable(nb(nonEch.length) + ' factures',
-                'Non échu', nonEch, 'Factures dont l’échéance n’est pas encore passée : celles sous contrôle, et celles déjà rangées dans une étape du circuit.')
-                + ' pas encore exigibles')
+                'Non échu — Sous contrôle', nonEch, 'Exactement la carte « Sous contrôle » du circuit : rien à réclamer pour l’instant.')
+                + ' sous contrôle'
+                + (nonEchPasse.length ? ' — dont ' + ouvrable(nb(nonEchPasse.length) + ' déjà échues', 'Sous contrôle, échéance passée', nonEchPasse,
+                    'Factures sous contrôle (prélèvement GoCardless validé, dossier CPF en session d’après EDOF) dont l’échéance calculée par la règle de leur financement est passée.') + ' selon la règle d’échéance' : ''))
             // À zéro, la tuile n'a rien à dire : elle ne s'affiche que s'il y
             // a des dates à compléter, et elle s'ouvre alors sur leur saisie.
             + (sans.length ? tuile('Échéance à qualifier', eur(somme(sans, montantDe)),
                 ouvrable(nb(sans.length) + ' factures', 'Échéance à qualifier', sans,
                 'Factures du circuit dont l’échéance ne peut pas être calculée : une date manque dans Monday. '
                 + 'Saisissez-la ici pour que l’échéance se calcule.', { completer: true })
-                + ' dont la date manque — cliquez pour la compléter') : '')
+                + ' dont la date manque, déjà comptées ci-dessus — cliquez pour la compléter') : '')
             + '</div>';
 
         // ── le focus ──
