@@ -1298,8 +1298,14 @@
         // Le portefeuille compte aussi les factures sous contrôle : elles sont non réglées, la plupart pas encore échues.
         const dejaVues = new Set(items);
         const tousOuverts = items.concat((st.ctl.its || []).filter(f => !dejaVues.has(f)));
-        const ech = tousOuverts.filter(f => { const r = retard(f); return r != null && r > 0; });
-        const nonEch = tousOuverts.filter(f => { const r = retard(f); return r != null && r <= 0; });
+        // « Les factures non échues dans le circuit car GoCardless doivent être aussi non échues dans les vignettes en haut »
+        // (14/12/2026) : une facture rangée en Sous contrôle parce que son prélèvement GoCardless est validé suit son
+        // échéancier ; même si son échéance d'origine est passée, elle compte dans « Non échu », pas dans « En recouvrement ».
+        const ctlSet = new Set(st.ctl.its || []);
+        const sousGcl = f => { if (!ctlSet.has(f)) return false; const q = f.qualifs || {};
+            return /gocard/i.test([q['Qualification Générale'], q['Groupe'], f.groupeOrigine, f.groupe].join(' ')); };
+        const ech = tousOuverts.filter(f => { const r = retard(f); return r != null && r > 0 && !sousGcl(f); });
+        const nonEch = tousOuverts.filter(f => { const r = retard(f); return r != null && (r <= 0 || sousGcl(f)); });
         const sans = tousOuverts.filter(f => retard(f) == null);
         // Une facture payée ou annulée par un avoir, encore dans Monday, compte dans le nombre mais plus rien n'est à encaisser dessus.
         const montantDu = f => (f.paye || f.soldeeParAvoir) ? 0 : montantDe(f);
