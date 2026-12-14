@@ -1850,13 +1850,33 @@
         { libelle: 'Caisse des Dépôts, CDC, Mon Compte Formation, EDOF', motif: /caisse des depots|caisse des depot|\bcdc\b|mon compte formation|\bedof\b/, fin: 'CPF' },
         { libelle: 'Transitions Pro, Fongecif, ATpro', motif: /transitions? pro|fongecif|\batpro\b/, fin: 'TRANSITION' },
         { libelle: 'Agefiph', motif: /\bagefiph\b/, fin: 'AGEFIPH' },
-        // « Conseil régional d'Île-de-France » — 120 685 € — n'était pas reconnu :
-        // le motif exigeait le mot « région » nu, et « régional » lui échappait.
-        // Faute de quoi c'est le « Type de client » de Sellsy qui tranchait, et
-        // il disait B2C-Perso. Le nom du client prime : c'est votre règle.
-        { libelle: 'Le client est une Région', motif: /\bregion(s|al|ale|ales|aux)?\b/, fin: 'REGION' },
+        // UNE RÉGION EST UNE COLLECTIVITÉ, PAS UN ADJECTIF.
+        //
+        // « FACT-2502-08204 et du B2C entreprise en région ?? », puis
+        // « regarde bien ! », le 14/12/2026. Le motif acceptait « régional »
+        // partout, et il avait été élargi exprès pour « Conseil régional
+        // d'Île-de-France » — 120 685 €. Mais l'adjectif appartient aussi à
+        // des organismes qui ne sont pas des Régions : la DREAL, l'Inserm,
+        // un centre hospitalier régional, la Chambre de métiers DE RÉGION,
+        // ENEDIS Direction Régionale — et « France Travail - Direction
+        // régionale Grand Est », que ce motif volait à France Travail parce
+        // qu'il passe avant lui.
+        //
+        // Une Région, c'est le nom qui COMMENCE par là : « Région
+        // Normandie », « Conseil régional de la Guadeloupe ». Un nom qui
+        // porte « régional » en son milieu désigne le service régional de
+        // quelqu'un d'autre, et c'est ce quelqu'un d'autre qui paie.
+        { libelle: 'Le client est une Région',
+          motif: /^region\b|^conseil regional\b|\bconseil regional d/, fin: 'REGION' },
         // France Travail : le type est POEI, la sous-catégorie s'arbitre.
-        { libelle: 'Pôle emploi, France Travail', motif: /pole emploi|pole emploie|france travail|\bdr pole\b/, fin: 'AIF', arbitrage: 'poleEmploi' },
+        // « je t'avais dit que AIF = commence par DR et moins que 7000€ »,
+        // 14/12/2026. La règle était écrite — le seuil de 7 000 €, plus bas —
+        // mais le motif exigeait le mot « pôle » : « DR Centre Val de Loire »
+        // lui échappait, et ses cinq lignes finissaient en financement
+        // personnel faute d'être reconnues comme France Travail. Une
+        // Direction Régionale, c'est France Travail : les 22 que porte le
+        // grand livre le sont toutes.
+        { libelle: 'Pôle emploi, France Travail', motif: /pole emploi|pole emploie|france travail|^dr\b/, fin: 'AIF', arbitrage: 'poleEmploi' },
         // OPCO : la sous-catégorie s'arbitre entre OPCO et OPCO - Alternance.
         // Les onze OPCO issus de la réforme de 2019 : AFDAS, AKTO, Atlas,
         // Constructys, OCAPIAT, OPCO 2i, OPCO EP, OPCO Mobilités, OPCO Santé,
@@ -1985,6 +2005,36 @@
     const SEUIL_POEI = 7000;
 
     /**
+     * LE NUMÉRO DE L'ANCIEN GRAND LIVRE NOMME SON DISPOSITIF.
+     *
+     * « on utilise la règle AIF/POEI que lorsque tu ne sais pas c'est quoi la
+     * ligne ; s'il y a un n° de facture tu sais c'est quoi ; si c'est juste un
+     * paiement sans aucune info tu fais la règle », le 14/12/2026. Le seuil de
+     * 7 000 € est donc un DERNIER recours, pas un arbitre : il ne départage
+     * que ce qui ne porte aucune marque.
+     *
+     * Or ces numéros-là se nomment — FA-AIF-0000108, FA-POEI-0000163,
+     * FA-TRAN-0105, FA-REG-…, FA-AGEPH-… — exactement comme FA-880 et
+     * FCT-FILIZ : « la marque est dans sa numérotation, et sa numérotation ne
+     * se trompe pas ». Huit lignes opposaient le numéro au montant — six
+     * POEI de 6 400 à 6 800 €, deux AIF de 8 480 et 8 995 € : c'est le numéro
+     * qui dit vrai.
+     *
+     * Seuls les préfixes réellement portés par le grand livre sont reconnus,
+     * et seulement en tête de numéro : « FA-771 », « FACT-2405 » et « DV- »
+     * n'en nomment aucun.
+     */
+    const dispositifDuNumero = numero => {
+        const m = String(numero || '').trim()
+            .match(/^fa[-_ ]?(poei|aif|cpf|transition|trans|tran|regions?|reg|agefiph|ageph)[-_ ]/i);
+        if (!m) return null;
+        const t = m[1].toLowerCase();
+        return t === 'poei' ? 'POEI' : t === 'aif' ? 'AIF' : t === 'cpf' ? 'CPF'
+            : t.startsWith('tran') ? 'TRANSITION'
+            : t.startsWith('reg') ? 'REGION' : 'AGEFIPH';
+    };
+
+    /**
      * La facture est-elle une alternance ?
      *
      * Deux façons de le savoir, celles que vous employez : le numéro de
@@ -2022,6 +2072,11 @@
         if (nom === 'poleEmploi') {
             // Le dispositif nommé fait foi, où qu'il soit écrit.
             if (explicite === 'POEI' || explicite === 'AIF') return explicite;
+            // Et il est écrit dans le numéro quand la facture vient de
+            // l'ancien grand livre : « s'il y a un n° de facture tu sais
+            // c'est quoi », 14/12/2026.
+            const duNumero = dispositifDuNumero(creance.numero);
+            if (duNumero === 'POEI' || duNumero === 'AIF') return duNumero;
             const parFacture = dit(creance) || ditDuClient(creance);
             if (parFacture === 'POEI' || parFacture === 'AIF') return parFacture;
 
@@ -2752,6 +2807,16 @@
                     + (dit ? ' · ancien grand livre : ' + nomDuFinancement(dit, o.rules)
                            : (parPayeur ? ' · payée par un OPCO : ' + (c.tiers || c.compte) : '')));
             }
+            // LE NUMÉRO NOMME SON DISPOSITIF — comme FA-880, comme Filiz.
+            //
+            // « s'il y a un n° de facture tu sais c'est quoi », 14/12/2026.
+            // FA-AIF-…, FA-POEI-…, FA-TRAN-…, FA-REG-…, FA-AGEPH- : la marque
+            // est dans la numérotation de l'ancien grand livre, et elle vaut
+            // ici ce qu'elle vaut pour une Filiz.
+            const nommeParLeNumero = dispositifDuNumero(c.numero);
+            if (nommeParLeNumero) return poser(c, nommeParLeNumero,
+                'Numéro de facture (ancien grand livre)',
+                (c.numero || '') + ' : ' + nomDuFinancement(nommeParLeNumero, o.rules));
             // Votre colonne de classement, sur cette facture précise : c'est du
             // travail déjà fait, pas une déduction.
             const ancienNumDAbord = parAncien('numero');
@@ -3360,6 +3425,33 @@
         const oArbEcr = { rules: (sources && sources.rules) || null,
                           parCleSellsy: parSellsy, brutSellsy: brutSellsyEcr,
                           parNomSellsy: parNomSellsyEcr, alternanceSellsy: alternanceEcr };
+        // LA RÈGLE DU COMPTE, ÉCRITE UNE SEULE FOIS.
+        //
+        // « à part le numérotage il y a des règles ! », 14/12/2026. Elle sert
+        // désormais DEUX fois — avant le pool non lettré, et en dernier
+        // recours — et il n'en existe qu'une seule rédaction : deux copies
+        // auraient divergé au premier correctif.
+        const regleDuCompte = l => {
+            const m = financementDuLibelle(l.tiers) || financementDuLibelle(l.compte);
+            if (!m) return null;
+            const commeUneCreance = {
+                cle: l.numero ? I.factureKey(l.numero) : null,
+                numero: l.numero || '', libelle: l.libelle || '',
+                tiers: l.tiers || '', compte: l.compte || '', qualif: '',
+                filiz: /filiz/i.test((l.numero || '') + ' ' + (l.libelle || '')),
+                montant: Math.abs((l.debit || 0) - (l.credit || 0)),
+                resteDu: Math.abs((l.debit || 0) - (l.credit || 0)) };
+            const fin = m.arbitrage
+                ? (arbitrer(m.arbitrage, commeUneCreance, oArbEcr) || m.fin)
+                : m.fin;
+            if (!fin) return null;
+            return { financement: fin, typeClient: null,
+                origineClassement: 'Libellé du compte client',
+                preuveClassement: m.libelle
+                    + (m.arbitrage && Math.abs((l.debit || 0) - (l.credit || 0)) > SEUIL_POEI
+                        ? ' · au-dessus de 7 000 €' : ''),
+                dateEcheance: null, echeanceBase: '', echeanceMotif: '', numero: '' };
+        };
         // Et ce que la facturation sait des DATES du document, par son numéro.
         //
         // Le repêchage ci-dessous donnait le dispositif et refusait la date :
@@ -3406,6 +3498,37 @@
                 const f = parFacture.get(I.factureKey(l.numero));
                 if (f) source = { ...f, origineClassement: 'Facture citée par la ligne',
                                   preuveClassement: l.numero };
+            }
+            // LA RÈGLE DU CLIENT PASSE AVANT LE POOL NON LETTRÉ.
+            //
+            // « à part le numérotage il y a des règles ! », 14/12/2026. Elles
+            // étaient bien écrites, et le client était reconnu 66 fois sur
+            // 68 : c'est l'ORDRE qui les perdait. Dans le pool non lettré
+            // d'un compte, toutes les écritures partagent une seule clé de
+            // groupe, et le groupe ne retient que la PREMIÈRE créance
+            // rencontrée. Soixante et une lignes France Travail prenaient
+            // ainsi le dispositif d'une facture voisine — FA-POEI-0000163
+            // classée AIF — alors que leur compte nomme le financeur et que
+            // sa règle du 21/10/2026 tranche : au-dessus de 7 000 €, une
+            // POEI ; en deçà, une AIF.
+            //
+            // Un vrai lettrage, lui, reste plus fort : ses lignes sont la
+            // même opération. Seul le pool cède — il n'est pas un lettrage,
+            // il est ce qui reste quand il n'y en a pas.
+            //
+            // Et la règle ne prend que le DISPOSITIF : la date, le lot garde
+            // la sienne. Le dispositif sans la date, c'est un barème qu'on ne
+            // peut pas appliquer.
+            if (!source && l.lettre === POOL_NON_LETTRE) {
+                const r = regleDuCompte(l);
+                if (r) {
+                    const duPool = parGroupe.get(l.cleGroupe);
+                    source = duPool
+                        ? { ...duPool, financement: r.financement,
+                            origineClassement: r.origineClassement,
+                            preuveClassement: r.preuveClassement }
+                        : r;
+                }
             }
             if (!source) source = parGroupe.get(l.cleGroupe);
             // Un lot entièrement soldé n'a plus de créance ouverte — la balance
@@ -3595,6 +3718,28 @@
                                dateEcheance: null, echeanceBase: '', echeanceMotif: '',
                                ...(ech || {}),
                                numero: l.numero };
+                }
+            }
+            // LE NUMÉRO DE LA LIGNE PRIME SUR TOUT HÉRITAGE — PAS SUR SA DATE.
+            //
+            // « s'il y a un n° de facture tu sais c'est quoi ; si c'est juste
+            // un paiement sans aucune info tu fais la règle », 14/12/2026.
+            // Une ligne qui porte FA-POEI-0000163 ne peut pas finir en AIF
+            // parce qu'une voisine du même pool l'était. La date, elle, reste
+            // celle que son lot lui donne : le numéro dit le dispositif, pas
+            // l'échéance.
+            if (l.numero) {
+                const nomme = dispositifDuNumero(l.numero);
+                if (nomme && (!source || source.financement !== nomme)) {
+                    source = source
+                        ? { ...source, financement: nomme,
+                            origineClassement: 'Numéro de facture (ancien grand livre)',
+                            preuveClassement: l.numero }
+                        : { financement: nomme, typeClient: null,
+                            origineClassement: 'Numéro de facture (ancien grand livre)',
+                            preuveClassement: l.numero,
+                            dateEcheance: null, echeanceBase: '', echeanceMotif: '',
+                            numero: '' };
                 }
             }
             stats[NATURES[l.nature] || 'autres']++;
@@ -4222,6 +4367,9 @@
         // colonne d'audit, sinon la page nomme une facture qui n'a rien classé.
         'Contrepartie exacte sur le même compte',
         'Contrepartie exacte, à plusieurs lignes, sur le même compte',
+        // Le numéro est porté par la ligne elle-même : il ne vient d'aucune
+        // créance voisine.
+        'Numéro de facture (ancien grand livre)',
     ]);
     const ALTERNANCES = new Set(['ALTERNANCE', 'CORPORATE_ALTERNANCE',
                                  'OPCO_ALTERNANCE', 'PERSO_ALTERNANCE']);
