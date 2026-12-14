@@ -701,6 +701,10 @@ const baseDe = d => d.base != null ? d.base : d.solde0;
    manque au suivi tant qu'elle n'est pas saisie. */
 const ETAPES_TRANSMISES = ["P_C","P_C_PETIT","E_C"];
 const transmisSansDate = lot => lot.filter(d=>ETAPES_TRANSMISES.includes(codeEtape(d)) && !d.tr);
+/* Transmis : l'étape de Monday le dit, ou la date de transmission est posée. Un dossier transmis dont
+   la date manque reste un dossier transmis — il se compte avec les autres (68, et non 64 : remarque
+   du service, 14/12/2026). Seul ce qui se mesure « depuis » la transmission exige la date. */
+const estTransmis = d => !!d.tr || ETAPES_TRANSMISES.includes(codeEtape(d));
 /* La colonne « Date transmission au service contentieux » de chacun des deux tableaux. */
 const COL_TRANSMISSION = {P:"date_mm9xskr2", E:"date_mm9xq5db"};
 const isoDuJour = () => { const n = new Date(); return n.getFullYear() + "-" + String(n.getMonth()+1).padStart(2,"0") + "-" + String(n.getDate()).padStart(2,"0"); };
@@ -1407,7 +1411,7 @@ document.getElementById("majAnnuaire").addEventListener("click", async ()=>{
 
 /* ---------------- suivi des transmissions ---------------- */
 function suivi(){
-  const tr = D.filter(d=>d.tr), attente = D.filter(d=>!d.tr);
+  const tr = D.filter(d=>d.tr), transmis = D.filter(estTransmis), attente = D.filter(d=>!estTransmis(d));
   const qui = d => { const t = el("td"); t.appendChild(el("div","qui",d.nom));
     t.appendChild(el("span","puce "+(d.per==="P"?"p":"e"), d.per==="P"?"Personnel":"Entreprise")); return t; };
   const mouv = d => Math.round((d.solde - baseDe(d))*100)/100;
@@ -1417,23 +1421,26 @@ function suivi(){
   if(SEL_SUIVI === "sansdate" && !sansDate.length) SEL_SUIVI = "tous";
   const c = document.getElementById("tuilesSuivi"); c.innerHTML="";
   const choisir = cle => () => { SEL_SUIVI = cle; suivi(); versTable("filSuivi"); };
-  tuile(c,"Dossiers transmis",String(tr.length),
-    eur(somme(tr))+" restant à payer", false, choisir("tous"), SEL_SUIVI==="tous", "Monday");
+  tuile(c,"Dossiers transmis",String(transmis.length),
+    eur(somme(transmis))+" restant à payer" + (sansDate.length ? " · dont " + sansDate.length + " sans date" : ""),
+    false, choisir("tous"), SEL_SUIVI==="tous", "Monday");
   tuile(c,"Encaissé depuis",eur(Math.abs(encaisse.reduce((t,d)=>t+mouv(d),0))),
     encaisse.length ? encaisse.length+" dossiers ont payé" : "aucun paiement reçu",
     false, choisir("encaisse"), SEL_SUIVI==="encaisse", "Monday");
-  tuile(c,"Dette revenue",eur(revenu.reduce((t,d)=>t+mouv(d),0)),
-    revenu.length ? revenu.length+" paiements rejetés" : "aucun rejet", revenu.length>0,
-    choisir("revenu"), SEL_SUIVI==="revenu", "Monday");
+  /* Les prélèvements tentés d'abord, leurs rejets ensuite ; « Dette revenue » se lit désormais
+     « Prélèvements rejetés » (demande du 14/12/2026). */
   tuile(c,"Prélèvements tentés depuis",String(tentes.length),
     tentes.length ? tentes.filter(d=>d.gcl[2]==="failed").length+" échoués" : "aucun",
     false, choisir("tentes"), SEL_SUIVI==="tentes", "Monday");
+  tuile(c,"Prélèvements rejetés",eur(revenu.reduce((t,d)=>t+mouv(d),0)),
+    revenu.length ? revenu.length+(revenu.length > 1 ? " dossiers" : " dossier")+" · montant revenu dans la dette" : "aucun rejet", revenu.length>0,
+    choisir("revenu"), SEL_SUIVI==="revenu", "Monday");
   tuile(c,"Transmis — date de transmission manquante",String(sansDate.length),
     sansDate.length ? "date à saisir ici, dossier par dossier" : "tout est daté", sansDate.length>0,
     choisir("sansdate"), SEL_SUIVI==="sansdate", "Monday");
-  const LOTS = {tous:[tr,"Dossiers transmis au service contentieux"],
+  const LOTS = {tous:[transmis,"Dossiers transmis au service contentieux"],
     encaisse:[encaisse,"Dossiers qui ont payé depuis la transmission"],
-    revenu:[revenu,"Paiements rejetés, revenus dans la dette"],
+    revenu:[revenu,"Prélèvements rejetés, revenus dans la dette"],
     tentes:[tentes,"Prélèvements tentés depuis la transmission"],
     sansdate:[sansDate,"Dossiers transmis — date de transmission manquante"]};
   const lot = (LOTS[SEL_SUIVI] || LOTS.tous)[0];
@@ -1446,10 +1453,10 @@ function suivi(){
     const n = el("div","note dur");
     if(SEL_SUIVI === "sansdate")
       n.appendChild(el("p",null,"Saisissez la date de transmission de chaque dossier dans le tableau ci-dessous, puis « Enregistrer ». "+
-        "Elle est écrite dans Monday, colonne « Date transmission au service contentieux » : elle vaut donc ici comme dans l'application, et le dossier rejoint aussitôt les dossiers transmis."));
+        "Elle est écrite dans Monday, colonne « Date transmission au service contentieux » : elle vaut donc ici comme dans l'application, et les encaissements et prélèvements du dossier se suivent aussitôt depuis cette date."));
     else {
       const p = el("p",null,sansDate.length+(sansDate.length > 1 ? " dossiers transmis n'ont" : " dossier transmis n'a")+" pas de date de transmission : "+
-        sansDate.map(d=>d.nom+" ("+d.ref+")").join(", ")+". Sans date, "+(sansDate.length > 1 ? "ils n'entrent" : "il n'entre")+" pas dans ce suivi. ");
+        sansDate.map(d=>d.nom+" ("+d.ref+")").join(", ")+". "+(sansDate.length > 1 ? "Ils sont comptés" : "Il est compté")+" dans les dossiers transmis, mais sans date ce qui a été encaissé ou prélevé depuis la transmission ne peut pas se suivre. ");
       const b2 = el("button","act","Saisir "+(sansDate.length > 1 ? "les dates" : "la date")); b2.type = "button"; b2.addEventListener("click", choisir("sansdate"));
       p.appendChild(b2); n.appendChild(p);
     }
@@ -1472,7 +1479,7 @@ function suivi(){
       bo.disabled = ch.disabled = true; txt(et, "Enregistrement dans Monday…");
       try{
         await daterTransmission(d, v); delete SAISIE_TR[d.ref];
-        dire("noteSuivi", "Date de transmission du "+jour(v)+" enregistrée dans Monday pour "+d.nom+" ("+d.ref+"). Le dossier a rejoint les dossiers transmis.", "bon");
+        dire("noteSuivi", "Date de transmission du "+jour(v)+" enregistrée dans Monday pour "+d.nom+" ("+d.ref+").", "bon");
         VERS++; bord(); suivi(); dossiers(); pieces(); compta(); apercu();
       }catch(x){
         bo.disabled = ch.disabled = false;
@@ -1511,7 +1518,7 @@ function suivi(){
   const aE = attente.filter(d=>d.per==="E").length;
   txt(document.getElementById("nbAttente"), attente.length+" dossiers, "+eur(somme(attente))+
     " — "+(attente.length-aE)+" personnel, "+aE+" entreprise. Un dossier passe dans le tableau "+
-    "du haut dès que sa « Date transmission au service contentieux » est saisie — dans Monday, ou ici pour un dossier déjà transmis.");
+    "du haut dès que Monday le dit transmis : son étape, ou sa « Date transmission au service contentieux ».");
   const a = document.getElementById("corpsAttente"); a.innerHTML="";
   attente.slice().sort((x,y)=>y.solde-x.solde).forEach(d=>{
     const r = el("tr");
@@ -3752,7 +3759,7 @@ function chiffresPour(portee){
       convention_signee_parmi_ceux_qui_l_exigent: exige.filter(d=>convOui(d)).length,
       diplome_recu_parmi_ceux_qui_l_exigent: exige.filter(d=>d.dip==="oui").length,
       releve_comptable_parmi_ceux_qui_l_exigent: exige.filter(d=>d.rel).length,
-      transmis_au_contentieux: lot.filter(d=>d.tr).length,
+      transmis_au_contentieux: lot.filter(estTransmis).length,
       encaisse_depuis_la_transmission: Math.round(lot.filter(d=>d.tr && d.solde<baseDe(d)-0.5)
         .reduce((t,d)=>t+(baseDe(d)-d.solde),0)*100)/100,
       dette_revenue_apres_rejet_de_paiement: Math.round(lot.filter(d=>d.tr && d.solde>baseDe(d)+0.5)

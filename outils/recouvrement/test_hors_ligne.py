@@ -10196,6 +10196,20 @@ def test_page_huit_onglets() -> None:
                      and 'SEL_PIECES==="pd", "PandaDoc").title' in gabarit_page
                      and "restant à payer d'après Monday\"" not in gabarit_page,
                      f"les vignettes nomment leur source — Monday, Pennylane ou PandaDoc ({len(appels)} appels)")
+            # Onglet Suivi (14/12/2026) : les prélèvements tentés, puis leurs rejets — et la
+            # vignette « Dette revenue » s'appelle « Prélèvements rejetés ».
+            verifier('"Dette revenue"' not in gabarit_page
+                     and 0 < gabarit_page.find('tuile(c,"Encaissé depuis"') < gabarit_page.find('tuile(c,"Prélèvements tentés depuis"')
+                     < gabarit_page.find('tuile(c,"Prélèvements rejetés"') < gabarit_page.find('tuile(c,"Transmis — date de transmission manquante"'),
+                     "onglet Suivi : « Prélèvements tentés depuis » précède « Prélèvements rejetés », qui remplace « Dette revenue »")
+            # Un dossier transmis sans date reste un dossier transmis : la vignette en comptait 64
+            # quand le service en attendait 68 (14/12/2026).
+            verifier('const estTransmis = d => !!d.tr || ETAPES_TRANSMISES.includes(codeEtape(d));' in gabarit_page
+                     and 'transmis = D.filter(estTransmis), attente = D.filter(d=>!estTransmis(d));' in gabarit_page
+                     and 'tuile(c,"Dossiers transmis",String(transmis.length),' in gabarit_page
+                     and 'const LOTS = {tous:[transmis,' in gabarit_page
+                     and "pas dans ce suivi" not in gabarit_page,
+                     "onglet Suivi : les dossiers transmis sans date comptent parmi les dossiers transmis")
             tableau_de_bord = gabarit_page[gabarit_page.index("function bord(){"):gabarit_page.index("bordPlus();")]
             verifier('[["Créance totale", D, ""], ["Financement personnel", P, "P"], ["Entreprise", E, "E"]]' in tableau_de_bord
                      and tableau_de_bord.count("tuile(c") == 1 and "Pennylane" not in tableau_de_bord.split("*/")[-1],

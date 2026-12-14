@@ -602,6 +602,12 @@ d'origine. Le reste à payer des tableaux de bord est celui de Monday ; quand
 Pennylane en dit un autre (un paiement que Monday n'a pas encore repris), les
 deux chiffres diffèrent et c'est l'onglet Comptabilité qui montre l'écart.
 
+Dans l'onglet Suivi, **« Dossiers transmis » compte tous les dossiers que
+Monday dit transmis**, y compris ceux dont la date de transmission manque
+(« dont 4 sans date ») : seuls les encaissements et prélèvements « depuis la
+transmission » exigent la date. La vignette « Dette revenue » s'appelle
+**« Prélèvements rejetés »** et vient après « Prélèvements tentés depuis ».
+
 Deux précisions de méthode, parce qu'elles changent la lecture :
 
 - le **taux de réussite** ne porte que sur les dossiers clôturés ; le calculer
