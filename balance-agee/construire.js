@@ -690,6 +690,65 @@ if(ARRETE_DEMANDE && LOT_CREDIT_SEUL && !COMME_AU_JOUR){
   console.log('lot sans contrepartie : '+touches.size+' lot(s) ne retenaient qu un credit au '
     +fr(ARRETE_DEMANDE)+', leur contrepartie etant posterieure — '+lignes+' ecriture(s) rendue(s) non lettrees');
 }
+// LE LETTRAGE D'UN ARRÊTÉ DONT ELLE A REMIS LA BALANCE EST CELUI DE SA BALANCE.
+//
+// « cadre comme le fichier, tout en gardant les mêmes éléments au 30 juin, et
+// fais comme si on était le 30/09 pour cet arrêté », 14/12/2026.
+//
+// L'export porte le lettrage d'AUJOURD'HUI. Quand un lot a été posé après
+// qu'elle a sorti sa balance, et que toutes ses écritures sont antérieures à
+// l'arrêté, aucune règle de date ne peut le voir : ni COMME_AU_JOUR, ni
+// LOT_CREDIT_SEUL. Mesuré au 30/09/2026, sept comptes en portaient un et
+// faisaient 22 336,41 € d'écart avec la balance remise — à eux seuls
+// Stellantis Auto SAS 33 100 €, par le lot N qui groupe FACT-2602-13732,
+// 13733, 13735 et le règlement de 88 909 €, toutes écritures de février et
+// avril 2026.
+//
+// La seule source de vérité sur ce qui était pointé ce jour-là est la balance
+// qu'elle a remise, qui porte sa colonne « Let. ». On la recopie : rien n'est
+// inventé, tout est vérifiable dans le document livré aux commissaires. La
+// lettre du lot elle-même n'a aucun sens en soi — seul compte le
+// regroupement, et c'est le sien qui fait foi.
+//
+// Une ligne de l'arrêté absente de son classeur sort NON LETTRÉE : son
+// classeur ne la connaissait pas, donc elle n'y était groupée avec rien.
+const LETTRAGE_REMIS=(()=>{ try{
+  return JSON.parse(fs.readFileSync('depot-classeurs/lettrage-classeurs.json','utf8'));
+}catch(e){ return null; } })();
+if(ARRETE_DEMANDE && LETTRAGE_REMIS){
+  const iso=ARRETE_DEMANDE.getFullYear()+'-'
+    +String(ARRETE_DEMANDE.getMonth()+1).padStart(2,'0')+'-'
+    +String(ARRETE_DEMANDE.getDate()).padStart(2,'0');
+  const ref=LETTRAGE_REMIS[iso];
+  if(ref && ref.lettrage){
+    const cD=(nouv.entetes||[]).find(h=>R.norm(h)==='date') || 'Date';
+    const cL=(nouv.entetes||[]).find(h=>R.norm(h)==='let') || 'Let.';
+    const cC=(nouv.entetes||[]).find(h=>R.norm(h)==='n de compte') || 'N° de compte';
+    const cP=(nouv.entetes||[]).find(h=>R.norm(h)==='n de piece') || 'N° de pièce';
+    const cF=(nouv.entetes||[]).find(h=>R.norm(h)==='n de facture') || 'N° de facture';
+    const cDb=(nouv.entetes||[]).find(h=>R.norm(h)==='debit') || 'Débit';
+    const cCr=(nouv.entetes||[]).find(h=>R.norm(h)==='credit') || 'Crédit';
+    const nb=x=>{ const v=parseFloat(String(x==null?'':x).replace(/\s/g,'').replace(',','.')); return (isFinite(v)?v:0).toFixed(2); };
+    const reste=new Map();
+    for(const [k,v] of Object.entries(ref.lettrage)) reste.set(k, v.slice());
+    let repris=0, inconnues=0, change=0;
+    for(const r of nouv.rows){
+      const v=R.parseDate(r[cD]); if(v && v>ARRETE_DEMANDE) continue;
+      const k=[String(r[cC]||'').trim(), fr(v), String(r[cP]||'').trim(),
+               String(r[cF]||'').trim(), nb(r[cDb]), nb(r[cCr])].join('|');
+      const l=reste.get(k);
+      const avant=String(r[cL]||'').trim();
+      let apres;
+      if(l && l.length){ apres=l.shift(); repris++; }
+      else { apres=''; inconnues++; }
+      if(apres!==avant) change++;
+      r[cL]=apres;
+    }
+    console.log('lettrage repris de la balance remise au '+fr(ARRETE_DEMANDE)
+      +' ('+ref.source+') : '+repris+' ligne(s) retrouvée(s), '+inconnues
+      +' absente(s) de son classeur rendue(s) non lettrées, '+change+' lettrage(s) corrigé(s)');
+  }
+}
 if(ARRETE_DEMANDE){
   const colonne=(nouv.entetes||[]).find(h=>R.norm(h)==='date') || 'Date';
   const avant=nouv.rows.length;
