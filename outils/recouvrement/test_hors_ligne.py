@@ -6452,6 +6452,11 @@ def test_part_abandon_possible() -> None:
     verifier(not any(f'["{nom}"' in tuiles_du_bord for nom in retires)
              and '["Durée médiane"' in tuiles_du_bord and '["Dossiers suivis"' in tuiles_du_bord,
              "coût du recouvrement, dossiers en souffrance et possible abandon ne sont plus des tuiles du tableau de bord")
+    # « Avancement du portefeuille » et « Dossiers en souffrance » retirés (14/12/2026).
+    rendu_bord = page[page.index("function rendreBord()"):page.index("function rendreBord()") + 4000]
+    verifier("rendreCourbe();" not in rendu_bord and "rendreDormants();" not in rendu_bord
+             and '<div class="graphe" id="courbeBord" hidden></div>' in page and '<div class="graphe" id="dormants" hidden></div>' in page,
+             "écran d'origine : plus d'« Avancement du portefeuille » ni de « Dossiers en souffrance »")
     # Chaque tuile nomme sa source (14/12/2026) : Monday et Pennylane ne disent pas
     # toujours le même reste à payer.
     import re as _re  # noqa: PLC0415
@@ -10246,6 +10251,10 @@ def test_page_huit_onglets() -> None:
                      and ".tuiles .tuile{display:grid;grid-row:span 5;grid-template-rows:subgrid;" in gabarit_page
                      and 't.appendChild(el("div","voir", action ?' in gabarit_page,
                      "les vignettes s'alignent : chiffres à la même hauteur, source et lien en bas")
+            bord_plus = gabarit_page[gabarit_page.index("function bordPlus(sansDetail){"):gabarit_page.index("function bordPlus(sansDetail){") + 600]
+            verifier("rendreCourbe()" not in bord_plus and "rendreDormants(" not in bord_plus
+                     and 'id="blocCourbe" hidden' in gabarit_page and 'id="blocDormants" hidden' in gabarit_page,
+                     "tableau de bord : plus d'« Avancement du portefeuille » ni de « Dossiers en souffrance »")
             # L'étape « Contentieux - Dossier moins de 4000€ » (libellé renommé dans Monday) reste une
             # étape contentieux : elle n'est pas confondue avec « à transmettre - moins de 4000€ ».
             import subprocess as _sp  # noqa: PLC0415

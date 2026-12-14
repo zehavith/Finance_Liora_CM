@@ -3155,11 +3155,11 @@ html.incruste main{padding:16px 18px}
 <div class="vue actif" id="vueBord">
   <div class="bandeau visible attente" id="exportEnCours" hidden></div>
   <div id="tuilesBord" class="tuiles"></div>
-  <div class="graphe" id="courbeBord"></div>
+  <div class="graphe" id="courbeBord" hidden></div>
   <div class="graphe" id="grapheBord"></div>
   <div class="graphe" id="financements"></div>
   <div class="graphe" id="anciennete"></div>
-  <div class="graphe" id="dormants"></div>
+  <div class="graphe" id="dormants" hidden></div>
   <div class="graphe" id="solidite"></div>
   <div class="graphe" id="entreprises"></div>
 </div>
@@ -6185,9 +6185,10 @@ function rendreBord() {
       <div class="src">Source : ${source}</div>
     </div>`).join("");
 
-  rendreCourbe();
+  // « Avancement du portefeuille » et « Dossiers en souffrance » ne sont plus
+  // rendus (demande du service, 14/12/2026), ici comme dans la page aux huit
+  // onglets : leurs cadres restent vides et cachés.
   rendreAnciennete();
-  rendreDormants();
   rendreSolidite();
   rendreFinancements();
   rendreEntreprises();

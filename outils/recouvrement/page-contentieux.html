@@ -303,10 +303,10 @@ td .lien{display:inline-block;margin-top:6px}
     <div id="parEtape"></div>
   </div>
   <div class="barres" id="blocProc"></div>
-  <div class="barres" id="blocCourbe"></div>
+  <div class="barres" id="blocCourbe" hidden></div>
   <div class="barres" id="blocFin"></div>
   <div class="barres" id="blocAnc"></div>
-  <div class="barres" id="blocDormants"></div>
+  <div class="barres" id="blocDormants" hidden></div>
   <div class="barres" id="blocSolidite"></div>
   <div class="barres" id="blocFormes">
     <h2>Débiteurs entreprises, par forme juridique</h2>
@@ -1879,8 +1879,10 @@ async function completerDepuisMonday(d, bouton){
 }
 function bordPlus(sansDetail){
   const A = agreger();
-  /* Le bloc « Montant en contentieux par étape » n'est plus rendu (demande du 14/12/2026). */
-  rendreProcedure(A); rendreCourbe(); rendreFinancements(); rendreAnciennete(); rendreDormants(A); rendreSolidite();
+  /* Le bloc « Montant en contentieux par étape » n'est plus rendu (demande du 14/12/2026), ni
+     « Avancement du portefeuille » ni « Dossiers en souffrance » (même jour) : leurs cadres restent
+     vides et cachés. */
+  rendreProcedure(A); rendreFinancements(); rendreAnciennete(); rendreSolidite();
   if(sansDetail){ if(DETAIL){ const a = document.querySelector("#" + DETAILS[DETAIL.genre].bloc + " .ancre-detail"); if(a) a.appendChild(PANNEAU); } }
   else rendreDetail();
 }

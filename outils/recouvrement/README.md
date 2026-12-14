@@ -586,7 +586,8 @@ Dossiers porte à la place **une vignette par étape** du process, qui compte
 ses dossiers et les montre d'un clic.
 
 Le bloc **« Montant en contentieux par étape »** est retiré du tableau de bord,
-dans la page comme dans l'écran d'origine (14/12/2026).
+dans la page comme dans l'écran d'origine (14/12/2026). Les blocs « Avancement du portefeuille » et
+« Dossiers en souffrance » le sont aussi, le même jour.
 
 Dans l'onglet Pièces, le grand chiffre d'une vignette (« 4 / 12 ») compte ce
 qui est acquis sur les dossiers qui exigent les pièces, et la ligne du dessous
