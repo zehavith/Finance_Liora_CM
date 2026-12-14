@@ -592,9 +592,9 @@ Dans l'onglet Pièces, le grand chiffre d'une vignette (« 4 / 12 ») compte ce
 qui est acquis sur les dossiers qui exigent les pièces, et la ligne du dessous
 **répartit ces mêmes dossiers** — « 4 confirmées · 6 (à vérifier) ·
 2 sans fichier » — au lieu de donner un second compte qui semblait le
-contredire. La vignette « Convention vérifiée dans PandaDoc » se lit aussi
-dans l'application, qui ne lit pas PandaDoc : elle reprend ce que
-l'automatisation a écrit dans la colonne « Convention signée » de Monday.
+contredire. La vignette « Convention vérifiée dans PandaDoc » est retirée (14/12/2026) :
+elle redisait « Convention signée », que l'automatisation remplit d'après
+PandaDoc ; le contrôle PandaDoc de chaque dossier reste dans le tableau.
 
 **Chaque vignette nomme sa source** (14/12/2026) — « Source : Monday »,
 « Source : Pennylane », « Source : PandaDoc » — dans la page comme dans l'écran
@@ -616,7 +616,8 @@ Chaque dossier porte la mention **« Dossier complet »** (en vert) ou
 **« Dossier à compléter »**, avec ce qui manque : coordonnées, pièces exigées,
 et dans l'application le relevé des mails et la note de synthèse à jour. Le
 filtre « Dossiers complets / à compléter » de l'onglet Dossiers et la portée
-« Les dossiers à compléter » de la synthèse suivent la même règle. Dans
+« Les dossiers à compléter » de la synthèse suivent la même règle. Quatre vignettes en tête de l'onglet Dossiers
+les comptent, **à transmettre** et **transmis** à part, et d'un clic les montrent. Dans
 l'onglet Synthèse, le menu de portée filtre aussi la liste des notes.
 
 Deux précisions de méthode, parce qu'elles changent la lecture :

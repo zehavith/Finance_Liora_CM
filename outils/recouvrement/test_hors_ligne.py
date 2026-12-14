@@ -10184,16 +10184,16 @@ def test_page_huit_onglets() -> None:
                          "Factures avec une différence", "Montants identiques", "Absentes de Pennylane")),
                      "l'onglet Dossiers porte une vignette par étape, et plus celles du rapprochement Pennylane")
             verifier('+" fichiers déposés"' not in gabarit_page and '" trouvées mais à vérifier",' not in gabarit_page
-                     and gabarit_page.count('"(à vérifier)","(à vérifier)"') == 3,
+                     and gabarit_page.count('"(à vérifier)","(à vérifier)"') == 2,
                      "onglet Pièces : sous « 4 / 12 », la ligne répartit les douze dossiers au lieu d'un second compte")
             # La source sur les vignettes (14/12/2026) : le reste à payer vient de Monday,
             # le rapprochement de Pennylane, et les deux ne s'accordent pas toujours.
             appels = [ligne for ligne in gabarit_page.split("\n") if "tuile(" in ligne and "function tuile" not in ligne]
-            verifier('t.appendChild(el("div","src","Source : " + source))' in gabarit_page
+            verifier('t.appendChild(el("div","src",source ? "Source : " + source : ""));' in gabarit_page
                      and '()=>allerDossiers(per,""), false, "Monday").title' in gabarit_page
                      and 'SEL_COMPTA==="","Pennylane");' in gabarit_page
                      and gabarit_page.count(', "Monday");') + gabarit_page.count(', "Monday").title') >= 12
-                     and 'SEL_PIECES==="pd", "PandaDoc").title' in gabarit_page
+                     and '"Convention vérifiée dans PandaDoc"' not in gabarit_page
                      and "restant à payer d'après Monday\"" not in gabarit_page,
                      f"les vignettes nomment leur source — Monday, Pennylane ou PandaDoc ({len(appels)} appels)")
             # Onglet Suivi (14/12/2026) : les prélèvements tentés, puis leurs rejets — et la
@@ -10225,13 +10225,24 @@ def test_page_huit_onglets() -> None:
             verifier('const m = manquesDe(d).slice();' in regle and 'if(!a.a_index) m.push("relevé des mails");' in regle
                      and 'if(!a.a_synthese) m.push("note de synthèse");' in regle
                      and 'else if(a.note_perimee) m.push("note de synthèse à réécrire");' in regle
-                     and 'puce(manques.length ? "Dossier à compléter" : "Dossier complet", manques.length ? "r" : "e")' in regle
-                     and 'if(m==="complet" && aCompleter(d).length) return false;' in gabarit_page
+                     and 'puce(manques.length ? "Dossier à compléter" : "✓ Dossier complet", manques.length ? "r" : "plein")' in regle
+                     and 'if(mm==="complet" && aCompleter(d).length) return false;' in gabarit_page
                      and 'lot = D.filter(d=>aCompleter(d).length);' in gabarit_page,
                      "chaque dossier porte « Dossier complet » en vert ou « Dossier à compléter », selon une seule règle")
             verifier('dansPortee = new Set(chiffresPour(portee).lot);' in gabarit_page
                      and 'document.getElementById("sPortee").addEventListener("change", ()=>{' in gabarit_page,
                      "onglet Synthèse : changer la portée filtre la liste des notes et refait la synthèse")
+            verifier('[["at","À transmettre", d=>!estTransmis(d)], ["tr","Transmis", estTransmis]]' in gabarit_page
+                     and 'tuile(T, nom + " — dossiers complets", String(comp.length),' in gabarit_page
+                     and 'tuile(T, nom + " — dossiers à compléter", String(acomp.length),' in gabarit_page
+                     and 'comp = lot.filter(d=>!aCompleter(d).length), acomp = lot.filter(d=>aCompleter(d).length);' in gabarit_page
+                     and '(cote === "tr") !== estTransmis(d)' in gabarit_page,
+                     "onglet Dossiers : vignettes complets / à compléter, séparées entre à transmettre et transmis")
+            verifier("min-height:2.7em" in gabarit_page and "margin-top:auto;padding-top:6px" in gabarit_page
+                     and "display:flex;flex-direction:column" in gabarit_page
+                     and ".tuiles .tuile{display:grid;grid-row:span 5;grid-template-rows:subgrid;" in gabarit_page
+                     and 't.appendChild(el("div","voir", action ?' in gabarit_page,
+                     "les vignettes s'alignent : chiffres à la même hauteur, source et lien en bas")
             # L'étape « Contentieux - Dossier moins de 4000€ » (libellé renommé dans Monday) reste une
             # étape contentieux : elle n'est pas confondue avec « à transmettre - moins de 4000€ ».
             import subprocess as _sp  # noqa: PLC0415
