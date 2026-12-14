@@ -1,0 +1,76 @@
+# RÈGLES DE LA BALANCE ÂGÉE — référence figée le 14/12/2026
+# Elles sont celles des classeurs remis au CAC au 30/06 (édition du 04/11/2026)
+# et au 30/09 (édition du 10/11/2026). Seul le type de client de l’intragroupe
+# a changé entre les deux : Corporate en juin, Interco en septembre et depuis.
+
+## BARÈME PAR DISPOSITIF — RÈGLES DU COMMISSAIRE AUX COMPTES
+fin de formation + 60 j : Agefiph, AIF, B2B, B2C-Entreprise, CPF, Interco, Interne-DSTAllemagne, POEI, Region, TransitionPro
+fin de formation + 30 j : Alternance, ETAT, OPCO, OPCO-Alternance
+début de formation : B2C-Perso, Financementpersonnel, Perso-Alternance
+date de facture + 30 j : Corporate-Alternance
+bornes des tranches (jours de retard) : 90 / 120 / 180 / 360 / 540 / 720 / 1080 / 1440
+
+## BARÈME PAR DISPOSITIF — RÈGLES DE LA MAISON
+(dispositif | périmètre | base | délai | mots reconnus)
+Agefiph | B2C | dateFinFormation | 60 | agefiph · fiphfp
+AIF | B2C | dateFinFormation | 60 | aif · aide individuelle a la formation · pole emploi aif · france travail aif
+Alternance | Corporate | dateFinFormation | 60 | alternance · apprentissage · contrat pro
+B2B | Corporate | dateFinFormation | 60 | b2b · btob · entreprise · corporate
+B2C-Entreprise | Corporate | dateFacture | 30 | b2c entreprise · b2c ent · btc entreprise · btc ent · b2c corporate · btc corporate
+Corporate - Alternance | Corporate | dateFacture | 30 | corporate alternance · corporate-alternance
+CPF | B2C | dateFinFormation | 60 | cpf · compte personnel de formation · edof · caisse des depots · cdc
+ETAT | Corporate | dateFinFormation | 60 | etat · public etat · ministere · prefecture
+Financement personnel | B2C | dateDebutFormation | 0 | b2c perso · btc perso · financement personnel · perso · personnel · fonds propres · auto financement · autofinancement · b2c · btc
+Interco | Corporate | dateFinFormation | 60 | interco · intercompany · inter co · intra groupe · interne · interne ue · intra groupe · inter societe
+Interne - DST Allemagne | Corporate | dateFinFormation | 60 | dst allemagne · interne dst allemagne · dst · allemagne · germany · bu1 germany
+OPCO | Corporate | dateFinFormation | 30 | opco · akto · atlas · uniformation · ocapiat · constructys · afdas · opcommerce · l opcommerce · opco ep · opco 2i · opco mobilites · opco sante
+OPCO - Alternance | Corporate | dateFinFormation | 60 | opco alternance · opco-alternance
+Perso-Alternance | B2C | dateDebutFormation | 0 | perso alternance · perso-alternance
+POEI | B2C | dateFinFormation | 60 | poei · poec · preparation operationnelle
+Region | B2C | dateFinFormation | 60 | region · conseil regional · regional
+Transition Pro | B2C | dateFinFormation | 60 | transition pro · transitions pro · transition · ptp · projet de transition · atpro · associations transitions pro
+
+## MODÈLE DE PROVISION
+fenêtres : 121 - 180 j = 4 à 6 mois  ·  181 - 360 j = 6 à 12 mois  ·  361 - 720 j = 12 à 18 mois + 18 à 24 mois  ·  > 720 j = 24 à 36 mois + 36 à 48 mois + > 48 mois
+taux Corporate : 0.4 / 0.4 / 0.9 / 1
+taux Étatique : 0 / 0 / 0.5 / 1
+taux Financement personnel : 0.2 / 0.4 / 0.9 / 1
+taux Interco : 0 / 0 / 0 / 0
+famille Corporate : B2B, B2C-Entreprise, Corporate - Alternance
+famille Étatique : Agefiph, AIF, CPF, ETAT, OPCO, OPCO - Alternance, POEI, Region, Transition Pro
+famille Financement personnel : B2C-Perso, Financement personnel, Perso-Alternance
+famille Interco : Interco, Interne - DST Allemagne
+exclus : aucun
+
+## DOCTRINE — RÈGLES DU COMMISSAIRE AUX COMPTES
+'Montant à provisionner', 'Somme, type de client par type de client et fenêtre par fenêtre, du solde net multiplié par le taux applicable.'
+'Assiette', 'Le solde net, sans aucune imputation : chaque créance porte son reste dû dans sa tranche d’ancienneté, au débit comme au crédit, et le taux s’applique au solde net du type de client dans la fenêtre.'
+'Solde créditeur', 'Il se solde dans sa propre tranche d’ancienneté : il provisionne négativement, allège son type de client dans sa fenêtre, et ne se déplace vers aucune autre tranche. Aucun compte client, aucune facture et aucun règlement n’entrent dans ce calcul.'
+'Échéance — rang 1', 'Facture postérieure à la fin de formation, ou facture sans fin de formation : date de facture + 60 jours.'
+'Échéance — rang 2', 'Client titulaire d’un mandat de prélèvement GoCardless : fin de formation + 30 jours.'
+'Échéance — rang 3', 'Barème du type de financement. Agefiph, AIF, B2B, B2C-Entreprise, CPF, POEI, Région, Transition Pro, Interco et DST Allemagne : fin de formation + 60 jours. ETAT, OPCO, OPCO - Alternance et Alternance : fin de formation + 30 jours. Financement personnel et Perso-Alternance : début de formation. Corporate - Alternance : date de facture + 30 jours.'
+'Échéance — rang 4', 'Aucune base de calcul disponible : échéance Pennylane, à défaut date de la ligne.'
+'Portée de l’échéance', 'Elle se détermine par pièce : toutes les lignes d’une même pièce prennent l’échéance de cette pièce, calculée sur sa facture si elle en comporte une, sinon sur sa ligne la plus ancienne. Une ligne sans pièce se date elle-même.'
+'Tranches d’ancienneté', 'Jours de retard entre l’échéance et la date d’arrêté. Bornes : 90 / 120 / 180 / 360 / 540 / 720 / 1080 / 1440 jours, le mois valant trente jours. Aucune tranche n’est scindée, aucun prorata n’est appliqué.'
+'Fenêtres de provision', fen2+'. En deçà de 121 jours de retard, et sur tout ce qui n’est pas échu, la provision est nulle.'
+'Types de client du barème', grpDit
+'Noms du fichier CAC', cacDit||'Sans objet.'
+'Types de financement non provisionnés', orphDit
+'Ancienneté', 'Celle de chaque créance. Elle ne dépend ni du montant ni du compte : la date qui classe la créance est son échéance.'
+
+## DOCTRINE — RÈGLES DE LA MAISON
+'Montant à provisionner', 'Somme, créance par créance, de l’assiette multipliée par le taux de son type de client dans la fenêtre où tombe son ancienneté.'
+'Assiette', 'Reste dû de la créance, diminué des crédits qui lui ont été imputés. Une assiette nulle ou négative n’est pas provisionnée.'
+'Portée du crédit', 'Le crédit s’impute sur le reste dû, jamais sur le montant provisionné : cent euros de crédit dans une tranche provisionnée à 25 % allègent la provision de vingt-cinq euros.'
+'Imputation — temps 1 : le règlement', 'Un encaissement désignant des factures leur est imputé : par montant exact d’abord, puis de la plus ancienne à la plus récente, avoirs déduits.'
+'Imputation — temps 2 : le compte client', 'Les crédits qu’aucune facture ne porte s’imputent sur les créances à solde débiteur du même compte, de la plus ancienne à la plus récente.'
+'Imputation — temps 3 : la tranche', 'Le crédit restant compense les créances du même type de financement et de la même tranche d’ancienneté, la plus ancienne d’abord.'
+'Imputation — temps 4 : la cascade', 'S’il reste du crédit, il passe à la tranche immédiatement plus ancienne, puis à la suivante, cran par cran.'
+'Imputation — temps 5 : la redescente', 'Faute de cran plus ancien, le crédit redescend cran par cran vers les tranches plus jeunes, jusqu’à être employé.'
+'Périmètre de la compensation', 'Elle ne quitte jamais le type de financement, et porte sur toutes ses créances, y compris celles qu’aucun barème ne provisionne.'
+'Ordre d’application', 'Chaque temps est épuisé pour tous les crédits avant que le suivant ne commence : la tranche propre prime le cran voisin, et le plus ancien le plus jeune.'
+'Ancienneté', 'L’imputation modifie le montant exposé, jamais la date qui le classe : chaque créance conserve sa tranche.'
+'Fenêtres de provision', fen2+'. En deçà de 121 jours de retard, et sur tout ce qui n’est pas échu, la provision est nulle.'
+'Types de client du barème', grpDit
+'Types de financement non provisionnés', orphDit
+'Crédit sans emploi', sansEmploi>0.005 ? eurC(sansEmploi)+' sur le type de financement '+creditSansEmploiDit() +' : aucune créance à solde débiteur de ce type de financement n’a pu l’absorber, dans aucune tranche.' : 'Aucun : tout le crédit a trouvé preneur.'
