@@ -647,6 +647,49 @@ if(ARRETE_DEMANDE && COMME_AU_JOUR){
   console.log('comme au jour · facturation : '+ote+' facture(s) Sellsy émise(s) après '
     +fr(ARRETE_DEMANDE)+' écartée(s) de l’index');
 }
+// UN LOT QUI NE RETIENT QU’UN CRÉDIT FACE À RIEN N’ÉTAIT PAS POINTÉ.
+//
+// « si un élément n'était pas pointé le 30/06, tu dois rendre la balance avec
+// la ligne non pointé », 14/12/2026. La règle générale COMME_AU_JOUR défait
+// 1 324 lots au 30/06 et s'éloigne de 6 831 € du classeur remis : beaucoup de
+// ces lots étaient bel et bien pointés en juillet, quand il a été sorti. Ici
+// on ne défait que le cas certain : après la coupe à la date d'arrêté, le lot
+// ne retient que des crédits, sans la moindre contrepartie au débit, et sa
+// contrepartie est postérieure à l'arrêté. Un comptable ne lettre pas un
+// règlement contre rien : le lettrage a donc été posé plus tard.
+//
+// Mesuré au 30/06/2026 sur le compte 4110MBOB00100 : le lot B ne retient que
+// le règlement de 200 € du 06/01/2026, sa contrepartie est datée du
+// 18/11/2026. Rendu non lettré, ce règlement rejoint la facture
+// FACT-2606-15408, elle-même non lettrée — +200 − 200 = 0, exactement la
+// créance de son classeur remis aux commissaires.
+const LOT_CREDIT_SEUL=process.env.LOT_CREDIT_SEUL==='1';
+if(ARRETE_DEMANDE && LOT_CREDIT_SEUL && !COMME_AU_JOUR){
+  const cD=(nouv.entetes||[]).find(h=>R.norm(h)==='date') || 'Date';
+  const cL=(nouv.entetes||[]).find(h=>R.norm(h)==='let') || 'Let.';
+  const cC=(nouv.entetes||[]).find(h=>R.norm(h)==='n de compte') || 'N° de compte';
+  const cDb=(nouv.entetes||[]).find(h=>R.norm(h)==='debit') || 'Débit';
+  const cCr=(nouv.entetes||[]).find(h=>R.norm(h)==='credit') || 'Crédit';
+  const nb=x=>{ const v=parseFloat(String(x==null?'':x).replace(/\s/g,'').replace(',','.')); return isFinite(v)?v:0; };
+  const etat=new Map();
+  for(const r of nouv.rows){
+    const l=String(r[cL]||'').trim(); if(!l) continue;
+    const k=String(r[cC]||'').trim()+'|'+l, v=R.parseDate(r[cD]);
+    let o=etat.get(k); if(!o) etat.set(k, o={debit:0, credit:0, apres:false});
+    if(v && v>ARRETE_DEMANDE){ o.apres=true; continue; }
+    o.debit+=nb(r[cDb]); o.credit+=nb(r[cCr]);
+  }
+  const touches=new Set(); let lignes=0;
+  for(const r of nouv.rows){
+    const l=String(r[cL]||'').trim(); if(!l) continue;
+    const k=String(r[cC]||'').trim()+'|'+l, o=etat.get(k);
+    if(!o || !o.apres || o.debit>0.004 || o.credit<=0.004) continue;
+    const v=R.parseDate(r[cD]); if(v && v>ARRETE_DEMANDE) continue;
+    r[cL]=''; lignes++; touches.add(k);
+  }
+  console.log('lot sans contrepartie : '+touches.size+' lot(s) ne retenaient qu un credit au '
+    +fr(ARRETE_DEMANDE)+', leur contrepartie etant posterieure — '+lignes+' ecriture(s) rendue(s) non lettrees');
+}
 if(ARRETE_DEMANDE){
   const colonne=(nouv.entetes||[]).find(h=>R.norm(h)==='date') || 'Date';
   const avant=nouv.rows.length;
