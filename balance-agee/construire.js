@@ -24,6 +24,14 @@ const ARRETE_DEMANDE=(()=>{
 // l'exception qu'elle a posée — « les GoCardless sont prioritaires, date
 // d'échéance fin de formation » — ne se déclenchait sur aucune créance :
 // la colonne de mandat est vide sur tout l'extrait Pennylane.
+// Les factures que ses deux balances âgées remises aux commissaires
+// connaissent. Elles ne servent qu'à une chose : savoir si l'absence d'un
+// mandat de prélèvement sur une facture est un silence ou une décision.
+let FACTURES_CLASSEURS=[];
+try{
+  FACTURES_CLASSEURS=JSON.parse(fs.readFileSync('depot-classeurs/classement-classeurs.json','utf8'))
+    .map(x=>x.numero);
+}catch(e){}
 let MANDATS=[];
 try{ MANDATS=JSON.parse(fs.readFileSync('mandats.json','utf8')); }catch(e){}
 console.log('mandats GoCardless : '+MANDATS.length+' client'+(MANDATS.length>1?'s':'')
@@ -716,7 +724,8 @@ const REPARATIONS=new Map();
 // drapeau : sans lui, le changement sortirait de la balance.
 const lu=GL.lire(nouv.rows,{reparations:REPARATIONS, repliPennylane:true});
 const cl=GL.classer(GL.creancesOuvertes(lu),
-  {rules:RG, sellsy, factures:DATES, mandats:MANDATS, referentiel:{}, regles:[], appris});
+  {rules:RG, sellsy, factures:DATES, mandats:MANDATS, facturesConnues:FACTURES_CLASSEURS,
+   referentiel:{}, regles:[], appris});
 
 // ───────── ce qu'elle a complété dans la balance publiée ─────────
 // Un dispositif qu'elle a tranché à la main dans la page revient ici et prime
@@ -762,6 +771,60 @@ const appliquerDecisions=(lot,nom)=>{
     +deja+' déjà au bon dispositif'
     +(alt?' · '+alt+' alternance(s) protégée(s) — une alternance ne sort pas de l’alternance':''));
 };
+// ── TOUTES LES DÉCISIONS DE LA BALANCE ÂGÉE REMISE AU 30/06 ──
+//
+// « pd tt les décisions qui avait été prise pour la balance agé du 30 jui que
+// je t'ai donné », 14/12/2026. Et, le même jour : « nan je ne veux pas
+// d'écart ».
+//
+// Le classement qu'elle a remis aux commissaires EST une décision : il a été
+// relu, livré, et il fait foi. Il est repris facture par facture, à l'unanimité
+// de ses DEUX classeurs — celui du 30/06 et celui du 30/09 : 17 091 factures
+// d'accord, 30 écartées parce que les deux classeurs les rangent autrement.
+//
+// Il passe AVANT ses décisions sur le client et avant ses compléments, qui sont
+// plus récents et le corrigent : ce qu'elle a posé à la main aujourd'hui gagne
+// toujours. Il ne touche pas une facture que ses classeurs ne connaissent pas —
+// la facturation postérieure au 30/09 garde ce que Sellsy en dit.
+//
+// Le barème suit le dispositif : redater() emprunte le même chemin que poser(),
+// donc l'échéance se recalcule au lieu de garder celle de l'ancien dispositif.
+let CLASSEMENT_CLASSEURS=new Map();
+try{
+  for(const x of JSON.parse(fs.readFileSync('depot-classeurs/classement-classeurs.json','utf8'))){
+    const k=I.factureKey(x.numero); if(!k||CLASSEMENT_CLASSEURS.has(k)) continue;
+    CLASSEMENT_CLASSEURS.set(k, x.dispositif);
+  }
+}catch(e){}
+const appliquerClasseurs=(lot,nom)=>{
+  if(!CLASSEMENT_CLASSEURS.size){
+    console.log('AVERTISSEMENT : depot-classeurs/classement-classeurs.json est absent'
+      +' — le classement des balances remises n’est pas repris.');
+    return;
+  }
+  let changees=0, deja=0, alt=0, inconnu=0;
+  for(const c of (lot||[])){
+    const num=c.cle||(c.numero?I.factureKey(c.numero):'')
+      ||(c.numeroDocument?I.factureKey(c.numeroDocument):'');
+    if(!num) continue;
+    const lib=CLASSEMENT_CLASSEURS.get(num); if(!lib) continue;
+    const k=parLabelDec.get(lib); if(!k){ inconnu++; continue; }
+    if(c.financement===k){ deja++; continue; }
+    // La même garde que pour ses décisions : une alternance ne sort pas de
+    // l'alternance, « c'est une loi prioritaire », 15/10/2026.
+    if(ALTERNANCES_DEC.has(c.financement) && !ALTERNANCES_DEC.has(k)){ alt++; continue; }
+    Object.assign(c, GL.redater(c, k, {rules:RG}));
+    c.origineClassement='Repris de la balance âgée remise aux commissaires';
+    c.preuveClassement=lib+' · classement unanime des classeurs du 30/06 et du 30/09/2026';
+    changees++;
+  }
+  console.log('classement des balances remises appliqué aux '+nom+' : '+changees+' reclassée(s), '
+    +deja+' déjà au bon dispositif'
+    +(alt?' · '+alt+' alternance(s) protégée(s)':'')
+    +(inconnu?' · '+inconnu+' intitulé(s) inconnu(s) du barème':''));
+};
+appliquerClasseurs(cl,'créances');
+
 appliquerDecisions(cl,'créances');
 
 let complements=[];
@@ -1072,7 +1135,8 @@ const plat=GL.ecrituresAPlat(lu);
 // écritures sont dans le grand livre et doivent se justifier.
 const soldees=GL.classer(GL.facturesToutes(lu)
   .filter(c=>c.statut&&c.statut!=='Ouverte'&&c.statut!=='Partiellement réglée'),
-  {rules:RG, sellsy, factures:DATES, mandats:MANDATS, referentiel:{}, regles:[], appris});
+  {rules:RG, sellsy, factures:DATES, mandats:MANDATS, facturesConnues:FACTURES_CLASSEURS,
+   referentiel:{}, regles:[], appris});
 // « prk il y en a encore 93 et non 5 ? », 14/12/2026 : les créances recevaient
 // l'apprentissage fait sur ses balances publiées, les écritures non. Le
 // compteur de la page compte des ÉCRITURES — d'où l'écart entre 5 créances

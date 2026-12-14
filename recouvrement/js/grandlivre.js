@@ -2344,7 +2344,7 @@
         const mandats = new Map();
         for (const m of (o.mandats || [])) {
             const v = { etat: m.etatMandat || '', preleve: m.montantPreleve || 0,
-                        nb: m.nbPrelevements || 0 };
+                        nb: m.nbPrelevements || 0, cles: new Set() };
             if (m.email) mandats.set('@' + String(m.email).trim().toLowerCase(), v);
             const nom = R.norm(m.client || m.nom || '');
             if (nom && !mandats.has(nom)) mandats.set(nom, v);
@@ -2363,11 +2363,20 @@
             // numéro désigne la créance.
             for (const f of (m.factures || [])) {
                 const k = f ? '#' + I.factureKey(f) : '';
-                if (k.length > 1 && !mandats.has(k)) mandats.set(k, v);
+                if (k.length > 1) { v.cles.add(k); if (!mandats.has(k)) mandats.set(k, v); }
             }
         }
+        // Les factures que ses balances âgées remises aux commissaires
+        // connaissent, pour savoir si l'absence d'un mandat sur l'une d'elles
+        // est un silence ou une décision. Voir « LE MANDAT EST NOMMÉ FACTURE
+        // PAR FACTURE » plus bas.
+        const connues = new Set();
+        for (const f of (o.facturesConnues || [])) {
+            const k = f ? I.factureKey(f) : ''; if (k) connues.add(k);
+        }
         return { parCle, parSellsy, parCompte, parTiers, parNom, parNomSellsy, brutSellsy,
-                 datesSellsy, datesMonday, statutsSellsy, alternanceSellsy, mandats, noter };
+                 datesSellsy, datesMonday, statutsSellsy, alternanceSellsy, mandats,
+                 connues, noter };
     }
 
     /**
@@ -2457,7 +2466,7 @@
     function datation(c, fin, o) {
         const ech = R.computeEcheance(
             { ...c, financement: fin, dateEcheanceSource: null,
-              mandatGocardless: !estAvoir(c) && (c.mandatGocardless || mandatDecide(c)),
+              mandatGocardless: c.mandatGocardless || mandatDecide(c),
               dateEcheanceComptable: c.dateEcheanceLivre || null,
               dateEcheanceRepli: c.dateEcheanceRepli || c.dateEcheance || null,
               echeance1Jours: c.echeance1Jours || 0 },
@@ -2669,7 +2678,36 @@
             // le client.
             let gcl = (c.cle && idx.mandats.get('#' + c.cle))
                 || (email && idx.mandats.get(email)) || null;
+            const parSonNumero = !!(c.cle && idx.mandats.get('#' + c.cle));
             if (!gcl) for (const n of noms) { gcl = idx.mandats.get(n); if (gcl) break; }
+            // ── LE MANDAT EST NOMMÉ FACTURE PAR FACTURE ──
+            //
+            // « garder la sienne, comme ce qui etait fait pour la balance agé
+            // que je t'ai donné », 14/12/2026. « Nan je ne veux pas d'écart »,
+            // le même jour.
+            //
+            // mandats.json ne dit pas seulement QUI est prélevé : il dit SUR
+            // QUELLES FACTURES, parce qu'il a été reconstitué des balances
+            // âgées remises aux commissaires, ligne par ligne. Le mandat était
+            // pourtant appliqué au CLIENT tout entier dès que son nom
+            // correspondait — et une créance que ses balances connaissent
+            // SANS mandat se retrouvait datée « fin de formation + 30 j »
+            // alors qu'elle était au barème dans ce qu'elle a remis.
+            //
+            // Vérifié sur les six clients dont un avoir diverge au 30/06, six
+            // fois sur six : Marwan Zein ne porte que FACT-2511-12286, Gilles
+            // Affaton que FACT-2505-09504, Dabé Koffi que FACT-2512-12788— et
+            // leurs avoirs sont au barème dans sa balance ; Bernadin MEL porte
+            // AVR-2507-01717, Faez Bouzomita CN-01254, Moulay-Driss MAATADIRI
+            // CN-00834 — et ces trois avoirs-là y sont sous mandat.
+            //
+            // Le refus ne vaut que pour une facture que ses classeurs
+            // CONNAISSENT : une facture émise depuis, qu'ils n'ont jamais vue,
+            // garde le mandat de son client. Sans cette garde, toute la
+            // facturation postérieure au 30/09 le perdrait.
+            const sonNumero = I.factureKey(c.numero || c.numeroDocument || '');
+            if (gcl && !parSonNumero && gcl.cles && gcl.cles.size && sonNumero
+                && !gcl.cles.has('#' + sonNumero) && idx.connues.has(sonNumero)) gcl = null;
             const sousMandat = !!(gcl && gcl.etat) || mandatQuiDecide(c);
 
             if (!d && !type) {
