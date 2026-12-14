@@ -176,9 +176,99 @@ const REFERENCE='Reference-septembre.xlsx';
 const anc=fs.existsSync(REFERENCE)?feuille(REFERENCE,'Grand livre -Clients  Non lettr',1):{rows:[]};
 if(!anc.rows.length) console.log('AVERTISSEMENT : '+REFERENCE+" est absent — rien d'appris de l'ancienne balance ; aucun chiffre n'en dépend.");
 const luAnc=GL.lire(anc.rows,{rules:RG});
+
+// ───────── CE QUE LES BALANCES ÂGÉES DÉJÀ PUBLIÉES ONT APPRIS ─────────
+//
+// « d'une balance agé à l'autre on doit pv garder les règles poser pour les
+// clients, apprendre de cela », 14/12/2026.
+//
+// L'apprentissage existait déjà — par identifiant de tiers et par compte
+// client, les deux clés qui ne bougent pas d'un arrêté à l'autre — mais il
+// n'était nourri que par Reference-septembre.xlsx. Ce classeur a disparu deux
+// fois avec le conteneur, et l'apprentissage devenait muet : 199 créances
+// sortaient « à compléter » alors que ses propres balances portaient déjà
+// leur type de financement.
+//
+// Les arrêtés, eux, ne peuvent pas disparaître : ils sont publiés avec la page.
+// Ce sont donc eux la source, et le classeur de référence vient AVEC, pas
+// au-dessus.
+//
+// EN CAS DE DÉSACCORD, RIEN N'EST TRANCHÉ ICI, 14/12/2026.
+// « en cas de désaccord il faut pd ce que moi j'ai dit manuellement, si je n'ai
+// rien dit il faut me demander. » Sa décision à la main passe donc devant, par
+// la cascade qui la met déjà en premier ; et quand elle n'a rien dit, la clé
+// n'enseigne RIEN et part dans la feuille « Désaccords à trancher », qui
+// nomme les candidats et leur source. Aucune règle de priorité automatique
+// entre les sources : une clé à lui soumettre vaut mieux qu'un arbitrage
+// qu'elle n'a pas demandé.
+const DOSSIER_ARRETES='art/arretes';
+const voixTiers=new Map(), voixComptes=new Map();
+const sourcesTiers=new Map(), sourcesComptes=new Map();
+const voter=(carte,sources,cle,qualif,n,dou)=>{
+  if(!cle||!qualif) return;
+  const m=carte.get(cle)||new Map(); m.set(qualif,(m.get(qualif)||0)+n); carte.set(cle,m);
+  const d=sources.get(cle)||new Map();
+  const ou=d.get(qualif)||new Set(); ou.add(dou); d.set(qualif,ou); sources.set(cle,d);
+};
+// 1. les arrêtés publiés, du plus ancien au plus récent
+const fichiersArretes=fs.existsSync(DOSSIER_ARRETES)
+  ? fs.readdirSync(DOSSIER_ARRETES).filter(n=>/^balance-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort() : [];
+for(const f of fichiersArretes){
+  const d=JSON.parse(fs.readFileSync(DOSSIER_ARRETES+'/'+f,'utf8'));
+  const ix={}; (d.cols||[]).forEach((c,i)=>ix[c]=i);
+  const dico=d.dico||[];
+  const V=(l,n)=>{ const i=ix[n]; if(i===undefined) return '';
+    const x=l[i]; if(typeof x==='number') return dico[x]===undefined?'':String(dico[x]);
+    return x==null?'':String(x); };
+  const quand=f.slice(8,18);
+  let pris=0;
+  for(const l of (d.lignes||[])){
+    const q=V(l,'Type de financement').trim();
+    // LE LIBELLÉ, PAS LE CODE INTERNE, 14/12/2026. GL.A_CLASSER vaut
+    // « __A_CLASSER__ » ; la page, elle, écrit « À classer ». Filtrée sur le
+    // code, aucune ligne non classée n'était écartée : elles votaient comme un
+    // type de financement à part entière et cassaient l'unanimité de 782 clés,
+    // dont presque toutes n'avaient en réalité aucun désaccord.
+    if(!q||q===GL.A_CLASSER||q==='À classer'||!R.detectFinancement(q,RG)) continue;
+    voter(voixTiers,sourcesTiers,V(l,'Identifiant du tiers').trim(),q,1,'arrêté du '+quand);
+    voter(voixComptes,sourcesComptes,V(l,'N° de compte').trim(),q,1,'arrêté du '+quand);
+    pris++;
+  }
+  console.log('  appris de l’arrêté du '+quand+' : '+pris+' lignes déjà classées');
+}
+// 2. le classeur de référence, s'il est là : une voix de plus, pas un arbitre
+for(const [k,v] of Object.entries(luAnc.apprisTiers||{}))
+  voter(voixTiers,sourcesTiers,k,v.qualif,v.nb||1,'classeur de référence');
+for(const [k,v] of Object.entries(luAnc.apprisComptes||{}))
+  voter(voixComptes,sourcesComptes,k,v.qualif,v.nb||1,'classeur de référence');
+// 3. sa règle d'unanimité, celle du code, appliquée à l'union des voix
+const apprisTiers=GL.unanimes(voixTiers,RG), apprisComptes=GL.unanimes(voixComptes,RG);
+// 4. et ce qu'elle refuse d'apprendre devient une question pour elle
+const DESACCORDS=[];
+for(const [quoi,carte,retenu,sources] of [
+    ['identifiant du tiers',voixTiers,apprisTiers,sourcesTiers],
+    ['compte',voixComptes,apprisComptes,sourcesComptes]]){
+  for(const [cle,m] of carte){
+    if(retenu[cle]) continue;
+    const cand=[...m.entries()].sort((a,b)=>b[1]-a[1]);
+    if(cand.length<2) continue;   // une seule réponse écartée autrement : rien à trancher
+    // UN DÉSACCORD N'EST PAS UNE ERREUR, 14/12/2026.
+    // « s'il y a des desaccord sur stellantis, edf, c normal, prq il y a des
+    // fact B2B et B2C entreprise pour ces 2 entreprises. » Un gros client a
+    // réellement les deux, et il n'y a rien à trancher tant que chacune de ses
+    // factures se classe toute seule. Le tri se fait donc plus bas, au moment
+    // d'écrire la feuille : ne lui sont soumises que les clés qui laissent
+    // vraiment une créance sans type de financement.
+    DESACCORDS.push({quoi, cle, candidats:cand.map(([q,n])=>({qualif:q, lignes:n,
+      ou:[...((sources.get(cle)||new Map()).get(q)||new Set())].sort().join(', ')}))});
+  }
+}
+console.log('appris des balances publiées : '+Object.keys(apprisTiers).length+' tiers et '
+  +Object.keys(apprisComptes).length+' comptes enseignent leur type de financement à l’unanimité'
+  +' · '+DESACCORDS.length+' clé(s) en désaccord, laissées à trancher');
 const appris={
   factures:Object.fromEntries(Object.entries(GL.referentielDepuis(luAnc.lignes,RG)).map(([k,v])=>[k,v.fin])),
-  tiers:luAnc.apprisTiers, comptes:luAnc.apprisComptes };
+  tiers:apprisTiers, comptes:apprisComptes };
 // La facturation, dans ses exports frais : celui de son classeur s'arrêtait à
 // FACT-2609-15986, et 229 des 230 factures de septembre du grand livre lui
 // étaient postérieures. Les avoirs viennent avec, ils portent eux aussi un type
@@ -1707,6 +1797,58 @@ for(const [k,v] of Object.entries(appris.comptes||{})) apprisRows.push({'Clé':'
 for(const [k,v] of Object.entries(appris.tiers||{})) apprisRows.push({'Clé':'identifiant du tiers','Valeur':k,
   'Type de financement appris':v.qualif,'Lignes qui la portent':v.nb,'Consensus':Math.round(v.part*100)+' %'});
 add('Appris de l’ancienne balance',apprisRows);
+// LES DÉSACCORDS, À ELLE DE TRANCHER.
+//
+// « si je n'ai rien dit il faut me demander », 14/12/2026. Une clé dont les
+// balances passées donnent deux réponses n'enseigne rien — c'est sa règle
+// d'unanimité — mais elle ne doit pas se taire pour autant : la feuille nomme
+// la clé, chaque réponse en présence, le nombre de lignes qui la portent et
+// les arrêtés d'où elle vient. C'est ce qu'il faut pour trancher sans
+// rouvrir huit fichiers.
+const desRows=[];
+// Les clés qui laissent encore une créance sans type de financement : ce sont
+// les seules dont le désaccord l'empêche d'avancer.
+const bloquantes=new Set();
+for(const c of cl){
+  if(!aCompleter(c)) continue;
+  const idT=String(c.identifiantTiers||'').trim(), cpt=String(c.compte||'').trim();
+  if(idT) bloquantes.add('identifiant du tiers|'+idT);
+  if(cpt) bloquantes.add('compte|'+cpt);
+}
+const aTrancher=DESACCORDS.filter(d=>bloquantes.has(d.quoi+'|'+d.cle));
+console.log('désaccords à lui soumettre : '+aTrancher.length+' sur '+DESACCORDS.length
+  +' — les autres portent sur des clés dont chaque créance se classe déjà seule');
+// DE QUI ET DE COMBIEN IL S'AGIT.
+// « à chaque fois qu'il y a un nb de facture, je dois pv savoir de quelle
+// facture il s'agit » : une clé nue ne se tranche pas. La feuille porte donc
+// le nom du client, ce que la clé bloque, et le montant en jeu.
+const bloqueesPar=new Map();
+for(const c of cl){
+  if(!aCompleter(c)) continue;
+  for(const k of [c.identifiantTiers?'identifiant du tiers|'+String(c.identifiantTiers).trim():null,
+                  c.compte?'compte|'+String(c.compte).trim():null]){
+    if(!k) continue;
+    const o=bloqueesPar.get(k)||{n:0,euros:0,tiers:'',quoi:[]};
+    o.n++; o.euros+=(c.resteDu||0); o.tiers=o.tiers||c.tiers||'';
+    if(o.quoi.length<6) o.quoi.push(c.numero||'solde du compte '+c.compte);
+    bloqueesPar.set(k,o);
+  }
+}
+const compacter=ou=>{ const d=String(ou).match(/\d{4}-\d{2}-\d{2}/g)||[];
+  if(d.length<=1) return String(ou);
+  return d.length+' arrêtés, du '+fr(new Date(d[0]))+' au '+fr(new Date(d[d.length-1])); };
+for(const d of aTrancher){
+  const b=bloqueesPar.get(d.quoi+'|'+d.cle)||{n:0,euros:0,tiers:'',quoi:[]};
+  for(const c of d.candidats) desRows.push({
+    'Client':b.tiers||'(sans nom)', 'Clé':d.quoi, 'Valeur':d.cle,
+    'Type de financement en présence':c.qualif,
+    'Lignes qui le portent':c.lignes, 'Vu dans':compacter(c.ou),
+    'Créances que ce désaccord laisse sans type':b.n,
+    'Reste dû en jeu':ar(b.euros),
+    'Lesquelles':b.quoi.join(', '),
+    'Ce qu’il faut faire':'Trancher, puis le poser dans la page — une décision à la main passe devant'});
+}
+add('Désaccords à trancher',desRows);
 // les règles d'échéance appliquées
 add('Règles d’échéance',RG.filter(r=>r.key!=='INCONNU').map(r=>{const g=r.gl||r; return {
   'Type de financement':r.label,

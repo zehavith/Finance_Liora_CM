@@ -27,6 +27,14 @@ done
 for f in Reference-septembre.xlsx complements.json mandats.json parametres.json principale.json; do
   [ -e "$SRC/$f" ] && ln -s "$SRC/$f" . || true
 done
+# Les arretes deja publies sont la source de l'apprentissage depuis le
+# 14/12/2026 : sans eux dans le dossier de travail, un arrete se referait sans
+# rien savoir de ce qu'elle a deja classe, et 194 creances en ressortiraient
+# " a completer " alors que ses propres balances portent leur type de
+# financement. On ne lie QUE art/arretes : art lui-meme doit rester propre au
+# dossier de travail, puisque la construction y ecrit son balance.json.
+mkdir -p art
+[ -d "$SRC/art/arretes" ] && ln -s "$SRC/art/arretes" art/arretes || true
 echo "=== arrêté au $DATE · $TRAVAIL"
 # `tail -22` ne garde que la fin, et la construction en écrit quarante-quatre
 # lignes : tout ce qu'elle dit au début est coupé. L'avertissement « aucun

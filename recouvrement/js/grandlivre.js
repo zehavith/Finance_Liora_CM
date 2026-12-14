@@ -4429,6 +4429,12 @@
 
     global.LioraGrandLivre = {
         referentielDepuis, financementDuReferentiel, CHAMPS_REGLE, OPERATEURS, porteeDesMotifs,
+        // La règle d'unanimité est exposée pour que l'apprentissage puisse se
+        // faire sur les balances âgées déjà publiées sans la recopier ailleurs :
+        // « d'une balance âgée à l'autre on doit pouvoir garder les règles posées
+        // pour les clients », 14/12/2026. Une seule écriture de la règle, un seul
+        // endroit où la corriger.
+        unanimes,
         estEntreprise,
         regleCorrespond, financementParRegles, porteeDesRegles, etiquetteRegle,
         A_CLASSER, POOL_NON_LETTRE, MOTIFS_NUMERO, numeroDepuisTexte,
