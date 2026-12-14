@@ -10220,7 +10220,7 @@ def test_page_huit_onglets() -> None:
             onglet_compta = gabarit_page[gabarit_page.index("function compta(){"):gabarit_page.index("/* --- relevé de compte client")]
             verifier("allerDossiers(" not in onglet_compta
                      and 'selC("abs"), SEL_COMPTA==="abs", "Pennylane");' in onglet_compta
-                     and 'SEL_COMPTA==="abs" ? abs : rec;' in onglet_compta
+                     and 'SEL_COMPTA==="abs" ? abs : rec).filter(trouve);' in onglet_compta
                      and 'el("td","n manque","introuvable")' in onglet_compta
                      and 'id="titreCompta"' in gabarit_page,
                      "onglet Comptabilité : la vignette « Introuvables » liste ses factures dans l'onglet même")
@@ -10255,6 +10255,16 @@ def test_page_huit_onglets() -> None:
             verifier("rendreCourbe()" not in bord_plus and "rendreDormants(" not in bord_plus
                      and 'id="blocCourbe" hidden' in gabarit_page and 'id="blocDormants" hidden' in gabarit_page,
                      "tableau de bord : plus d'« Avancement du portefeuille » ni de « Dossiers en souffrance »")
+            # Une recherche commune (14/12/2026) : n° de facture, nom ou prénom, dans chaque onglet sauf Export.
+            verifier('id="qTout"' in gabarit_page and "function trouve(d){" in gabarit_page
+                     and 'bc.hidden = nom === "export";' in gabarit_page
+                     and "if(!trouve(d)) return false;\n    if(per && d.per!==per) return false;" in gabarit_page
+                     and "lot.filter(trouve).sort(" in gabarit_page and "attente.filter(trouve).sort(" in gabarit_page
+                     and "exige.filter(MANQ[SEL_PIECES]) : exige).filter(trouve);" in gabarit_page
+                     and 'SEL_COMPTA==="abs" ? abs : rec).filter(trouve);' in gabarit_page
+                     and "dansPortee.has(d) && trouve(d)" in gabarit_page
+                     and gabarit_page.count("if(!trouve(d)) return false;") >= 3,
+                     "une seule recherche (facture, nom, prénom) filtre chaque onglet sauf Export")
             # L'étape « Contentieux - Dossier moins de 4000€ » (libellé renommé dans Monday) reste une
             # étape contentieux : elle n'est pas confondue avec « à transmettre - moins de 4000€ ».
             import subprocess as _sp  # noqa: PLC0415

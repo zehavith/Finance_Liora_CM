@@ -589,6 +589,11 @@ Le bloc **« Montant en contentieux par étape »** est retiré du tableau de bo
 dans la page comme dans l'écran d'origine (14/12/2026). Les blocs « Avancement du portefeuille » et
 « Dossiers en souffrance » le sont aussi, le même jour.
 
+Sous les onglets, **une seule recherche** — numéro de facture, nom ou prénom,
+sans tenir compte des accents ni des majuscules — vaut pour tous les onglets
+sauf Export : chacun ne montre plus que les dossiers trouvés, et le tableau de
+bord les liste avec un bouton « Voir le dossier ».
+
 Dans l'onglet Pièces, le grand chiffre d'une vignette (« 4 / 12 ») compte ce
 qui est acquis sur les dossiers qui exigent les pièces, et la ligne du dessous
 **répartit ces mêmes dossiers** — « 4 confirmées · 6 (à vérifier) ·

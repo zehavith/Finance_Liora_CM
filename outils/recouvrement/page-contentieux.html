@@ -295,8 +295,15 @@ td .lien{display:inline-block;margin-top:6px}
   <button class="act fort" id="majTout">Actualiser depuis Monday</button>
   <span class="etat" id="etatTout" style="margin-left:0"></span>
 </div>
+<!-- Une seule recherche pour tous les onglets sauf Export (demande du 14/12/2026) : numéro de facture,
+     nom ou prénom. Chaque onglet ne montre plus que les dossiers trouvés ; elle tient d'un onglet à l'autre. -->
+<div class="outils" id="bandeCherche">
+  <input type="search" id="qTout" placeholder="Chercher un dossier : n° de facture, nom ou prénom…" aria-label="Chercher un dossier dans tous les onglets" autocomplete="off" spellcheck="false">
+  <span class="etat" id="compteCherche" style="margin-left:0"></span>
+</div>
 
 <section id="v-bord">
+  <div class="barres" id="resBord" hidden></div>
   <div class="tuiles" id="tuiles"></div>
   <div class="barres">
     <h2 style="margin-bottom:14px">Dossier contentieux - État</h2>
@@ -366,7 +373,7 @@ td .lien{display:inline-block;margin-top:6px}
 <section id="v-dossiers" hidden>
   <div class="tuiles" id="tuilesDossiers"></div>
   <div class="outils">
-    <input type="search" id="q" placeholder="Nom, référence, commentaire…" aria-label="Rechercher">
+    <input type="search" id="q" placeholder="Nom, référence, commentaire…" aria-label="Rechercher" hidden>
     <select id="fPer" aria-label="Périmètre">
       <option value="">Tous périmètres</option>
       <option value="P">Personnel</option>
@@ -589,7 +596,7 @@ td .lien{display:inline-block;margin-top:6px}
     <h2 style="margin-top:26px">Notes de synthèse des dossiers</h2>
     <p class="leger" id="sousNotes" style="margin:4px 0 12px"></p>
     <div class="outils">
-      <input type="search" id="qNotes" placeholder="Débiteur ou facture…" aria-label="Chercher une note">
+      <input type="search" id="qNotes" placeholder="Débiteur ou facture…" aria-label="Chercher une note" hidden>
       <button class="act" id="notesManquants">Constituer les dossiers manquants</button>
       <button class="act" id="notesRelire">Relire</button>
     </div>
@@ -759,8 +766,19 @@ function el(tag,cls,contenu){ const n=document.createElement(tag);
 
 /* ---------------- onglets ---------------- */
 const VUES = ["bord","suivi","dossiers","pieces","compta","mails","synthese","export"];
+/* La recherche commune : chaque mot tapé doit se retrouver dans le numéro de facture, le nom (prénom
+   compris) ou l'adresse mail du dossier — sans tenir compte des accents ni des majuscules. */
+const motsCherches = () => aplatirC(document.getElementById("qTout").value).split(" ").filter(Boolean);
+function aplatirC(t){ return String(t||"").trim().toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," "); }
+function trouve(d){
+  const m = motsCherches(); if(!m.length) return true;
+  const a = d.app || {};
+  const texte = aplatirC([d.ref, d.nom, d.mail, a.nom, a.factures, a.reference, a.emails].join(" "));
+  return m.every(x=>texte.includes(x));
+}
 function montrer(nom){
   if(!VUES.includes(nom)) nom = "bord";
+  { const bc = document.getElementById("bandeCherche"); if(bc) bc.hidden = nom === "export"; }
   VUES.forEach(v => document.getElementById("v-"+v).hidden = (v!==nom));
   document.querySelectorAll("#nav button").forEach(b =>
     b.setAttribute("aria-selected", String(b.dataset.vue===nom)));
@@ -1280,6 +1298,7 @@ function versTable(id){ const z = document.getElementById(id);
   if(z) z.scrollIntoView({behavior:"smooth", block:"start"}); }
 let SEL_SUIVI = "tous", SEL_PIECES = "", SEL_COMPTA = "";
 function bord(){
+  resultatsBord();
   const P = D.filter(d=>d.per==="P"), E = D.filter(d=>d.per==="E");
   const c = txt(document.getElementById("tuiles"),""); c.innerHTML="";
   /* Trois vignettes, pas davantage : le rapprochement avec Pennylane — soldes différents, factures
@@ -1517,9 +1536,9 @@ function suivi(){
     td.appendChild(ch); td.appendChild(bo); td.appendChild(et); return td;
   };
   const b = document.getElementById("corpsSuivi"); b.innerHTML="";
-  if(!lot.length){ const r = el("tr"), t = el("td","vide","Aucun dossier dans cette sélection.");
+  if(!lot.filter(trouve).length){ const r = el("tr"), t = el("td","vide", lot.length ? "Aucun dossier trouvé dans cette sélection." : "Aucun dossier dans cette sélection.");
     t.colSpan = 9; r.appendChild(t); b.appendChild(r); }
-  lot.slice().sort((x,y)=>Math.abs(mouv(y))-Math.abs(mouv(x)) || y.solde-x.solde).forEach(d=>{
+  lot.filter(trouve).sort((x,y)=>Math.abs(mouv(y))-Math.abs(mouv(x)) || y.solde-x.solde).forEach(d=>{
     const r = el("tr"), m = d.tr ? mouv(d) : 0;
     r.appendChild(qui(d));
     r.appendChild(el("td","ref",d.ref));
@@ -1546,7 +1565,7 @@ function suivi(){
     " — "+(attente.length-aE)+" personnel, "+aE+" entreprise. Un dossier passe dans le tableau "+
     "du haut dès que Monday le dit transmis : son étape, ou sa « Date transmission au service contentieux ».");
   const a = document.getElementById("corpsAttente"); a.innerHTML="";
-  attente.slice().sort((x,y)=>y.solde-x.solde).forEach(d=>{
+  attente.filter(trouve).sort((x,y)=>y.solde-x.solde).forEach(d=>{
     const r = el("tr");
     r.appendChild(qui(d));
     r.appendChild(el("td","ref",d.ref));
@@ -1580,6 +1599,7 @@ function filtrer(){
   const per = document.getElementById("fPer").value;
   const m = document.getElementById("fManque").value;
   return D.filter(d=>{
+    if(!trouve(d)) return false;
     if(per && d.per!==per) return false;
     if(ETATS_CHOISIS.size && !ETATS_CHOISIS.has(I(d).statut)) return false;
     const fe = document.getElementById("fEtape").value;
@@ -2006,6 +2026,7 @@ const titreDuFiltre = () => {
   const p = []; if(ETATS_CHOISIS.size) p.push(STATUTS.filter(s=>ETATS_CHOISIS.has(s.cle)).map(s=>s.lib).join(" et "));
   ["fPer","fEtape","fManque"].forEach(id=>{ const s = document.getElementById(id); if(s.value) p.push(s.options[s.selectedIndex].textContent.replace(/\s*\(\d+\)$/, "")); });
   const q = document.getElementById("q").value.trim(); if(q) p.push(q);
+  const qt = document.getElementById("qTout").value.trim(); if(qt) p.push(qt);
   return p.join(" - ") || "tous les dossiers";
 };
 /* Le parcours d'un dossier : ses étapes datées, et ce que le tableau ne porte pas toujours. */
@@ -2124,7 +2145,7 @@ function pieces(){
   tuile(c,"Absence justifiée",String(justifie.length),
     "dossiers sous 4 000 € — pièces non exigées", false, ()=>allerDossiers("P",""), false, "Monday");
   const MANQ = {pd:d=>pandaDe(d) !== "conforme", fac:d=>!d.fac, conv:d=>!convOui(d), dip:d=>d.dip!=="oui", rel:d=>!d.rel && !RELEVES[d.ref]};
-  const montres = SEL_PIECES ? exige.filter(MANQ[SEL_PIECES]) : exige;
+  const montres = (SEL_PIECES ? exige.filter(MANQ[SEL_PIECES]) : exige).filter(trouve);
 
   const b = document.getElementById("corpsPieces"); b.innerHTML="";
   const statut = v => el("td", (/^oui/i.test(v||"") && !/v[ée]rifier/i.test(v)) ? "ok" : "manque", v || "non renseigné");
@@ -2193,6 +2214,10 @@ function pieces(){
     const tl = el("td"); tl.appendChild(lienLigne(d)); r.appendChild(tl);
     b.appendChild(r);
   });
+  if(!montres.length && motsCherches().length){ const r0 = el("tr"), t0 = el("td","vide",
+      D.some(trouve) ? "Le dossier cherché n'est pas dans ce tableau : il ne fait pas partie de ceux qui exigent les pièces (dossier entreprise, ou sous 4 000 €)."
+                     : "Aucun dossier trouvé.");
+    t0.colSpan = 12; r0.appendChild(t0); b.appendChild(r0); }
   txt(document.getElementById("nbExige"), (SEL_PIECES ? montres.length + " dossiers à compléter sur " : "") +
     exige.length + " dossiers, " + eur(somme(exige)) + ". Les " + justifie.length +
     " autres du financement personnel (" + eur(somme(justifie)) +
@@ -2351,7 +2376,7 @@ function compta(){
     eur(somme(abs)) + " d'après Monday", abs.length>0, selC("abs"), SEL_COMPTA==="abs", "Pennylane");
   /* « Introuvables » montre ses factures ici même, dans le tableau de l'onglet, comme les trois autres
      vignettes — elle envoyait vers l'onglet Dossiers (demande du 14/12/2026). */
-  const vusC = SEL_COMPTA==="ec" ? ec : SEL_COMPTA==="ok" ? rec.filter(d=>!d.ecart) : SEL_COMPTA==="abs" ? abs : rec;
+  const vusC = (SEL_COMPTA==="ec" ? ec : SEL_COMPTA==="ok" ? rec.filter(d=>!d.ecart) : SEL_COMPTA==="abs" ? abs : rec).filter(trouve);
   txt(document.getElementById("titreCompta"), ({ec:"Factures divergentes", ok:"Factures identiques", abs:"Factures introuvables dans Pennylane"})[SEL_COMPTA] || "Factures recoupées");
   txt(document.getElementById("aideCompta"), SEL_COMPTA==="abs"
     ? vusC.length + (vusC.length > 1 ? " factures" : " facture") + " · " + eur(somme(vusC)) + " d'après Monday. Pennylane ne donne pas de reste à payer pour ces factures — le plus souvent parce qu'elles y sont archivées. Le relevé de compte reste lisible dans le grand livre."
@@ -3215,6 +3240,7 @@ function lotMails(){
   const f = document.getElementById("mFiltre").value;
   const q = document.getElementById("mQ").value.trim().toLowerCase();
   return D.filter(d=>{
+    if(!trouve(d)) return false;
     const s = etatMail(d);
     if(f === "avec" && s !== "avec") return false;
     if(f === "sans" && s !== "sans") return false;
@@ -3907,6 +3933,36 @@ async function ecrireSynthese(){
   }finally{ b.disabled = false; }
 }
 document.getElementById("ecrire").addEventListener("click", ecrireSynthese);
+/* Le tableau de bord n'a pas de liste : la recherche y montre les dossiers trouvés, d'où l'on va au dossier. */
+function resultatsBord(){
+  const z = document.getElementById("resBord"), m = motsCherches(); z.innerHTML = "";
+  if(!m.length){ z.hidden = true; return; }
+  z.hidden = false;
+  const L = D.filter(trouve).sort((a,b)=>b.solde-a.solde);
+  z.appendChild(el("h2", null, L.length ? (L.length > 1 ? L.length + " dossiers trouvés" : "1 dossier trouvé") : "Aucun dossier trouvé"));
+  if(!L.length){ z.appendChild(el("p","leger","Rien ne correspond à « " + document.getElementById("qTout").value.trim() + " » : vérifiez le numéro de facture ou l'orthographe du nom.")); return; }
+  const cadre = el("div","cadre"), t = el("table"), tb = el("tbody");
+  const th = el("tr"); ["Débiteur","Facture","Étape","Reste à payer",""].forEach((x,i)=>{ const h = el("th", null, x); if(i === 3) h.style.textAlign = "right"; th.appendChild(h); });
+  const tete = el("thead"); tete.appendChild(th); t.appendChild(tete);
+  L.slice(0, 30).forEach(d=>{
+    const r = el("tr"), tn = el("td"); tn.appendChild(el("div","qui",d.nom));
+    tn.appendChild(el("span","puce "+(d.per==="P"?"p":"e"), d.per==="P"?"Personnel":"Entreprise")); tn.appendChild(document.createTextNode(" "));
+    tn.appendChild(marqueComplet(aCompleter(d))); r.appendChild(tn);
+    r.appendChild(el("td","ref",d.ref)); r.appendChild(el("td",null,d.etape)); r.appendChild(el("td","n",eur(d.solde)));
+    const ta = el("td"), g = el("div","gestes"); g.style.marginTop = "0";
+    const bo = el("button","act","Voir le dossier"); bo.type = "button"; bo.addEventListener("click", ()=>{ montrer("dossiers"); scrollTo({top:0}); });
+    g.appendChild(bo); g.appendChild(lienLigne(d)); ta.appendChild(g); r.appendChild(ta); tb.appendChild(r);
+  });
+  t.appendChild(tb); cadre.appendChild(t); z.appendChild(cadre);
+  if(L.length > 30) z.appendChild(el("p","leger", (L.length - 30) + " autres : précisez la recherche, ou voyez-les dans l'onglet Dossiers."));
+}
+function chercherPartout(){
+  const n = motsCherches().length ? D.filter(trouve).length : null;
+  txt(document.getElementById("compteCherche"), n === null ? "" : n === 0 ? "aucun dossier trouvé" : n > 1 ? n + " dossiers trouvés — chaque onglet ne montre plus qu'eux" : "1 dossier trouvé — chaque onglet ne montre plus que lui");
+  resultatsBord(); suivi(); dossiers(); pieces(); compta(); mails(); if(typeof notesAppli === "function") notesAppli();
+}
+{ let minuterie = null;
+  document.getElementById("qTout").addEventListener("input", ()=>{ clearTimeout(minuterie); minuterie = setTimeout(chercherPartout, 160); }); }
 /* Changer la portée change ce qui est montré tout de suite : la liste des notes, et la synthèse quand
    elle s'écrit par règle (instantané). Rédigée par Claude, elle attend le bouton. */
 document.getElementById("sPortee").addEventListener("change", ()=>{
@@ -4271,7 +4327,7 @@ function messagesDe(d){
 }
 function lotMa(){
   const f = document.getElementById("mFiltre").value, q = document.getElementById("mQ").value.trim().toLowerCase();
-  return D.filter(d=>{ const s = etatMa(d), a = d.app || {};
+  return D.filter(d=>{ if(!trouve(d)) return false; const s = etatMa(d), a = d.app || {};
     if((f === "avec" || f === "sans" || f === "non") && s !== f) return false;
     if(f === "recu" && !recusDe(d)) return false;
     if(f === "med" && !ouiDate(a.mise_en_demeure)) return false;
@@ -4392,7 +4448,7 @@ function notesAppli(){
   /* Le menu de l'onglet choisit aussi les notes listées (« ça ne filtre pas », 14/12/2026) : un dossier
      y figure dès qu'une de ses factures est dans la portée choisie. */
   const portee = document.getElementById("sPortee").value, dansPortee = new Set(chiffresPour(portee).lot);
-  const lot = tous.filter(a=>D.some(d=>d.app === a && dansPortee.has(d)))
+  const lot = tous.filter(a=>D.some(d=>d.app === a && dansPortee.has(d) && trouve(d)))
     .filter(a=>!q || (a.nom + " " + a.reference + " " + (a.factures||"")).toLowerCase().includes(q));
   if(portee !== "tout") document.getElementById("sousNotes").appendChild(document.createTextNode(" " + lot.length + " dans la portée choisie."));
   lot.forEach(a=>{
