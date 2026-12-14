@@ -726,6 +726,7 @@ if(ARRETE_DEMANDE && LETTRAGE_REMIS){
     const cC=(nouv.entetes||[]).find(h=>R.norm(h)==='n de compte') || 'N° de compte';
     const cP=(nouv.entetes||[]).find(h=>R.norm(h)==='n de piece') || 'N° de pièce';
     const cLib=(nouv.entetes||[]).find(h=>R.norm(h)==='libelle de piece') || 'Libellé de pièce';
+    const cLig=(nouv.entetes||[]).find(h=>R.norm(h)==='libelle de ligne') || 'Libellé de ligne';
     const cDb=(nouv.entetes||[]).find(h=>R.norm(h)==='debit') || 'Débit';
     const cCr=(nouv.entetes||[]).find(h=>R.norm(h)==='credit') || 'Crédit';
     const nb=x=>{ const v=parseFloat(String(x==null?'':x).replace(/\s/g,'').replace(',','.')); return (isFinite(v)?v:0).toFixed(2); };
@@ -739,7 +740,7 @@ if(ARRETE_DEMANDE && LETTRAGE_REMIS){
     const reste=new Map(), resteSD=new Map();
     for(const [k,v] of Object.entries(ref.lettrage)){
       reste.set(k, v.slice());
-      const q=k.split('|'), k2=[q[0],q[2],q[3],q[4],q[5]].join('|');  // sans la date
+      const q=k.split('|'), k2=[q[0],q[2],q[3],q[4],q[5],q[6]].join('|');  // sans la date
       if(!resteSD.has(k2)) resteSD.set(k2, []);
       for(const x of v) resteSD.get(k2).push(x);
     }
@@ -749,15 +750,23 @@ if(ARRETE_DEMANDE && LETTRAGE_REMIS){
     // Sur un règlement, le grand livre brut ne le porte pas : c'est la chaîne
     // qui le déduit du libellé, plus loin. La clé s'appuie donc sur le libellé
     // de pièce, que l'export porte tel quel et que son classeur recopie.
-    // Mesuré sur ses deux classeurs : 3,6 % de lignes restent indiscernables
-    // (même compte, même date, même libellé, même montant) — elles sont
-    // attribuées dans l'ordre d'apparition, et elles sont de toute façon
-    // interchangeables dans leur compte.
+    // « attention au libellé de pièce, il peut être sur plusieurs entités
+    // différentes », 14/12/2026. C'est vrai — « Report à nouveau » se retrouve
+    // sur 1 724 comptes — mais sans effet ici : la clé commence par le numéro
+    // de compte, donc deux comptes ne se mélangent jamais. Le vrai trou était
+    // à l'intérieur d'un même compte, où deux reports à nouveau de même date
+    // et de même montant portaient des lots différents : 1 258 lignes, 3,6 %,
+    // et 20 038 € d'écart sur l'arrêté de fin juin. Le LIBELLÉ DE LIGNE les
+    // sépare, puisqu'il nomme la facture reportée. Avec lui, il ne reste que
+    // 9 clés indiscernables, 20 lignes, 0,06 % — attribuées dans leur ordre
+    // d'apparition.
     const cle=r=>{ const v=R.parseDate(r[cD]);
       return [String(r[cC]||'').trim(), fr(v), String(r[cP]||'').trim(),
-              String(r[cLib]||'').trim(), nb(r[cDb]), nb(r[cCr])].join('|'); };
+              String(r[cLib]||'').trim(), String(r[cLig]||'').trim(),
+              nb(r[cDb]), nb(r[cCr])].join('|'); };
     const cle2=r=>[String(r[cC]||'').trim(), String(r[cP]||'').trim(),
-              String(r[cLib]||'').trim(), nb(r[cDb]), nb(r[cCr])].join('|');
+              String(r[cLib]||'').trim(), String(r[cLig]||'').trim(),
+              nb(r[cDb]), nb(r[cCr])].join('|');
     const pose=new Map();
     let datees=0, sansDate=0, inconnues=0, change=0;
     for(const r of retenues){
