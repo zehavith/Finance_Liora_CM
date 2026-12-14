@@ -729,24 +729,49 @@ if(ARRETE_DEMANDE && LETTRAGE_REMIS){
     const cDb=(nouv.entetes||[]).find(h=>R.norm(h)==='debit') || 'Débit';
     const cCr=(nouv.entetes||[]).find(h=>R.norm(h)==='credit') || 'Crédit';
     const nb=x=>{ const v=parseFloat(String(x==null?'':x).replace(/\s/g,'').replace(',','.')); return (isFinite(v)?v:0).toFixed(2); };
-    const reste=new Map();
-    for(const [k,v] of Object.entries(ref.lettrage)) reste.set(k, v.slice());
-    let repris=0, inconnues=0, change=0;
-    for(const r of nouv.rows){
-      const v=R.parseDate(r[cD]); if(v && v>ARRETE_DEMANDE) continue;
-      const k=[String(r[cC]||'').trim(), fr(v), String(r[cP]||'').trim(),
-               String(r[cF]||'').trim(), nb(r[cDb]), nb(r[cCr])].join('|');
-      const l=reste.get(k);
-      const avant=String(r[cL]||'').trim();
-      let apres;
-      if(l && l.length){ apres=l.shift(); repris++; }
-      else { apres=''; inconnues++; }
+    // DEUX PASSES. La clé datée d'abord, puis la même sans la date.
+    //
+    // Pour un « Report à nouveau », la chaîne rétablit la date de la facture
+    // d'origine : la date du grand livre brut n'est donc pas celle que porte
+    // son classeur, et la clé datée manque ces lignes-là. Une seconde passe
+    // sans la date les rattrape. Mesuré au 30/06 : la clé datée seule ne
+    // retrouvait que 9 021 lignes sur 34 892.
+    const reste=new Map(), resteSD=new Map();
+    for(const [k,v] of Object.entries(ref.lettrage)){
+      reste.set(k, v.slice());
+      const q=k.split('|'), k2=[q[0],q[2],q[3],q[4],q[5]].join('|');
+      if(!resteSD.has(k2)) resteSD.set(k2, []);
+      for(const x of v) resteSD.get(k2).push(x);
+    }
+    const retenues=nouv.rows.filter(r=>{ const v=R.parseDate(r[cD]); return !(v && v>ARRETE_DEMANDE); });
+    const cle=r=>{ const v=R.parseDate(r[cD]);
+      return [String(r[cC]||'').trim(), fr(v), String(r[cP]||'').trim(),
+              String(r[cF]||'').trim(), nb(r[cDb]), nb(r[cCr])].join('|'); };
+    const cle2=r=>[String(r[cC]||'').trim(), String(r[cP]||'').trim(),
+              String(r[cF]||'').trim(), nb(r[cDb]), nb(r[cCr])].join('|');
+    const pose=new Map();
+    let datees=0, sansDate=0, inconnues=0, change=0;
+    for(const r of retenues){
+      const l=reste.get(cle(r));
+      if(l && l.length){ pose.set(r, l.shift()); datees++;
+        const q=cle2(r), m=resteSD.get(q);
+        if(m){ const i=m.indexOf(pose.get(r)); if(i>=0) m.splice(i,1); } }
+    }
+    for(const r of retenues){
+      if(pose.has(r)) continue;
+      const m=resteSD.get(cle2(r));
+      if(m && m.length){ pose.set(r, m.shift()); sansDate++; }
+      else { pose.set(r, ''); inconnues++; }
+    }
+    for(const r of retenues){
+      const avant=String(r[cL]||'').trim(), apres=pose.get(r)||'';
       if(apres!==avant) change++;
       r[cL]=apres;
     }
     console.log('lettrage repris de la balance remise au '+fr(ARRETE_DEMANDE)
-      +' ('+ref.source+') : '+repris+' ligne(s) retrouvée(s), '+inconnues
-      +' absente(s) de son classeur rendue(s) non lettrées, '+change+' lettrage(s) corrigé(s)');
+      +' ('+ref.source+') : '+datees+' ligne(s) retrouvée(s) par date, '+sansDate
+      +' par report à nouveau, '+inconnues+' absente(s) de son classeur rendue(s) non lettrées, '
+      +change+' lettrage(s) corrigé(s) sur '+retenues.length);
   }
 }
 if(ARRETE_DEMANDE){
