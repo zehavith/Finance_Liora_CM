@@ -385,8 +385,7 @@ td .lien{display:inline-block;margin-top:6px}
       <option value="incomplet">Dossiers à compléter</option>
       <option value="complet-at">À transmettre — complets</option>
       <option value="incomplet-at">À transmettre — à compléter</option>
-      <option value="complet-tr">Transmis — complets</option>
-      <option value="incomplet-tr">Transmis — à compléter</option>
+      <option value="complet-tr">Dossiers transmis</option>
     </select>
     <span class="volet" id="voletEtats"><button class="act" id="bEtats" type="button" aria-expanded="false" aria-controls="pEtats"
       title="N'afficher que les dossiers dans ces états. Plusieurs états peuvent être cochés.">Tous les états ▾</button>
@@ -1625,13 +1624,15 @@ function dossiers(){
   { const src = LOCAL ? "Monday et dossiers de l'appli" : "Monday et mails relevés";
     const choisirM = v => () => { ["q","fPer","fEtape"].forEach(id=>{ document.getElementById(id).value = ""; });
       fm.value = fm.value === v ? "" : v; dossiers(); };
-    [["at","À transmettre", d=>!estTransmis(d)], ["tr","Transmis", estTransmis]].forEach(([cote, nom, garde])=>{
-      const lot = D.filter(garde), comp = lot.filter(d=>!aCompleter(d).length), acomp = lot.filter(d=>aCompleter(d).length);
-      tuile(T, nom + " — dossiers complets", String(comp.length), eur(somme(comp)) + " restant à payer", false,
-        choisirM("complet-" + cote), fm.value === "complet-" + cote, src).classList.add("complet");
-      tuile(T, nom + " — dossiers à compléter", String(acomp.length), eur(somme(acomp)) + " restant à payer", acomp.length > 0,
-        choisirM("incomplet-" + cote), fm.value === "incomplet-" + cote, src);
-    }); }
+    /* Un dossier transmis est complet par principe : il n'a qu'une vignette, la sienne. */
+    const lot = D.filter(d=>!estTransmis(d)), comp = lot.filter(d=>!aCompleter(d).length), acomp = lot.filter(d=>aCompleter(d).length);
+    const tr = D.filter(estTransmis);
+    tuile(T, "À transmettre — dossiers complets", String(comp.length), eur(somme(comp)) + " restant à payer", false,
+      choisirM("complet-at"), fm.value === "complet-at", src).classList.add("complet");
+    tuile(T, "À transmettre — dossiers à compléter", String(acomp.length), eur(somme(acomp)) + " restant à payer", acomp.length > 0,
+      choisirM("incomplet-at"), fm.value === "incomplet-at", src);
+    tuile(T, "Dossiers transmis — complets", String(tr.length), eur(somme(tr)) + " restant à payer", false,
+      choisirM("complet-tr"), fm.value === "complet-tr", "Monday").classList.add("complet"); }
   etapesPresentes().forEach(e=>{
     const t = tuile(T, etapeCourte(e.nom), String(e.lot.length), eur(somme(e.lot)) + " restant à payer", false,
       ()=>{ ["q","fPer","fManque"].forEach(id=>{ document.getElementById(id).value = ""; });
@@ -3013,6 +3014,9 @@ function manquesDe(d){
    l'application constitue sur le poste — le relevé des mails (index du dossier) et la note de synthèse,
    écrite et à jour. La page publiée ne voit pas les notes du poste : elle exige les mails relevés. */
 function aCompleter(d){
+  /* Par principe, un dossier transmis est complet (règle du service, 14/12/2026) : il n'est parti
+     qu'une fois réuni. Seuls les dossiers à transmettre se disent « à compléter ». */
+  if(estTransmis(d)) return [];
   const m = manquesDe(d).slice();
   if(LOCAL){
     const a = d.app;

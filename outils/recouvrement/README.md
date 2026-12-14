@@ -616,8 +616,10 @@ Chaque dossier porte la mention **« Dossier complet »** (en vert) ou
 **« Dossier à compléter »**, avec ce qui manque : coordonnées, pièces exigées,
 et dans l'application le relevé des mails et la note de synthèse à jour. Le
 filtre « Dossiers complets / à compléter » de l'onglet Dossiers et la portée
-« Les dossiers à compléter » de la synthèse suivent la même règle. Quatre vignettes en tête de l'onglet Dossiers
-les comptent, **à transmettre** et **transmis** à part, et d'un clic les montrent. Dans
+« Les dossiers à compléter » de la synthèse suivent la même règle. **Par principe, un dossier transmis est complet** :
+seuls les dossiers à transmettre peuvent être « à compléter ». Trois vignettes en
+tête de l'onglet Dossiers — à transmettre complets, à transmettre à compléter,
+transmis — les comptent et, d'un clic, les montrent. Dans
 l'onglet Synthèse, le menu de portée filtre aussi la liste des notes.
 
 Deux précisions de méthode, parce qu'elles changent la lecture :

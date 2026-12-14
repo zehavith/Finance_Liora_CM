@@ -10232,12 +10232,15 @@ def test_page_huit_onglets() -> None:
             verifier('dansPortee = new Set(chiffresPour(portee).lot);' in gabarit_page
                      and 'document.getElementById("sPortee").addEventListener("change", ()=>{' in gabarit_page,
                      "onglet Synthèse : changer la portée filtre la liste des notes et refait la synthèse")
-            verifier('[["at","À transmettre", d=>!estTransmis(d)], ["tr","Transmis", estTransmis]]' in gabarit_page
-                     and 'tuile(T, nom + " — dossiers complets", String(comp.length),' in gabarit_page
-                     and 'tuile(T, nom + " — dossiers à compléter", String(acomp.length),' in gabarit_page
-                     and 'comp = lot.filter(d=>!aCompleter(d).length), acomp = lot.filter(d=>aCompleter(d).length);' in gabarit_page
+            verifier('tuile(T, "À transmettre — dossiers complets", String(comp.length),' in gabarit_page
+                     and 'tuile(T, "À transmettre — dossiers à compléter", String(acomp.length),' in gabarit_page
+                     and 'tuile(T, "Dossiers transmis — complets", String(tr.length),' in gabarit_page
+                     and 'value="incomplet-tr"' not in gabarit_page
                      and '(cote === "tr") !== estTransmis(d)' in gabarit_page,
-                     "onglet Dossiers : vignettes complets / à compléter, séparées entre à transmettre et transmis")
+                     "onglet Dossiers : à transmettre complets / à compléter, et les transmis à part")
+            verifier('function aCompleter(d){' in gabarit_page
+                     and gabarit_page.index("if(estTransmis(d)) return [];") < gabarit_page.index("const m = manquesDe(d).slice();"),
+                     "par principe, un dossier transmis est complet")
             verifier("min-height:2.7em" in gabarit_page and "margin-top:auto;padding-top:6px" in gabarit_page
                      and "display:flex;flex-direction:column" in gabarit_page
                      and ".tuiles .tuile{display:grid;grid-row:span 5;grid-template-rows:subgrid;" in gabarit_page
