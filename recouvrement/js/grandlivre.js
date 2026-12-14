@@ -2786,13 +2786,33 @@
                 return poser(c, 'BTC_PERSO', 'Réglée par GoCardless ou Stripe',
                     (R.norm(c.libelle || '').match(PAIEMENT_PERSO) || [''])[0]);
             }
+            // « B2C » TOUT SEUL N'EST PAS UN DISPOSITIF, C'EST UN PÉRIMÈTRE.
+            //
+            // « le B2C de sellsy peut etre aif, transition pro, region, cpf,
+            // financement perso, agefiph — si tu ecarte ttes les autres
+            // possibilités tu peux laisser B2C », le 14/12/2026.
+            //
+            // La colonne « Type de client » de Sellsy porte « B2C » sur 12 534
+            // factures : c'est la valeur la plus fréquente du fichier, et elle
+            // dit seulement que le client est un particulier. Le dispositif,
+            // lui, reste à trouver parmi les six. Lue comme une réponse, elle
+            // passait devant la colonne de sous-catégorie du grand livre et
+            // devant les autres factures du même compte — c'est-à-dire devant
+            // ce qui, précisément, aurait pu nommer le CPF ou la Transition
+            // Pro. Elle ne tranche donc plus qu'en DERNIER, par élimination.
+            //
+            // Une valeur explicite — « B2C - Entreprise », « POEI »,
+            // « Alternance », « B2B », « Interne » — garde son rang : elle, elle
+            // répond.
+            const brutSellsy = (c.cle ? idx.brutSellsy.get(c.cle) : '') || '';
+            const b2cNu = /^(b2c|btc)$/.test(R.norm(brutSellsy));
             const sellsy = c.cle ? idx.parSellsy.get(c.cle) : null;
-            if (sellsy) return poser(c, sellsy, 'Type de client (facturation)',
-                (c.cle ? idx.brutSellsy.get(c.cle) : '') || '');
+            if (sellsy && !b2cNu) return poser(c, sellsy, 'Type de client (facturation)', brutSellsy);
             // La facture n'est pas chez Sellsy, mais le client y est : son type
             // vaut pour cette créance-là aussi.
             const sellsyNom = dominant(idx.parNomSellsy, R.norm(c.tiers || ''));
-            if (sellsyNom) return poser(c, sellsyNom, 'Type de client (même client chez Sellsy)', c.tiers || '');
+            if (sellsyNom && !(b2cNu && sellsyNom === 'BTC_PERSO'))
+                return poser(c, sellsyNom, 'Type de client (même client chez Sellsy)', c.tiers || '');
             const fichier = propre(c);
             if (fichier) return poser(c, fichier, 'Héritée du fichier (à vérifier)', c.qualif || '');
             // Un compte qui porte un SIREN est une entreprise immatriculée :
@@ -2829,6 +2849,14 @@
                 return poser(c, 'BTC_ENTREPRISE', 'Numéro de devis (B2C - Entreprise par défaut)',
                     c.numero || '');
             }
+            // Le « B2C » nu de Sellsy, enfin : plus rien n'a nommé le CPF, l'AIF,
+            // la Transition Pro, la Région ni l'Agefiph. Les autres possibilités
+            // du périmètre sont écartées, il reste le financement personnel —
+            // et l'origine le dit, pour qu'on sache que c'est une élimination
+            // et non une preuve.
+            if (sellsy && b2cNu) return poser(c, sellsy,
+                'Type de client (facturation) — par élimination',
+                brutSellsy + ' : ni CPF, ni AIF, ni Transition Pro, ni Région, ni Agefiph');
             // Un nom d'entreprise ne dit pas qui finance la formation : il
             // ouvrait une catégorie tampon qu'elle refuse. La créance part
             // « À classer » plutôt que dans un fourre-tout.
@@ -3395,7 +3423,46 @@
                 }
                 if (!source) source = parGroupeSoldee.get(l.cleGroupe);
             }
-            if (!source && l.numero && parSellsy.size) {
+            // CE QUE SES PROPRES BALANCES ONT DÉJÀ CLASSÉ — ICI AUSSI.
+            //
+            // « prk il y en a encore 93 et non 5 ? », 14/12/2026. Les créances
+            // profitaient de l'apprentissage fait sur les balances âgées déjà
+            // publiées, les ÉCRITURES non : classerEcritures ne le recevait
+            // même pas. Quatre-vingt-dix écritures sortaient donc « type de
+            // financement à qualifier » alors que le client porte son
+            // dispositif dans ses huit arrêtés — un report à nouveau sans
+            // numéro sur un compte dont toutes les factures sont B2B.
+            //
+            // La place est la même que pour une créance : AVANT la facturation.
+            // « il peut y avoir des erreurs sur sellsy, c l'ancien gd livre et ce
+            // que je met à la main qui fait foi en cas de doute », 14/12/2026 —
+            // et c'est déjà l'ordre de la cascade des créances, où l'ancien grand
+            // livre parle avant Sellsy. Sur les écritures, Sellsy passait devant :
+            // une erreur de facturation l'emportait sur ce qu'elle avait elle-même
+            // posé dans ses balances. Elle ne comble toujours qu'un vide : une
+            // écriture déjà classée par sa facture ou son lettrage ne bouge pas.
+            if (!source && appris) {
+                const idT = String(l.identifiantTiers || '').trim();
+                const cpt = String(l.compte || '').trim();
+                const parT = (appris.tiers || {})[idT], parC = (appris.comptes || {})[cpt];
+                // unanimes() rend l'ÉTIQUETTE — « B2B » — pas la clé interne :
+                // la même conversion que pour une créance, sinon le dispositif
+                // ne se reconnaît pas et la ligne repart « à qualifier ».
+                const dit = R.detectFinancement((parT || parC || {}).qualif || '', sources.rules);
+                if (dit) source = { financement: dit, typeClient: null,
+                    origineClassement: 'Appris de vos balances publiées',
+                    preuveClassement: (parT ? 'identifiant du tiers ' + idT : 'compte ' + cpt)
+                        + ' · ' + ((parT || parC).nb || 0) + ' lignes déjà classées, toutes d’accord',
+                    dateEcheance: null, echeanceBase: '', echeanceMotif: '', numero: '' };
+            }
+            // « B2C » tout seul attend son tour ici aussi — voir la règle du
+            // 14/12/2026 plus haut. Sur une écriture, il passait encore plus
+            // haut que sur une créance : devant le lot lettré, devant le
+            // libellé du compte client et devant ce que ses balances publiées
+            // enseignent. Autant de sources qui, elles, savent nommer le CPF.
+            const b2cNuEcr = l.numero
+                && /^(b2c|btc)$/.test(R.norm(brutSellsyEcr.get(I.factureKey(l.numero)) || ''));
+            if (!source && l.numero && parSellsy.size && !b2cNuEcr) {
                 const fin = parSellsy.get(I.factureKey(l.numero));
                 if (fin) {
                     // Les dates de SON document, et le barème de SON dispositif.
@@ -3461,35 +3528,6 @@
                                         + (l.compte || ''),
                                     dateEcheance: null, echeanceBase: '', echeanceMotif: '', numero: '' };
             }
-            // CE QUE SES PROPRES BALANCES ONT DÉJÀ CLASSÉ — ICI AUSSI.
-            //
-            // « prk il y en a encore 93 et non 5 ? », 14/12/2026. Les créances
-            // profitaient de l'apprentissage fait sur les balances âgées déjà
-            // publiées, les ÉCRITURES non : classerEcritures ne le recevait
-            // même pas. Quatre-vingt-dix écritures sortaient donc « type de
-            // financement à qualifier » alors que le client porte son
-            // dispositif dans ses huit arrêtés — un report à nouveau sans
-            // numéro sur un compte dont toutes les factures sont B2B.
-            //
-            // La place est la même que pour une créance : après le compte
-            // unanime du mois, AVANT le libellé du compte, le paiement
-            // GoCardless et la facturation. Et comme pour une créance, elle ne
-            // comble qu'un vide : une écriture déjà classée par sa facture, son
-            // lettrage ou son compte ne bouge pas.
-            if (!source && appris) {
-                const idT = String(l.identifiantTiers || '').trim();
-                const cpt = String(l.compte || '').trim();
-                const parT = (appris.tiers || {})[idT], parC = (appris.comptes || {})[cpt];
-                // unanimes() rend l'ÉTIQUETTE — « B2B » — pas la clé interne :
-                // la même conversion que pour une créance, sinon le dispositif
-                // ne se reconnaît pas et la ligne repart « à qualifier ».
-                const dit = R.detectFinancement((parT || parC || {}).qualif || '', sources.rules);
-                if (dit) source = { financement: dit, typeClient: null,
-                    origineClassement: 'Appris de vos balances publiées',
-                    preuveClassement: (parT ? 'identifiant du tiers ' + idT : 'compte ' + cpt)
-                        + ' · ' + ((parT || parC).nb || 0) + ' lignes déjà classées, toutes d’accord',
-                    dateEcheance: null, echeanceBase: '', echeanceMotif: '', numero: '' };
-            }
             // LE LIBELLÉ DU COMPTE NOMME LE FINANCEUR — ICI AUSSI.
             //
             // « Tu n'as pas besoin de moi pour classer la majorité des lignes,
@@ -3535,6 +3573,29 @@
                     origineClassement: 'Réglée par GoCardless ou Stripe',
                     preuveClassement: (R.norm(l.libelle || '').match(PAIEMENT_PERSO) || [''])[0],
                     dateEcheance: null, echeanceBase: '', echeanceMotif: '', numero: '' };
+            }
+            // Le « B2C » nu de la facturation, en dernier : par élimination.
+            if (!source && b2cNuEcr) {
+                const fin = parSellsy.get(I.factureKey(l.numero));
+                if (fin) {
+                    const d = datesEcr.get(I.factureKey(l.numero)) || {};
+                    const base = { ...l, financement: fin,
+                                   dateDebutFormation: d.debut || null,
+                                   dateFinFormation: d.fin || null,
+                                   dateFactureFacturation: d.facture || null };
+                    const ech = (d.debut || d.fin || d.facture)
+                        ? datation(base, fin, { rules: sources.rules }) : null;
+                    source = { financement: fin, typeClient: null,
+                               origineClassement: 'Type de client (facturation) — par élimination',
+                               preuveClassement: l.numero
+                                   + ' · ni CPF, ni AIF, ni Transition Pro, ni Région, ni Agefiph',
+                               dateDebutFormation: d.debut || null,
+                               dateFinFormation: d.fin || null,
+                               dateFactureFacturation: d.facture || null,
+                               dateEcheance: null, echeanceBase: '', echeanceMotif: '',
+                               ...(ech || {}),
+                               numero: l.numero };
+                }
             }
             stats[NATURES[l.nature] || 'autres']++;
             const encaissement = l.nature === 'reglement' || l.nature === 'avoir';
@@ -4147,6 +4208,14 @@
         'Facture Filiz : alternance',
         'Libellé du compte client',
         'Réglée par GoCardless ou Stripe',
+        // Ces deux-là sont des preuves de la ligne elle-même — son identifiant
+        // de tiers, son compte, le numéro qu'elle porte — et non d'une créance
+        // voisine. Sans cette ligne, elles se réécrivaient en « hérité de la
+        // facture du même lettrage » : la colonne d'audit nommait alors une
+        // facture qui n'avait rien classé, et l'apprentissage fait sur ses
+        // propres balances devenait invisible dans l'export.
+        'Appris de vos balances publiées',
+        'Type de client (facturation) — par élimination',
     ]);
     const ALTERNANCES = new Set(['ALTERNANCE', 'CORPORATE_ALTERNANCE',
                                  'OPCO_ALTERNANCE', 'PERSO_ALTERNANCE']);
