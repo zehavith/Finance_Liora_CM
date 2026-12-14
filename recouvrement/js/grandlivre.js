@@ -2438,6 +2438,22 @@
         || EST_AVOIR.test(String((c && c.numero) || ''))
         || EST_AVOIR.test(String((c && c.numeroDocument) || ''));
 
+    /**
+     * « Financement personnel » porté par une personne morale : corrigé.
+     *
+     * Le nom de la raison sociale ou un SIREN renseigné suffisent à l'établir.
+     * Perso-Alternance n'est pas touchée : « elle ne vaut que là où elle a été
+     * posée à la main dans l'ancien grand livre ».
+     */
+    function redresserPersonneMorale(c, fin, origine) {
+        if (fin !== 'BTC_PERSO' || !c) return fin;
+        if (c.complement && c.complement.dispositif) return fin;
+        if (/\bmain\b|d[ée]cision/i.test(String(origine || ''))) return fin;
+        const morale = estEntreprise(c.tiers) || estEntreprise(c.compte)
+            || !!String(c.siren || '').trim();
+        return morale ? 'BTC_ENTREPRISE' : fin;
+    }
+
     function datation(c, fin, o) {
         const ech = R.computeEcheance(
             { ...c, financement: fin, dateEcheanceSource: null,
@@ -2754,6 +2770,29 @@
             // Le dispatch de l'alternance et la datation sont posés au niveau
             // du module : le reclassement à la main emprunte le même chemin.
             fin = dispatcherAlternance(c, fin);
+            // UNE ENTREPRISE NE SE FINANCE PAS ELLE-MÊME.
+            //
+            // « fais en sorte que l'on retombe sur les bons éléments »,
+            // 14/12/2026.
+            //
+            // « Financement personnel » veut dire que l'apprenant paie de sa
+            // poche : l'argent est appelé au démarrage, sans délai, et la
+            // provision court au taux du particulier. Une SAS, un cabinet de
+            // conseil, une banque ne sont jamais dans ce cas — quand une
+            // entreprise paie la formation d'un salarié, c'est « B2C -
+            // Entreprise », et c'est ce que porte la balance âgée remise aux
+            // commissaires.
+            //
+            // Le classement venait du type de client de la facturation, et
+            // « il peut y avoir des erreurs sur Sellsy » (21/10/2026). Mesuré
+            // sur l'arrêté du 30/06 : 25 créances, 12 761,53 € de reste dû —
+            // Arthur hunt consulting, HILLROM SAS, Primonial Ingénierie,
+            // LHH Altedia, Arena, TEREOS PARTICIPATIONS, UMANITY — toutes
+            // rangées en « B2C - Entreprise » dans son classeur.
+            //
+            // Ce que vous avez posé à la main passe devant : un complément ou
+            // une décision enregistrée n'est jamais redressé.
+            fin = redresserPersonneMorale(c, fin, origine);
             return {
                 ...c, financement: fin, origineClassement: origine,
                 preuveClassement: preuve == null ? '' : String(preuve),

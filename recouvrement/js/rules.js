@@ -759,6 +759,31 @@
                      baseUtilisee: 'dateFactureFacturation', jours: 60,
                      motif: 'Facture postérieure à la fin de formation' };
         }
+        // ET QUAND IL N'Y A AUCUNE DATE DE FORMATION DU TOUT.
+        //
+        // « fais en sorte que l'on retombe sur les bons éléments », 14/12/2026.
+        //
+        // La condition ci-dessus compare la facturation à la fin de formation.
+        // Sans fin de formation, elle ne peut pas être évaluée, et la créance
+        // tombait au repli — la dernière date de son libellé, SANS DÉLAI. Elle
+        // ressortait donc d'une tranche entière plus vieille qu'elle ne l'est.
+        //
+        // La balance âgée remise aux commissaires au 30/06 datait ces lignes-là
+        // « date de facture + 60 j », sans exception : les 35 créances de
+        // l'arrêté qui portent une date de facturation et aucune date de
+        // formation y sont TOUTES au rang 1, et treize d'entre elles d'une
+        // tranche plus jeune qu'ici — AVR-2505-01593 (NOOUS FINANCE, 10 900 €
+        // au crédit), AVR-2407-00196 (Arthur hunt, 9 000 €), FACT-2412-07176
+        // (IFCAM), FACT-2412-07142 (CE-EPSF), FACT-2410-05862 (NAVAL GROUP)…
+        //
+        // Le délai est celui du rang 1, soixante jours, quel que soit le
+        // dispositif : c'est la facture qui ouvre le délai, pas la formation.
+        if (gl && inv.dateFactureFacturation
+            && !inv.dateFinFormation && !inv.dateDebutFormation) {
+            return { date: addDays(inv.dateFactureFacturation, 60), origine: 'Règle', regle: rule,
+                     baseUtilisee: 'dateFactureFacturation', jours: 60,
+                     motif: 'Facture émise, aucune date de formation' };
+        }
         // Chez un client prélevé, l'argent est appelé automatiquement — mais
         // TRENTE JOURS après la fin de la formation, 03/11/2026, et non le
         // jour même : le « sans délai » de la colonne AT est remplacé.

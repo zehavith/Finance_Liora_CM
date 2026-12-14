@@ -893,6 +893,9 @@ const repliServi=c=>(c && c.echeanceBase==='echeance1' && c.echeance1Source) ? c
 const NATURE_MOTIF=[
   [/mandat de pr/i,              'Exception · mandat de prélèvement GoCardless'],
   [/post[ée]rieure? [àa] la fin/i,'Exception · facture émise après la fin de formation'],
+  // La même exception quand aucune date de formation n'existe : la phrase doit
+  // dire qu'elle a servi FAUTE de formation, pas qu'une fin a été dépassée.
+  [/aucune date de formation/i, 'Exception · facture émise, aucune date de formation connue'],
   // « Aucune facture » se lisait contre un numéro bien visible deux colonnes
   // plus loin — celui que le RÈGLEMENT ou l'AVOIR porte. Vérification faite
   // sur les seize groupes concernés : aucun ne contient d'écriture de nature
@@ -1537,7 +1540,7 @@ const parRang=new Map(), parOrigine=new Map();
 // autrefois 2 782 encaissements sous un repli de libellé.
 const rangDeLaLigne=src=>{
   const m=String(src.echeanceMotif||'');
-  if(/apr[èe]s la fin de formation|post[ée]rieure/i.test(m)) return '1';
+  if(/apr[èe]s la fin de formation|post[ée]rieure|aucune date de formation/i.test(m)) return '1';
   if(/mandat de pr/i.test(m)) return '2';
   if(src.echeanceBase==='echeance1')
     return src.echeance1Source==='libellé' ? '4' : '5';
