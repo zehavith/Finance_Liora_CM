@@ -3240,20 +3240,46 @@
         // factures connues relèvent du même dispositif, ses règlements en
         // relèvent aussi. C'est le classement, pas l'échéance : sans facture
         // désignée, aucune date n'est due.
+        // « tu ne peux pas voir avec les éléments du mm compte ? », 14/12/2026,
+        // sur Unité Consulting : le compte porte DEUX lignes, 2 400 € au crédit
+        // sur DV-003144 — rangée en B2C - Entreprise — et 2 400 € au débit sans
+        // numéro, qui sortait « à classer ». Elle a raison, et le défaut tenait
+        // à deux choses, toutes deux ici.
+        //
+        // La première est une affirmation fausse, et c'est la plus grave :
+        // le justificatif disait « toutes les factures connues de 411… » alors
+        // que la règle ne regarde QUE les factures non soldées. Allianz
+        // Technology portait ainsi « financement unanime du compte » en B2B sur
+        // 14 376 € de lignes, quand son compte porte aussi FACT-2502-08455 en
+        // B2C - Entreprise — soldée, donc invisible à la règle. Une colonne
+        // d'audit qui affirme avoir tout regardé alors qu'elle n'a vu qu'une
+        // partie n'est pas auditable. Le périmètre ne change pas — « c'est une
+        // balance âgée, cela ne prend que les factures non soldées ou
+        // partiellement soldées », 14/12/2026 — c'est la phrase qui le dit.
+        //
+        // La seconde : le seuil de deux. Un compte qui ne connaît QU'UNE
+        // facture n'était pas réputé unanime, alors qu'une facture sur une
+        // est l'unanimité même. Le seuil servait à se garder d'un compte trop
+        // peu connu ; il écartait en fait les comptes les plus simples — ceux
+        // d'une seule affaire, où la contrepartie saute aux yeux.
+        //
+        // La règle d'unanimité, elle, ne bouge pas : au premier désaccord entre
+        // deux factures du compte, il n'enseigne toujours rien.
         const parCompteUnanime = (() => {
             const compte = new Map();
-            for (const c of (creances || [])) {
-                if (!c.financement || !c.compte) continue;
+            const noter = c => {
+                if (!c || !c.financement || !c.compte) return;
                 const m = compte.get(c.compte) || new Map();
                 m.set(c.financement, (m.get(c.financement) || 0) + 1);
                 compte.set(c.compte, m);
-            }
+            };
+            for (const c of (creances || [])) noter(c);
             const out = new Map();
             for (const [k, m] of compte) {
                 let tete = null, teteNb = 0, total = 0;
                 for (const [f, n] of m) { total += n; if (n > teteNb) { teteNb = n; tete = f; } }
                 // Même règle ici : l'unanimité, pas la majorité.
-                if (total >= 2 && teteNb === total) out.set(k, tete);
+                if (total >= 1 && teteNb === total) out.set(k, tete);
             }
             return out;
         })();
@@ -3431,7 +3457,8 @@
                 const fin = parCompteUnanime.get(l.compte);
                 if (fin) source = { financement: fin, typeClient: null,
                                     origineClassement: 'Financement unanime du compte client',
-                                    preuveClassement: 'toutes les factures connues de ' + (l.compte || ''),
+                                    preuveClassement: 'toutes les factures non soldées de '
+                                        + (l.compte || ''),
                                     dateEcheance: null, echeanceBase: '', echeanceMotif: '', numero: '' };
             }
             // CE QUE SES PROPRES BALANCES ONT DÉJÀ CLASSÉ — ICI AUSSI.
