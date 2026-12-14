@@ -21,7 +21,7 @@ cd "$TRAVAIL"
 # depot-pennylane porte l'instantané des liens de facture. Sans lui dans le
 # dossier de travail, chaque arrêté se referait sans aucun lien — en silence,
 # puisqu'une colonne vide ne lève rien.
-for d in depot-ancienne depot-nouvelle depot-sellsy depot-ech depot-pennylane; do
+for d in depot-ancienne depot-nouvelle depot-sellsy depot-ech depot-pennylane depot-classeurs; do
   [ -e "$SRC/$d" ] && ln -s "$SRC/$d" . || true
 done
 for f in Reference-septembre.xlsx complements.json decisions.json mandats.json parametres.json principale.json; do

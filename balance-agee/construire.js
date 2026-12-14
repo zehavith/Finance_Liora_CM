@@ -469,7 +469,51 @@ for(const l of sellsy){
     dateFinFormation:f||null, dateFacture:null, objet:true});
 }
 console.log('factures datées par leur objet : '+datesObjet.length);
-const DATES=factFiliz.concat(datesSeptembre).concat(datesAvoirs).concat(datesObjet);
+
+// ───────── les dates que portent les classeurs déjà remis ─────────
+//
+// « nan je peux pas déposé, recup de ce que je t'ai déjà déposé », 14/12/2026.
+//
+// L'ancien grand livre — Zoho et Filiz — n'est plus déposable. Or c'est lui
+// qui portait les dates de formation des factures à l'ancienne numérotation :
+// « FA- », « DV- », « CN- », « FCT-FILIZ- ». Sans elles, le barème du
+// dispositif ne peut pas appliquer son délai, et la créance retombe au repli,
+// datée d'une date brute sans délai : elle vieillit d'un à deux mois, franchit
+// une borne, et se trouve surprovisionnée. Mesuré sur l'arrêté du 30/06 :
+// 2 656 créances au repli portent cette numérotation.
+//
+// Les deux balances âgées remises aux commissaires aux comptes — celle du
+// 30/06/2026 et celle du 30/09/2026 — portent ces dates, colonnes « Date de
+// début de formation », « Date de fin de formation » et « Date de facture
+// (facturation) ». Elles sont reprises ici : 14 303 factures, dont 14 235
+// avec une fin de formation, et AUCUN désaccord entre les deux classeurs sur
+// une seule date — ce qui est la meilleure preuve qu'elles disent la même
+// chose que leur source.
+//
+// Elles ne remplacent rien. Cette liste est concaténée EN DERNIER, et la
+// cascade de grandlivre.js ne retient une date de ce canal que si ni
+// l'extrait, ni Sellsy, ni le financeur n'en portent une : elle ne comble que
+// les vides, exactement comme la règle d'apprentissage des balances publiées.
+const datesClasseurs=[];
+try{
+  for(const f of JSON.parse(fs.readFileSync('depot-classeurs/dates-classeurs.json','utf8'))){
+    const cle=I.factureKey(f.numero); if(!cle) continue;
+    const d=R.parseDate(f.dateDebutFormation), fi=R.parseDate(f.dateFinFormation),
+          fa=R.parseDate(f.dateFacture);
+    if(!d&&!fi&&!fa) continue;
+    datesClasseurs.push({cle, numero:f.numero, dateDebutFormation:d||null,
+      dateFinFormation:fi||null, dateFacture:fa||null, classeur:true});
+  }
+}catch(e){}
+if(datesClasseurs.length)
+  console.log('dates reprises des classeurs remis aux CAC : '+datesClasseurs.length+' factures');
+else
+  console.log('AVERTISSEMENT : depot-classeurs/dates-classeurs.json est absent — les factures '
+    +'à l’ancienne numérotation resteront datées par repli, donc surprovisionnées. Le refaire : '
+    +'python3 -I lecteurs/moissonner.py depot-classeurs/dates-classeurs.json <classeur…>');
+
+const DATES=factFiliz.concat(datesSeptembre).concat(datesAvoirs).concat(datesObjet)
+  .concat(datesClasseurs);
 // De quoi écrire, sur la ligne, QUELLE facture lui a prêté ses dates.
 const parenteDeLAvoir=new Map(datesAvoirs.map(a=>[a.cle,a.parente]));
 // ET LA MÊME CORRESPONDANCE, SANS LA CONDITION DES DATES.
