@@ -86,11 +86,10 @@
         },
         {
             key: 'B2B', label: 'B2B',
-            // « B2B c'est fin de formation +30 jours », 14/12/2026 : le délai passe de 60 à 30 jours. La lecture du
-            // grand livre (gl) garde la sienne, que cette phrase ne vise pas.
-            base: 'dateFinFormation', jours: 30,
+            // Confirmé le 14/12/2026 : « B2B : fin de formation + 60 jours ».
+            base: 'dateFinFormation', jours: 60,
             gl: { base: 'dateFinFormation', jours: 60 },
-            note: "Fin de formation +30 jours",
+            note: "Fin de formation +60 jours",
             categorie: 'Corporate', perimetre: 'Corporate',
             match: ['b2b', 'btob', 'entreprise', 'corporate'],
         },
