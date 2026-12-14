@@ -51,7 +51,13 @@
             // livre : début de formation » : deux états antérieurs de la règle,
             // abandonnés l'un après l'autre. Il dit maintenant ce que le calcul
             // fait — un auditeur qui applique la phrase doit retrouver la date.
-            note: "Date de facture +30 jours, sans dépasser début de formation +30 jours",
+            // LA BASCULE DU 30/10/2026, donnée le 14/12/2026 : « les factures entreprises étaient à date de facture
+            // + 30 jours jusqu'à celle faite le 30 oct env, après c'est devenu début de formation + 30 jours ».
+            // Factures émises jusqu'au 30/10/2026 inclus : la règle d'avant. Émises après : début de formation + 30 j,
+            // et date de facture + 30 j quand le début de formation manque (« oui », même jour).
+            bascule: { apres: '2026-10-30', base: 'dateDebutFormation', jours: 30 },
+            note: "Facture émise jusqu'au 30/10/2026 : date de facture +30 jours, sans dépasser début de formation +30 jours ; "
+                + "émise après : début de formation +30 jours (date de facture +30 jours si le début manque)",
             categorie: 'Corporate', perimetre: 'Corporate',
             // Monday écrit « B2C - Entreprise », le référentiel « BTC-Entreprise ».
             // Les deux graphies désignent la même chose : un particulier dont la
@@ -80,9 +86,11 @@
         },
         {
             key: 'B2B', label: 'B2B',
-            base: 'dateFinFormation', jours: 60,
+            // « B2B c'est fin de formation +30 jours », 14/12/2026 : le délai passe de 60 à 30 jours. La lecture du
+            // grand livre (gl) garde la sienne, que cette phrase ne vise pas.
+            base: 'dateFinFormation', jours: 30,
             gl: { base: 'dateFinFormation', jours: 60 },
-            note: "Fin de formation +60 jours",
+            note: "Fin de formation +30 jours",
             categorie: 'Corporate', perimetre: 'Corporate',
             match: ['b2b', 'btob', 'entreprise', 'corporate'],
         },
@@ -785,6 +793,16 @@
         // dernière date de son libellé, sans délai ajouté (FA-771-000948 : AA et
         // AC valent toutes deux le 30/11/2023). Zehavit a confirmé : « il faut
         // prendre la dernière date du libellé ». L'ordre reste celui-ci.
+        // La bascule d'une règle à une date d'émission (B2C - Entreprise, 30/10/2026) : une facture émise APRÈS la
+        // date compte sur la base de la bascule ; sans cette date, elle garde la règle d'avant.
+        if (!gl && rule.bascule && inv.dateFacture && inv[rule.bascule.base]) {
+            const apres = stripTime(new Date(rule.bascule.apres + 'T00:00:00'));
+            if (stripTime(inv.dateFacture) > apres) {
+                return { date: addDays(inv[rule.bascule.base], rule.bascule.jours || 0), origine: 'Règle', regle: rule,
+                         baseUtilisee: rule.bascule.base, jours: rule.bascule.jours || 0,
+                         motif: 'Facture émise après le ' + rule.bascule.apres.split('-').reverse().join('/') };
+            }
+        }
         const bases = [
             { champ: principale.base, jours: principale.jours },
             { comptable: true },

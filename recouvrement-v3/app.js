@@ -317,6 +317,14 @@
         state.imports = imports || [];
         state.grandLivre = gl || [];
         if (rules && rules.length) state.rules = rules;
+        // Les règles du 14/12/2026 passent aussi sur une copie enregistrée dans le navigateur : la bascule du
+        // B2C - Entreprise au 30/10/2026 s'y ajoute, et le B2B resté à l'ancien délai de 60 jours prend les 30 jours.
+        // Une règle que la lectrice a elle-même changée à un autre délai n'est pas touchée.
+        (state.rules || []).forEach(r => {
+            const d = R.DEFAULT_ECHEANCE_RULES.find(x => x.key === r.key); if (!d) return;
+            if (r.key === 'BTC_ENTREPRISE' && !r.bascule && d.bascule) { r.bascule = { ...d.bascule }; r.note = d.note; }
+            if (r.key === 'B2B' && r.base === 'dateFinFormation' && +r.jours === 60) { r.jours = d.jours; r.note = d.note; }
+        });
         if (options && options.options) Object.assign(state.options, options.options);
 
         // LE JEU DE DÉMONSTRATION SE RECONNAÎT À SES TABLEAUX.
