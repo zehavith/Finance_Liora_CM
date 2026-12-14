@@ -2676,9 +2676,23 @@
             // Le numéro de facture passe devant l'e-mail et les noms : il
             // désigne la créance elle-même, là où les autres ne désignent que
             // le client.
-            let gcl = (c.cle && idx.mandats.get('#' + c.cle))
-                || (email && idx.mandats.get(email)) || null;
-            const parSonNumero = !!(c.cle && idx.mandats.get('#' + c.cle));
+            //
+            // LE NUMÉRO QUE PORTE LA LIGNE COMPTE AUTANT QUE LA CLÉ.
+            //
+            // Une créance dont la clé est positionnelle — un solde de lot, une
+            // ligne d'un compte collectif — nomme quand même sa facture, et
+            // mandats.json la connaît par ce numéro-là : l'entrée des comptes
+            // collectifs n'a ni e-mail ni nom, elle n'a que des numéros.
+            // Mesuré au 30/06 : quatre-vingt-une créances que ses balances
+            // remises datent « Rang 2 · mandat » sortaient au barème faute de
+            // chercher ce numéro, dont FA-550-3268 qui déplace vraiment la
+            // provision. Et aucune créance ne prend le mandat qu'elles ne lui
+            // donnent pas : vérifié, zéro sur dix-neuf mille.
+            const sonNumero = I.factureKey(c.numero || c.numeroDocument || '');
+            const parCle = (c.cle && idx.mandats.get('#' + c.cle)) || null;
+            const parNum = (sonNumero && idx.mandats.get('#' + sonNumero)) || null;
+            let gcl = parCle || parNum || (email && idx.mandats.get(email)) || null;
+            const parSonNumero = !!(parCle || parNum);
             if (!gcl) for (const n of noms) { gcl = idx.mandats.get(n); if (gcl) break; }
             // ── LE MANDAT EST NOMMÉ FACTURE PAR FACTURE ──
             //
@@ -2705,7 +2719,6 @@
             // CONNAISSENT : une facture émise depuis, qu'ils n'ont jamais vue,
             // garde le mandat de son client. Sans cette garde, toute la
             // facturation postérieure au 30/09 le perdrait.
-            const sonNumero = I.factureKey(c.numero || c.numeroDocument || '');
             if (gcl && !parSonNumero && gcl.cles && gcl.cles.size && sonNumero
                 && !gcl.cles.has('#' + sonNumero) && idx.connues.has(sonNumero)) gcl = null;
             const sousMandat = !!(gcl && gcl.etat) || mandatQuiDecide(c);
@@ -2714,14 +2727,36 @@
                 // Monday peut malgré tout porter les dates de formation : les
                 // abandonner ici, c'était renoncer à dater toute l'alternance.
                 const comp0 = comp;
+                // ── UNE CRÉANCE SANS AUCUNE BASE PREND CELLE DE LA FACTURE
+                //    QU'ELLE NOMME ──
+                //
+                // « nan je ne veux pas d'écart », 14/12/2026.
+                //
+                // Une créance qui n'a ni clé de facture, ni Monday, ni
+                // complément, ni la moindre date à elle se datait sur sa propre
+                // écriture — « Rang 4 · base manquante » — alors qu'elle NOMME
+                // une facture dont la facturation connaît les dates. Son
+                // classeur du 30/06 la range au barème du dispositif sur le
+                // début de formation de cette facture-là.
+                //
+                // Le secours ne s'ouvre QUE là où il n'y a rien d'autre : une
+                // créance qui porte la moindre base garde la sienne, et les
+                // dates du libellé de pièce restent écartées. Mesuré au 30/06 :
+                // une seule créance en profite, le solde du lot « a » du compte
+                // 411C0008512019 (Steven Francois), 53,08 € de provision.
+                const rienPourDater = !m && !comp0 && !c.dateDebutFormation
+                    && !c.dateFinFormation && !c.dateFactureFacturation;
+                const dNomme = (rienPourDater && sonNumero)
+                    ? (idx.datesSellsy.get(sonNumero) || null) : null;
                 const base = {
                     ...c,
-                    ...((m || comp0) ? {
+                    ...((m || comp0 || dNomme) ? {
                         dateDebutFormation: (comp0 && comp0.debut) || c.dateDebutFormation
-                            || (m ? m.debut : null) || null,
+                            || (m ? m.debut : null) || (dNomme ? dNomme.debut : null) || null,
                         dateFinFormation: (comp0 && comp0.fin) || c.dateFinFormation
-                            || (m ? m.fin : null) || null,
-                        dateFactureFacturation: c.dateFactureFacturation || (m ? m.facture : null) || null,
+                            || (m ? m.fin : null) || (dNomme ? dNomme.fin : null) || null,
+                        dateFactureFacturation: c.dateFactureFacturation
+                            || (m ? m.facture : null) || (dNomme ? dNomme.facture : null) || null,
                         complement: comp0 || null,
                     } : {}),
                     mandatGocardless: sousMandat,

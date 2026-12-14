@@ -180,6 +180,11 @@ function transformer(){
   //
   // Une ligne sans pièce se date elle-même : « une ligne sans facture se date
   // elle-même », son onglet Règles CAC.
+  // Ce qui permet de dater autrement que par la date de l'écriture : les
+  // dates de la formation ou celle de la facturation.
+  const aUneBase=l=>lire(txt(l,'Date de fin de formation'))!=null
+    || lire(txt(l,'Date de début de formation'))!=null
+    || lire(txt(l,'Date de facture (facturation)'))!=null;
   const groupes=new Map();
   for(const l of d.lignes){
     const p=txt(l,'N° de facture'); if(!p) continue;
@@ -191,10 +196,30 @@ function transformer(){
     // La facture de la pièce si elle en a une ; sinon la ligne la plus
     // ancienne, qui tient lieu d'origine. L'ordre de lecture du fichier ne
     // doit pas décider : on trie sur la date.
-    const f=g.find(x=>/facture/i.test(txt(x,'Nature de l’écriture')))
+    let f=g.find(x=>/facture/i.test(txt(x,'Nature de l’écriture')))
       || g.slice().sort((x,y)=>{
            const a=lire(txt(x,'Date')), b=lire(txt(y,'Date'));
            if(a==null) return 1; if(b==null) return -1; return a-b; })[0];
+    // SI LA PIÈCE CHOISIE N'OFFRE AUCUNE BASE, ON PREND CELLE QUI EN A UNE.
+    //
+    // « nan je ne veux pas d'écart », 14/12/2026.
+    //
+    // Une pièce dont aucune ligne ne porte la nature « facture » est datée par
+    // sa ligne la plus ancienne. Quand cette ligne-là ne connaît ni formation
+    // ni facturation, toute la pièce tombait au rang 4 — sur la date d'une
+    // écriture — alors qu'une autre de ses lignes porte les dates de la
+    // formation. Son classeur du 30/06 range ces créances-là au barème du
+    // dispositif, sur le début de formation.
+    //
+    // Le secours ne s'ouvre QUE là où la ligne retenue n'a rien : une pièce
+    // déjà datable garde sa ligne d'origine, et l'ordre reste la date.
+    if(!aUneBase(f)){
+      const autre=g.slice().sort((x,y)=>{
+          const a=lire(txt(x,'Date')), b=lire(txt(y,'Date'));
+          if(a==null) return 1; if(b==null) return -1; return a-b; })
+        .find(aUneBase);
+      if(autre) f=autre;
+    }
     ech.set(p, echeance(f));
   }
   // LE RANG 4 SE RÉSOUT LIGNE PAR LIGNE, PAS PAR CRÉANCE.
