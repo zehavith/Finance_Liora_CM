@@ -17,6 +17,23 @@
 // des règles. Ils viennent de ce à quoi les règles s'appliquent : le
 // classement des clients et le découpage en créances.
 //
+// UNE RÈGLE NE VAUT QUE SI ELLE VAUT PARTOUT, 14/12/2026.
+//
+// « il n'y a pas de "pour le seul calcul de la provision" ; si on fait
+// quelque chose on le garde. » Proposer un traitement qui ne vaudrait que
+// pour le chiffre à provisionner, et pas pour la balance âgée elle-même,
+// n'est pas recevable : la balance doit être auditable, et deux lectures
+// d'une même créance ne le sont pas. Ce qui est décidé s'applique au
+// document entier, ou ne s'applique pas.
+//
+// Mesure faite le même jour, pour solde de tout compte : renetter les
+// créances créditrices d'un compte sur ses créances débitrices du même
+// dispositif ne rend RIEN. Sur l'arrêté au 30/06 cela déplace la provision
+// de huit mille euros vers le haut, pas de deux cent mille vers le bas —
+// un crédit qui allégeait sa propre tranche à cent pour cent n'en allège
+// plus que quarante quand il va s'imputer sur une facture plus jeune. Le
+// renettage n'est donc pas un levier, dans un sens ni dans l'autre.
+//
 // Ce cas fige les règles pour qu'on le sache désormais tout de suite. Il
 // compare l'état courant à la référence déposée dans
 // essais/reference-regles.txt et dit, ligne par ligne, ce qui a bougé.
