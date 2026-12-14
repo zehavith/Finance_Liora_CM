@@ -767,8 +767,21 @@ if(ARRETE_DEMANDE && LETTRAGE_REMIS){
     const cle2=r=>[String(r[cC]||'').trim(), String(r[cP]||'').trim(),
               String(r[cLib]||'').trim(), String(r[cLig]||'').trim(),
               nb(r[cDb]), nb(r[cCr])].join('|');
+    // À SENS UNIQUE. On ne défait, on ne refait jamais.
+    //
+    // Recopier tout son lettrage s'est révélé pire que de n'y pas toucher :
+    // sur l'arrêté de fin juin, où le lettrage du jour reproduit sa balance au
+    // centime, la recopie intégrale en éloignait de 16 200 €. La lettre d'un
+    // lot est un simple libellé, propre au compte, et le réassigner ligne à
+    // ligne recompose un groupement qui n'est pas tout à fait le sien.
+    //
+    // On garde donc la seule chose dont on a besoin, et qui ne peut rien
+    // casser : une ligne que SA balance portait comme NON LETTRÉE est rendue
+    // non lettrée. Une ligne qu'elle avait lettrée garde le lot du jour. C'est
+    // exactement ce qui défait les lots posés depuis — leurs écritures étaient
+    // toutes non lettrées chez elle — sans toucher aux 99 % qui s'accordent.
     const pose=new Map();
-    let datees=0, sansDate=0, inconnues=0, change=0;
+    let datees=0, sansDate=0, inconnues=0, defaits=0;
     for(const r of retenues){
       const l=reste.get(cle(r));
       if(l && l.length){ pose.set(r, l.shift()); datees++;
@@ -779,17 +792,21 @@ if(ARRETE_DEMANDE && LETTRAGE_REMIS){
       if(pose.has(r)) continue;
       const m=resteSD.get(cle2(r));
       if(m && m.length){ pose.set(r, m.shift()); sansDate++; }
-      else { pose.set(r, ''); inconnues++; }
+      else { inconnues++; }        // absente de son classeur : on ne touche à rien
     }
+    const lots=new Set();
     for(const r of retenues){
-      const avant=String(r[cL]||'').trim(), apres=pose.get(r)||'';
-      if(apres!==avant) change++;
-      r[cL]=apres;
+      if(!pose.has(r)) continue;                 // pas dans son classeur
+      if(pose.get(r)!=='') continue;             // elle l'avait lettrée : on garde le lot du jour
+      const avant=String(r[cL]||'').trim();
+      if(!avant) continue;                       // déjà non lettrée
+      lots.add(String(r[cC]||'').trim()+'|'+avant);
+      r[cL]=''; defaits++;
     }
     console.log('lettrage repris de la balance remise au '+fr(ARRETE_DEMANDE)
-      +' ('+ref.source+') : '+datees+' ligne(s) retrouvée(s) par date, '+sansDate
-      +' par report à nouveau, '+inconnues+' absente(s) de son classeur rendue(s) non lettrées, '
-      +change+' lettrage(s) corrigé(s) sur '+retenues.length);
+      +' ('+ref.source+') : '+(datees+sansDate)+' ligne(s) retrouvée(s) sur '+retenues.length
+      +' ('+inconnues+' absente(s), laissée(s) telles quelles) — '+defaits
+      +' ligne(s) rendue(s) non lettrées, sur '+lots.size+' lot(s) posé(s) depuis');
   }
 }
 if(ARRETE_DEMANDE){
