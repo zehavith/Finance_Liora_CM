@@ -611,10 +611,11 @@ const ANCIENS=[['B2C-Perso','BTC_PERSO']];
 // « safran c tjrs du b2B ». Le barème suit le dispositif — redater() emprunte
 // le même chemin que poser(), donc la date d'échéance se recalcule au lieu de
 // garder celle de l'ancien dispositif.
+const ALTERNANCES_DEC=new Set(['ALTERNANCE','CORPORATE_ALTERNANCE','OPCO_ALTERNANCE','PERSO_ALTERNANCE']);
 const parLabelDec=new Map(RG.filter(r=>r&&r.key&&r.label).map(r=>[r.label,r.key]));
 const appliquerDecisions=(lot,nom)=>{
   if(!DECISIONS_T.size&&!DECISIONS_C.size) return;
-  let changees=0, deja=0;
+  let changees=0, deja=0, alt=0;
   for(const c of (lot||[])){
     const d=DECISIONS_T.get(String(c.identifiantTiers||'').trim())
           ||DECISIONS_C.get(String(c.compte||'').trim());
@@ -622,13 +623,21 @@ const appliquerDecisions=(lot,nom)=>{
     const k=parLabelDec.get(d.qualif);
     if(!k) continue;
     if(c.financement===k){ deja++; continue; }
+    // UNE ALTERNANCE NE SORT PAS DE L'ALTERNANCE.
+    // Sa loi prioritaire du 15/10/2026 — « Filiz c'est de l'alternance, c'est
+    // sûr, c'est une loi prioritaire » — vaut aussi contre une décision prise
+    // sur le client : « allianz c tjrs B2B », le 14/12/2026, aurait tiré hors
+    // de l'alternance quatre créances Corporate - Alternance du groupe. Une
+    // décision qui porte elle-même sur une alternance, elle, s'applique.
+    if(ALTERNANCES_DEC.has(c.financement) && !ALTERNANCES_DEC.has(k)){ alt++; continue; }
     Object.assign(c, GL.redater(c, k, {rules:RG}));
     c.origineClassement='Décision à la main sur le client';
     c.preuveClassement=d.qualif+(d.quand?' · le '+d.quand:'');
     changees++;
   }
   console.log('décisions client appliquées aux '+nom+' : '+changees+' reclassées, '
-    +deja+' déjà au bon dispositif');
+    +deja+' déjà au bon dispositif'
+    +(alt?' · '+alt+' alternance(s) protégée(s) — une alternance ne sort pas de l’alternance':''));
 };
 appliquerDecisions(cl,'créances');
 
