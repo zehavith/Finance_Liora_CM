@@ -4961,11 +4961,14 @@ def test_dossiers_a_trancher() -> None:
              and "MOTIF_AVANCEMENT" in page,
              "et la page le relève à chaque ligne")
 
-    # Une barre du tableau de bord mène aux dossiers qu'elle compte.
+    # Les barres « Montant en contentieux par étape » menaient aux dossiers
+    # qu'elles comptaient. Le service a fait retirer ce bloc du tableau de
+    # bord (14/12/2026) ; le panneau de détail, lui, reste, ouvert par les
+    # trois autres tableaux.
     page = module_interface.PAGE
-    verifier('class="rangee${s.nombre ? " menante" : ""}"' in page
+    verifier('class="rangee${s.nombre ? " menante" : ""}"' not in page
              and "function montrerDetail" in page,
-             "chaque barre mène aux dossiers qu'elle compte")
+             "les barres par étape ne sont plus au tableau de bord ; le panneau de détail reste")
     # Quel que soit l'état cliqué, le détail s'ouvre : combien de dossiers,
     # combien d'argent, dans quels portefeuilles, et ce qui manque pour agir.
     verifier("function rendreDetailGraphe" in page
@@ -4982,8 +4985,8 @@ def test_dossiers_a_trancher() -> None:
         verifier(marqueur in page and f'"{hote}")' in page,
                  f"le tableau par {quoi} mène lui aussi au détail")
     ancres = page.count('class="ancre-detail"')
-    verifier(ancres >= 4,
-             f"les quatre tableaux portent l'ancre du panneau (obtenu : {ancres})")
+    verifier(ancres >= 3,
+             f"les trois tableaux restants portent l'ancre du panneau (obtenu : {ancres})")
     for genre in ("etat", "anciennete", "financement", "forme"):
         verifier(f"  {genre}: {{" in page,
                  f"et le panneau sait découper les dossiers par « {genre} »")
@@ -6438,9 +6441,24 @@ def test_part_abandon_possible() -> None:
              "sans aucun dossier, aucune part n'est inventée")
 
     page = module_interface.PAGE
-    verifier("Possible abandon" in page, "la tuile figure au tableau de bord")
     verifier("part_abandon_possible: DOSSIERS.length" in page,
-             "et la page la recalcule elle-même quand une étape change")
+             "la page la recalcule elle-même quand une étape change")
+    # Le service ne veut plus de ces trois indicateurs au tableau de bord
+    # (14/12/2026) : ni dans l'écran d'origine, ni dans la page aux huit onglets.
+    verifier("Montant en contentieux par étape</h3>" not in page and '$("grapheBord").hidden = true;' in page,
+             "le bloc « Montant en contentieux par étape » n'est plus rendu dans l'écran d'origine")
+    tuiles_du_bord = page[page.index("function rendreBord()"):page.index('$("tuilesBord").innerHTML = tuiles.map')]
+    retires = ("Coût du recouvrement", "Dossiers en souffrance", "Possible abandon")
+    verifier(not any(f'["{nom}"' in tuiles_du_bord for nom in retires)
+             and '["Durée médiane"' in tuiles_du_bord and '["Dossiers suivis"' in tuiles_du_bord,
+             "coût du recouvrement, dossiers en souffrance et possible abandon ne sont plus des tuiles du tableau de bord")
+    import page_locale  # noqa: PLC0415
+
+    gabarit = page_locale.GABARIT.read_text(encoding="utf-8")
+    procedure = gabarit[gabarit.index("function rendreProcedure(A){"):gabarit.index("function rendreCourbe(){")]
+    verifier(not any(f'ligne("{nom}"' in procedure or f'ligne("? {nom}"' in procedure for nom in retires)
+             and 'ligne("Durée médiane"' in procedure and 'ligne("Dossiers suivis"' in procedure,
+             "ni des lignes du « Suivi de la procédure » de la page aux huit onglets")
 
 
 def test_pieces_citees_une_fois() -> None:
@@ -9885,6 +9903,53 @@ def test_page_huit_onglets() -> None:
                 "entree": {"query": "mutation { delete_item(item_id: 1) { id } }"}})
             verifier(code == 409 and reponse.get("code") == "blocked_by_policy" and len(requetes_monday) == 1,
                      "une modification de Monday demandée par la page est refusée, et ne part pas")
+
+            print("  -- la seule écriture permise : la date de transmission d'un dossier --")
+            def date_de(tableau, colonne, jour, ligne="2104451570"):
+                return ('mutation { change_simple_column_value(board_id: ' + tableau + ', item_id: ' + ligne
+                        + ', column_id: "' + colonne + '", value: "' + jour + '") { id } }')
+            permise = date_de("1909949610", "date_mm9xskr2", "2024-03-05")
+            code, reponse = appeler("/api/connecteur", {
+                "serveur": "monday.com", "outil": "all_monday_api", "entree": {"query": permise, "variables": "{}"}})
+            verifier(code == 200 and requetes_monday[-1] == permise and len(requetes_monday) == 2,
+                     f"la date de transmission saisie dans l'onglet Suivi est écrite dans Monday, telle quelle ({code})")
+            code, reponse = appeler("/api/connecteur", {"serveur": "monday.com", "outil": "all_monday_api", "entree": {
+                "query": date_de("1840539926", "date_mm9xq5db", "2025-11-20", "1881635764")}})
+            verifier(code == 200 and len(requetes_monday) == 3,
+                     "pour un dossier d'entreprise aussi, dans la colonne de son tableau")
+            demain = (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%d")
+            refusees = {
+                "une autre colonne": date_de("1909949610", "numeric_mkpxmr5b", "2024-03-05"),
+                "la colonne d'un autre tableau": date_de("1909949610", "date_mm9xq5db", "2024-03-05"),
+                "un autre tableau": date_de("1234567890", "date_mm9xskr2", "2024-03-05"),
+                "une date à venir": date_de("1909949610", "date_mm9xskr2", demain),
+                "une date qui n'existe pas": date_de("1909949610", "date_mm9xskr2", "2024-02-31"),
+                "une seconde modification à la suite": permise + " mutation { delete_item(item_id: 1) { id } }",
+                "une autre écriture de la même colonne": permise.replace("change_simple_column_value", "change_column_value"),
+                "une ligne qui n'est pas un numéro": date_de("1909949610", "date_mm9xskr2", "2024-03-05", "1) { id } } #"),
+            }
+            echappees = []
+            for quoi, requete in refusees.items():
+                code, reponse = appeler("/api/connecteur", {
+                    "serveur": "monday.com", "outil": "all_monday_api", "entree": {"query": requete}})
+                if code != 409 or reponse.get("code") != "blocked_by_policy":
+                    echappees.append(quoi)
+            verifier(not echappees and len(requetes_monday) == 3,
+                     "tout ce qui s'en écarte est refusé avant de partir — autre colonne, autre tableau, date à venir "
+                     f"ou inexistante, seconde modification{' — passé : ' + ', '.join(echappees) if echappees else ''}")
+            verifier(page_locale.date_de_transmission_permise(permise)
+                     and not page_locale.date_de_transmission_permise(permise + " ")
+                     and not page_locale.date_de_transmission_permise(permise.replace("2024-03-05", "2014-12-31")),
+                     "la forme de cette écriture est fixée au caractère près")
+            gabarit_suivi = page_locale.GABARIT.read_text(encoding="utf-8")
+            verifier("'mutation { change_simple_column_value(board_id: ' + tableau + ', item_id: ' + ligne + ', column_id: \"' + colonne + '\", value: \"' + iso + '\") { id } }'" in gabarit_suivi
+                     and 'const COL_TRANSMISSION = {P:"date_mm9xskr2", E:"date_mm9xq5db"};' in gabarit_suivi,
+                     "et c'est exactement celle que la page compose")
+            verifier('"Transmis — date de transmission manquante"' in gabarit_suivi
+                     and "Dossiers transmis — date de transmission manquante" in gabarit_suivi
+                     and 'ch.type = "date"' in gabarit_suivi and "if(garde !== iso) throw" in gabarit_suivi,
+                     "l'onglet Suivi a son filtre « transmis, date de transmission manquante », un champ de date "
+                     "par dossier, et relit Monday avant de dire que c'est enregistré")
             code, reponse = appeler("/api/connecteur", {"serveur": "Pennylane", "outil": "list_accounts", "entree": {}})
             verifier(code == 409 and reponse.get("code") == "jeton_absent",
                      f"Pennylane, sans jeton sur le poste, est dit sans jeton plutôt que simulé ({reponse.get('code')})")
@@ -10103,10 +10168,25 @@ def test_page_huit_onglets() -> None:
             verifier("async function boiteDuConnecteur()" in gabarit_page
                      and "le brouillon n'y est pas créé, il doit s'écrire dans" in gabarit_page,
                      "page publiée : un brouillon ne s'écrit que dans la boîte de l'adresse qui signe")
+            verifier('id="blocEtats"' not in gabarit_page and 'enTete(z, "Montant en contentieux par étape"' not in gabarit_page
+                     and "function rendreEtats(" not in gabarit_page,
+                     "le bloc « Montant en contentieux par étape » n'est plus au tableau de bord de la page")
+            onglet_dossiers = gabarit_page[gabarit_page.index("function dossiers(){"):gabarit_page.index("const lot = filtrer();")]
+            verifier("etapesPresentes().forEach" in onglet_dossiers and "Pennylane /" not in onglet_dossiers
+                     and not any(f'tuile(T, "{titre}' in gabarit_page for titre in (
+                         "Factures avec une différence", "Montants identiques", "Absentes de Pennylane")),
+                     "l'onglet Dossiers porte une vignette par étape, et plus celles du rapprochement Pennylane")
+            verifier('+" fichiers déposés"' not in gabarit_page and '" trouvées mais à vérifier",' not in gabarit_page
+                     and '"déposée, à vérifier","déposées, à vérifier"' in gabarit_page
+                     and '"trouvée, à vérifier","trouvées, à vérifier"' in gabarit_page,
+                     "onglet Pièces : sous « 4 / 12 », la ligne répartit les douze dossiers au lieu d'un second compte")
             tableau_de_bord = gabarit_page[gabarit_page.index("function bord(){"):gabarit_page.index("bordPlus();")]
-            verifier(tableau_de_bord.count("tuile(c,") == 3 and "Pennylane" not in tableau_de_bord.split("*/")[-1],
+            verifier('[["Créance totale", D, ""], ["Financement personnel", P, "P"], ["Entreprise", E, "E"]]' in tableau_de_bord
+                     and tableau_de_bord.count("tuile(c") == 1 and "Pennylane" not in tableau_de_bord.split("*/")[-1],
                      "le tableau de bord porte trois vignettes — créance totale, financement personnel, "
                      "entreprise — et plus celles du rapprochement Pennylane, qui a son onglet")
+            verifier('" dossiers · reste à payer"' in tableau_de_bord and "moins ce qui a déjà été reçu" in tableau_de_bord,
+                     "et chacune dit ce qu'elle additionne : le reste à payer, pas le total facturé")
         finally:
             serveur.shutdown()
             serveur.server_close()

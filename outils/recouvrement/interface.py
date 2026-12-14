@@ -6132,6 +6132,7 @@ function rendreBord() {
   majBandeauExport();
   if (!DOSSIERS.length) {
     $("tuilesBord").innerHTML = "";
+    $("grapheBord").hidden = false;
     $("grapheBord").innerHTML = messageVide();
     return;
   }
@@ -6165,19 +6166,9 @@ function rendreBord() {
      "sur les dossiers clôturés", ""],
     ["Durée médiane", a.duree_mediane === null ? "—" : a.duree_mediane + " j",
      "de la transmission à la clôture", ""],
-    ["Coût du recouvrement", a.cout_par_euro === null ? "—" :
-       a.cout_par_euro.toFixed(2).replace(".", ",") + " €",
-     "de frais par euro déjà recouvré", ""],
-    ["Dossiers en souffrance", a.dormants.length,
-     `sans mouvement depuis plus de ${a.seuil_dormance} jours`,
-     a.dormants.length ? "#fab219" : ""],
-    // La part, pas seulement le nombre : cinq dossiers sur cinquante-trois
-    // et cinq sur huit n'appellent pas la même décision.
-    ["Possible abandon",
-     a.part_abandon_possible === null ? "—" : a.part_abandon_possible + " %",
-     `${a.nb_abandon_possible} dossier(s) · ${euro(a.montant_abandon_possible)} `
-     + "à trancher",
-     a.nb_abandon_possible ? "#c9862a" : "", a.nb_abandon_possible ? "?" : ""],
+    // Le coût du recouvrement, les dossiers en souffrance et la part des
+    // possibles abandons ne sont plus des tuiles (demande du service,
+    // 14/12/2026) — ici comme dans la page aux huit onglets.
   ];
 
   $("tuilesBord").innerHTML = tuiles.map(([lib, val, sous, couleur, icone]) => `
@@ -6188,25 +6179,6 @@ function rendreBord() {
       <div class="sous">${sous}</div>
     </div>`).join("");
 
-  // La longueur encode le montant, pas le nombre : c'est l'enjeu financier
-  // qui décide où porter l'effort, et c'est lui que l'œil doit comparer. Le
-  // nombre de dossiers reste en étiquette, jamais encodé par la longueur.
-  const maximum = Math.max(1, ...a.par_statut.map((s) => s.montant));
-  // Chaque barre mene aux dossiers qu'elle compte : voir « 64 666 € sur 20
-  // dossiers » appelle la question « lesquels ? », et la reponse etait a
-  // reconstruire a la main, onglet par onglet, filtre par filtre.
-  const barres = a.par_statut.map((s) => `
-    <div class="rangee${s.nombre ? " menante" : ""}"
-         ${s.nombre ? `data-etat="${echapper(s.cle)}" role="button" tabindex="0"` : ""}
-         title="${echapper(s.libelle)} — ${euro(s.montant)}, ${s.nombre} dossier(s)${s.frais ? ", " + euro(s.frais) + " de frais engagés" : ""}${s.nombre ? " — cliquez pour voir ces dossiers" : ""}">
-      <div class="etiquette">${s.icone ? s.icone + " " : ""}${echapper(s.libelle)}</div>
-      <div class="piste">
-        <div class="remplissage" style="width:${(100 * s.montant / maximum).toFixed(1)}%;
-             background:${s.couleur}"></div>
-      </div>
-      <div class="valeur">${s.montant ? euro(s.montant) : "—"}<span> · ${s.nombre} dossier${s.nombre > 1 ? "s" : ""}</span></div>
-    </div>`).join("");
-
   rendreCourbe();
   rendreAnciennete();
   rendreDormants();
@@ -6214,22 +6186,11 @@ function rendreBord() {
   rendreFinancements();
   rendreEntreprises();
 
-  $("grapheBord").innerHTML = `
-    <h3>Montant en contentieux par étape</h3>
-    <p class="aide">La longueur des barres représente le montant dû ; le nombre de
-       dossiers est indiqué à côté. Les cinq étapes en cours partagent une même
-       teinte, de la plus soutenue à la plus claire ; les trois issues portent une
-       couleur d'état et une icône, la couleur seule ne les distinguant pas en
-       vision deutéranope.</p>
-    <div class="barres">${barres}</div>
-    <p class="aide">Cliquez une barre pour voir le détail de cet état.</p>
-    <div class="ancre-detail"></div>`;
-
-  $("grapheBord").querySelectorAll(".rangee.menante").forEach((rangee) => {
-    const etat = STATUTS.find((s) => s.cle === rangee.dataset.etat);
-    rendreMenante(rangee, "etat", rangee.dataset.etat,
-                  etat ? etat.libelle : rangee.dataset.etat, "grapheBord");
-  });
+  // Le bloc « Montant en contentieux par étape » n'est plus rendu (demande du
+  // service, 14/12/2026) : ni ici, ni dans la page aux huit onglets. Son
+  // cadre ne sert plus qu'au message d'un portefeuille vide.
+  $("grapheBord").innerHTML = "";
+  $("grapheBord").hidden = true;
 
   // Le detail ouvert survit au reaffichage : corriger une etape ne doit pas
   // refermer ce qu'on etait en train de lire. Il vient en dernier, tous les

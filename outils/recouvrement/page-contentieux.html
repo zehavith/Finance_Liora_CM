@@ -64,7 +64,15 @@ h2{font-size:1rem;font-weight:700;margin-bottom:10px}
 .tuile .et{font-size:.7rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mine)}
 .tuile .v{font-family:var(--chiffre);font-variant-numeric:tabular-nums;font-size:1.45rem;
   font-weight:700;margin-top:5px;letter-spacing:-.02em}
+/* Un montant ne se coupe jamais en deux lignes — « 364 239,33 » puis « € » : il rétrécit juste ce
+   qu'il faut pour tenir dans sa vignette. --car est le nombre de caractères de la valeur. */
+@supports (width:1cqi){
+  .tuile{container-type:inline-size}
+  .tuile .v{white-space:nowrap;font-size:min(1.45rem, calc(100cqi / (var(--car, 8) * .6)))}
+}
 .tuile .n{font-size:.76rem;color:var(--mine);margin-top:3px}
+/* Une étape se lit comme une phrase, pas comme un sigle : son libellé garde ses minuscules. */
+.tuile.etape .et{text-transform:none;letter-spacing:0;font-size:.78rem;line-height:1.3}
 .tuile.alerte{border-color:var(--rouge);background:var(--rouge-fond)}
 .tuile.alerte .v{color:var(--rouge)}
 button.tuile{font:inherit;color:inherit;text-align:left;width:100%;cursor:pointer}
@@ -280,7 +288,6 @@ td .lien{display:inline-block;margin-top:6px}
   </div>
   <div class="barres" id="blocProc"></div>
   <div class="barres" id="blocCourbe"></div>
-  <div class="barres" id="blocEtats"></div>
   <div class="barres" id="blocFin"></div>
   <div class="barres" id="blocAnc"></div>
   <div class="barres" id="blocDormants"></div>
@@ -688,6 +695,14 @@ D.forEach(d => { d.req = exigePieces(d); d.solde0 = d.solde; });
 /* Le solde de référence d'un dossier transmis : le grand livre du jour de
    l'envoi quand il a été relevé, sinon le solde connu au chargement. */
 const baseDe = d => d.base != null ? d.base : d.solde0;
+/* Transmis d'après son étape : les deux étapes « Contentieux » du financement personnel, et les
+   dossiers d'entreprise déjà au service contentieux. Sans date de transmission, un tel dossier
+   manque au suivi tant qu'elle n'est pas saisie. */
+const ETAPES_TRANSMISES = ["P_C","P_C_PETIT","E_C"];
+const transmisSansDate = lot => lot.filter(d=>ETAPES_TRANSMISES.includes(codeEtape(d)) && !d.tr);
+/* La colonne « Date transmission au service contentieux » de chacun des deux tableaux. */
+const COL_TRANSMISSION = {P:"date_mm9xskr2", E:"date_mm9xq5db"};
+const isoDuJour = () => { const n = new Date(); return n.getFullYear() + "-" + String(n.getMonth()+1).padStart(2,"0") + "-" + String(n.getDate()).padStart(2,"0"); };
 const joursDepuis = iso => Math.max(0, Math.floor((Date.now() - new Date(iso + "T00:00:00")) / 864e5));
 const GCL_LIB = {failed:"échoué", paid_out:"encaissé", confirmed:"confirmé", cancelled:"annulé",
   charged_back:"rejeté après coup", submitted:"soumis", pending_submission:"en attente"};
@@ -1187,7 +1202,7 @@ function suiviEnJson(){
 function tuile(parent,etiquette,valeur,note,alerte,action,active){
   const t = el(action ? "button" : "div","tuile"+(alerte?" alerte":""));
   t.appendChild(el("div","et",etiquette));
-  t.appendChild(el("div","v",valeur));
+  const v = el("div","v",valeur); v.style.setProperty("--car", String(Math.max(4, String(valeur).length))); t.appendChild(v);
   if(note) t.appendChild(el("div","n",note));
   if(action){
     t.type = "button"; t.setAttribute("aria-pressed", String(!!active));
@@ -1195,6 +1210,7 @@ function tuile(parent,etiquette,valeur,note,alerte,action,active){
     t.addEventListener("click", action);
   }
   parent.appendChild(t);
+  return t;
 }
 /* Une tuile mène toujours aux dossiers qu'elle compte. */
 /* Les étapes présentes, dans l'ordre du process, avec leur libellé du moment dans Monday. */
@@ -1213,6 +1229,9 @@ function majEtapes(){
     sel.value = Array.from(sel.options).some(o=>o.value === garde) ? garde : sel.options[0].value;
   });
 }
+/* Le libellé de Monday, sans sa longue entrée en matière : « Dossier à transmettre au service
+   contentieux - X » se lit « À transmettre — X ». Le reste est laissé mot pour mot. */
+const etapeCourte = nom => String(nom || "").replace(/^\s*dossiers?\s+[àa]\s+transmettre\s+au\s+service\s+contentieux\s*[-–—:]\s*/i, "À transmettre — ");
 function allerEtape(code){
   document.getElementById("q").value = ""; document.getElementById("fPer").value = ""; document.getElementById("fManque").value = "";
   document.getElementById("fEtape").value = code; dossiers(); montrer("dossiers"); scrollTo({top:0});
@@ -1231,9 +1250,12 @@ function bord(){
   const c = txt(document.getElementById("tuiles"),""); c.innerHTML="";
   /* Trois vignettes, pas davantage : le rapprochement avec Pennylane — soldes différents, factures
      introuvables — a son onglet, Comptabilité, et n'a plus sa place ici (demande du 14/12/2026). */
-  tuile(c,"Créance totale",eur(somme(D)),D.length+" dossiers",false,()=>allerDossiers("",""));
-  tuile(c,"Financement personnel",eur(somme(P)),P.length+" dossiers",false,()=>allerDossiers("P",""));
-  tuile(c,"Entreprise",eur(somme(E)),E.length+" dossiers",false,()=>allerDossiers("E",""));
+  /* Ce que ces montants additionnent se demandait : c'est le reste à payer de Monday — le montant
+     facturé moins ce qui a été reçu —, pas le total facturé. La vignette le dit, l'infobulle le chiffre. */
+  const facture = lot => lot.reduce((t,d)=>t + (d.total || 0), 0);
+  [["Créance totale", D, ""], ["Financement personnel", P, "P"], ["Entreprise", E, "E"]].forEach(([titre, lot, per])=>{
+    tuile(c, titre, eur(somme(lot)), lot.length + " dossiers · reste à payer", false, ()=>allerDossiers(per,"")).title =
+      "Reste à payer d'après Monday : " + eur(somme(lot)) + ", soit le montant facturé (" + eur(facture(lot)) + ") moins ce qui a déjà été reçu (" + eur(Math.max(0, facture(lot) - somme(lot))) + ")."; });
 
   const par = {};
   D.forEach(d=>{ (par[d.etape] = par[d.etape] || []).push(d); });
@@ -1381,14 +1403,14 @@ document.getElementById("majAnnuaire").addEventListener("click", async ()=>{
 
 /* ---------------- suivi des transmissions ---------------- */
 function suivi(){
-  const P = D.filter(d=>d.per==="P");
   const tr = D.filter(d=>d.tr), attente = D.filter(d=>!d.tr);
   const qui = d => { const t = el("td"); t.appendChild(el("div","qui",d.nom));
     t.appendChild(el("span","puce "+(d.per==="P"?"p":"e"), d.per==="P"?"Personnel":"Entreprise")); return t; };
   const mouv = d => Math.round((d.solde - baseDe(d))*100)/100;
   const encaisse = tr.filter(d=>mouv(d) < -0.5), revenu = tr.filter(d=>mouv(d) > 0.5);
   const tentes = tr.filter(d=>d.gcl && d.gcl[0] > d.tr);
-  const sansDate = P.filter(d=>codeEtape(d)==="P_C" && !d.tr);
+  const sansDate = transmisSansDate(D);
+  if(SEL_SUIVI === "sansdate" && !sansDate.length) SEL_SUIVI = "tous";
   const c = document.getElementById("tuilesSuivi"); c.innerHTML="";
   const choisir = cle => () => { SEL_SUIVI = cle; suivi(); versTable("filSuivi"); };
   tuile(c,"Dossiers transmis",String(tr.length),
@@ -1402,14 +1424,14 @@ function suivi(){
   tuile(c,"Prélèvements tentés depuis",String(tentes.length),
     tentes.length ? tentes.filter(d=>d.gcl[2]==="failed").length+" échoués" : "aucun",
     false, choisir("tentes"), SEL_SUIVI==="tentes");
-  tuile(c,"Étape Contentieux sans date",String(sansDate.length),
-    sansDate.length ? "date de transmission à saisir" : "tout est daté", sansDate.length>0,
+  tuile(c,"Transmis — date de transmission manquante",String(sansDate.length),
+    sansDate.length ? "date à saisir ici, dossier par dossier" : "tout est daté", sansDate.length>0,
     choisir("sansdate"), SEL_SUIVI==="sansdate");
   const LOTS = {tous:[tr,"Dossiers transmis au service contentieux"],
     encaisse:[encaisse,"Dossiers qui ont payé depuis la transmission"],
     revenu:[revenu,"Paiements rejetés, revenus dans la dette"],
     tentes:[tentes,"Prélèvements tentés depuis la transmission"],
-    sansdate:[sansDate,"Étape « Contentieux » sans date de transmission"]};
+    sansdate:[sansDate,"Dossiers transmis — date de transmission manquante"]};
   const lot = (LOTS[SEL_SUIVI] || LOTS.tous)[0];
   txt(document.getElementById("titreSuivi"), (LOTS[SEL_SUIVI] || LOTS.tous)[1]);
   txt(document.getElementById("compteSuivi"), lot.length + " dossiers · " + eur(somme(lot)));
@@ -1418,11 +1440,45 @@ function suivi(){
   const al = document.getElementById("alertesSuivi"); al.innerHTML="";
   if(sansDate.length){
     const n = el("div","note dur");
-    n.appendChild(el("p",null,sansDate.length+" dossiers sont à l'étape « Contentieux » mais n'ont pas de "+
-      "date de transmission dans Monday : "+sansDate.map(d=>d.nom+" ("+d.ref+")").join(", ")+
-      ". Sans date, ils n'entrent pas dans ce suivi."));
+    if(SEL_SUIVI === "sansdate")
+      n.appendChild(el("p",null,"Saisissez la date de transmission de chaque dossier dans le tableau ci-dessous, puis « Enregistrer ». "+
+        "Elle est écrite dans Monday, colonne « Date transmission au service contentieux » : elle vaut donc ici comme dans l'application, et le dossier rejoint aussitôt les dossiers transmis."));
+    else {
+      const p = el("p",null,sansDate.length+(sansDate.length > 1 ? " dossiers transmis n'ont" : " dossier transmis n'a")+" pas de date de transmission : "+
+        sansDate.map(d=>d.nom+" ("+d.ref+")").join(", ")+". Sans date, "+(sansDate.length > 1 ? "ils n'entrent" : "il n'entre")+" pas dans ce suivi. ");
+      const b2 = el("button","act","Saisir "+(sansDate.length > 1 ? "les dates" : "la date")); b2.type = "button"; b2.addEventListener("click", choisir("sansdate"));
+      p.appendChild(b2); n.appendChild(p);
+    }
     al.appendChild(n);
   }
+  /* La date se saisit dans la ligne même du dossier : un champ, un bouton, et ce que Monday en a dit. */
+  const celluleDate = d => {
+    if(d.tr) return el("td", null, jour(d.tr));
+    if(!ETAPES_TRANSMISES.includes(codeEtape(d))) return el("td","manque","à saisir");
+    const td = el("td"), ch = el("input"), bo = el("button","act","Enregistrer"), et = el("div","det");
+    ch.type = "date"; ch.max = isoDuJour(); ch.value = SAISIE_TR[d.ref] || ""; ch.setAttribute("aria-label","Date de transmission de "+d.ref);
+    ch.style.cssText = "font:inherit;font-size:.82rem;padding:5px 7px;border:1px solid var(--trait);border-radius:6px;background:var(--carte);color:var(--encre);margin-right:6px";
+    ch.addEventListener("input", ()=>{ SAISIE_TR[d.ref] = ch.value; });
+    bo.type = "button";
+    bo.addEventListener("click", async ()=>{
+      const v = ch.value;
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(v)){ txt(et, "Choisissez d'abord la date."); return; }
+      if(v > isoDuJour()){ txt(et, "Cette date est dans le futur."); return; }
+      if(!MCP){ txt(et, "Monday n'est pas joignable depuis cette vue : saisissez la date dans la ligne Monday."); return; }
+      bo.disabled = ch.disabled = true; txt(et, "Enregistrement dans Monday…");
+      try{
+        await daterTransmission(d, v); delete SAISIE_TR[d.ref];
+        dire("noteSuivi", "Date de transmission du "+jour(v)+" enregistrée dans Monday pour "+d.nom+" ("+d.ref+"). Le dossier a rejoint les dossiers transmis.", "bon");
+        VERS++; bord(); suivi(); dossiers(); pieces(); compta(); apercu();
+      }catch(x){
+        bo.disabled = ch.disabled = false;
+        txt(et, (x && x.code === "non_confirmee" ? "Monday n'a pas gardé cette date."
+          : panne(x && x.code, "Monday").replace(" Les chiffres affichés restent ceux du relevé.","").replace(" Les chiffres restent ceux du relevé.","")) +
+          " Vous pouvez la saisir dans la ligne Monday.");
+      }
+    });
+    td.appendChild(ch); td.appendChild(bo); td.appendChild(et); return td;
+  };
   const b = document.getElementById("corpsSuivi"); b.innerHTML="";
   if(!lot.length){ const r = el("tr"), t = el("td","vide","Aucun dossier dans cette sélection.");
     t.colSpan = 9; r.appendChild(t); b.appendChild(r); }
@@ -1430,7 +1486,7 @@ function suivi(){
     const r = el("tr"), m = d.tr ? mouv(d) : 0;
     r.appendChild(qui(d));
     r.appendChild(el("td","ref",d.ref));
-    r.appendChild(el("td", d.tr ? null : "manque", d.tr ? jour(d.tr) : "à saisir"));
+    r.appendChild(celluleDate(d));
     r.appendChild(el("td","n", d.tr ? String(joursDepuis(d.tr)) : "—"));
     r.appendChild(el("td","n",eur(baseDe(d))));
     r.appendChild(el("td","n",eur(d.solde)));
@@ -1451,7 +1507,7 @@ function suivi(){
   const aE = attente.filter(d=>d.per==="E").length;
   txt(document.getElementById("nbAttente"), attente.length+" dossiers, "+eur(somme(attente))+
     " — "+(attente.length-aE)+" personnel, "+aE+" entreprise. Un dossier passe dans le tableau "+
-    "du haut dès que sa « Date transmission au service contentieux » est saisie dans Monday.");
+    "du haut dès que sa « Date transmission au service contentieux » est saisie — dans Monday, ou ici pour un dossier déjà transmis.");
   const a = document.getElementById("corpsAttente"); a.innerHTML="";
   attente.slice().sort((x,y)=>y.solde-x.solde).forEach(d=>{
     const r = el("tr");
@@ -1462,6 +1518,23 @@ function suivi(){
     r.appendChild(el("td",null,prelevement(d)));
     a.appendChild(r);
   });
+}
+
+/* La date de transmission d'un dossier transmis, quand Monday ne l'a pas. C'est la seule chose que
+   la page écrive dans Monday : une colonne, une ligne, une date — relue aussitôt, pour n'afficher
+   que ce que Monday a réellement gardé. Écrite là, elle vaut pour la page comme pour l'application. */
+const SAISIE_TR = {};
+async function daterTransmission(d, iso){
+  const tableau = d.per === "P" ? TAB_PERSO : TAB_CORPO, colonne = COL_TRANSMISSION[d.per], ligne = String(d.item || "").replace(/\D/g,"");
+  if(!ligne || !colonne || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) throw {code:"tool_error"};
+  const ecrit = charge(await MCP.callTool("monday.com","all_monday_api",
+    {query:'mutation { change_simple_column_value(board_id: ' + tableau + ', item_id: ' + ligne + ', column_id: "' + colonne + '", value: "' + iso + '") { id } }', variables:"{}"}, {cache:false}));
+  if(!(ecrit.change_simple_column_value || {}).id) throw {code:"tool_error"};
+  const relu = charge(await MCP.callTool("monday.com","all_monday_api",
+    {query:'query { items(ids: [' + ligne + ']) { column_values(ids: ["' + colonne + '"]) { id text } } }', variables:"{}"}, {cache:{refresh:true}}));
+  const garde = String((((((relu.items || [])[0] || {}).column_values || [])[0] || {}).text) || "").slice(0,10);
+  if(garde !== iso) throw {code:"non_confirmee"};
+  d.tr = iso;
 }
 
 /* ---------------- dossiers ---------------- */
@@ -1501,15 +1574,16 @@ function celluleDiff(d){
 }
 function dossiers(){
   const T = document.getElementById("tuilesDossiers"); T.innerHTML = "";
-  const avecDiff = D.filter(d=>d.ecart), ident = D.filter(d=>d.pl !== null && !d.ecart), abs = D.filter(d=>d.pl === null);
-  const fm = document.getElementById("fManque");
-  const voir = v => () => { document.getElementById("q").value = ""; document.getElementById("fPer").value = "";
-    fm.value = fm.value === v ? "" : v; dossiers(); };
-  tuile(T, "Factures avec une différence Pennylane / Monday", String(avecDiff.length),
-    avecDiff.length ? eur(avecDiff.reduce((t,d)=>t+Math.abs(diffDe(d)),0)) + " d'écart cumulé" : "aucune différence",
-    avecDiff.length > 0, voir("ec"), fm.value === "ec");
-  tuile(T, "Montants identiques", String(ident.length), "Monday et Pennylane disent la même chose", false, voir("id"), fm.value === "id");
-  tuile(T, "Absentes de Pennylane", String(abs.length), "montant Monday seul, non vérifiable", false, voir("pl"), fm.value === "pl");
+  /* Une vignette par étape du process, dans son ordre : elle compte ses dossiers et, d'un clic, les
+     montre — c'est le filtre « Toutes les étapes », posé en vignettes (demande du 14/12/2026). Le
+     rapprochement avec Pennylane n'a plus de vignette ici : il a son onglet, Comptabilité. */
+  const fe = document.getElementById("fEtape");
+  etapesPresentes().forEach(e=>{
+    const t = tuile(T, etapeCourte(e.nom), String(e.lot.length), eur(somme(e.lot)) + " restant à payer", false,
+      ()=>{ ["q","fPer","fManque"].forEach(id=>{ document.getElementById(id).value = ""; });
+        fe.value = fe.value === e.code ? "" : e.code; dossiers(); }, fe.value === e.code);
+    t.classList.add("etape"); t.title = e.nom;
+  });
   const lot = filtrer();
   compteDossiers(); majBoutonEtats(); if(!document.getElementById("pEtats").hidden) remplirEtats();
   choisirVue(VUE_DOSSIERS); grille();
@@ -1572,7 +1646,7 @@ const quiRef = d => { const f = document.createDocumentFragment(); f.appendChild
 function rendreProcedure(A){
   const z = document.getElementById("blocProc");
   enTete(z, "Suivi de la procédure", "Ces chiffres viennent des états, des dates et des frais saisis dans l'onglet Dossiers, vue « État des dossiers ». Tant que rien n'est saisi, l'état est celui que Monday permet de déduire.");
-  const b = tableDe(z, ["Indicateur", ">Valeur", "Précision"]), deb = nbDebiteurs(), dorm = dormants().length;
+  const b = tableDe(z, ["Indicateur", ">Valeur", "Précision"]), deb = nbDebiteurs();
   const ligne = (nom, valeur, precision, alerte) => { const r = el("tr"); cell(r, nom); const v = cell(r, valeur, "n"); if(alerte) v.classList.add("manque"); cell(r, precision, "det"); b.appendChild(r); };
   ligne("Dossiers suivis", String(A.nb), "dont " + A.nbCours + " en cours" + (deb !== A.nb ? " · " + pluriel(deb, "débiteur") + " : plusieurs factures d'un même débiteur comptent chacune pour un dossier" : ""));
   ligne("Montant en contentieux", euro0(A.mCours), A.mSuspens ? "dossiers non clôturés, dont " + euro0(A.mSuspens) + " en possible abandon" : "dossiers non clôturés");
@@ -1583,9 +1657,8 @@ function rendreProcedure(A){
   ligne("Déjà encaissé", euro0(A.mRecu), A.nbPartiels + " dossier(s) ont reçu un paiement partiel (montant facturé moins reste à payer)");
   ligne("Taux de réussite", A.taux == null ? "—" : A.taux + " %", "sur les dossiers clôturés");
   ligne("Durée médiane", A.dureeMediane == null ? "—" : A.dureeMediane + " j", "de la transmission à la clôture");
-  ligne("Coût du recouvrement", A.cout == null ? "—" : A.cout.toFixed(2).replace(".", ",") + " €", "de frais par euro déjà recouvré");
-  ligne("Dossiers en souffrance", String(dorm), "sans mouvement depuis plus de " + SEUIL_DORMANCE + " jours", dorm > 0);
-  ligne("? Possible abandon", A.partSuspens == null ? "—" : A.partSuspens + " %", A.nbSuspens + " dossier(s) · " + euro0(A.mSuspens) + " à trancher", A.nbSuspens > 0);
+  /* Coût du recouvrement, dossiers en souffrance et part des possibles abandons ne sont plus
+     des lignes de ce tableau (demande du 14/12/2026). */
 }
 
 /* ---- avancement du portefeuille : aire empilée, une bande par étape ---- */
@@ -1636,22 +1709,13 @@ function rendreCourbe(){
   z.appendChild(det);
 }
 
-/* ---- les quatre tableaux cliquables et leur panneau de détail ---- */
+/* ---- les tableaux cliquables et leur panneau de détail ---- */
 let DETAIL = null; const PANNEAU = el("div","detailG");
 const DETAILS = {
-  etat:{bloc:"blocEtats", filtre:(d,v)=>I(d).statut === v, titre:v=>pastille(STATUT[v])},
   anciennete:{bloc:"blocAnc", filtre:(d,v)=>!I(d).clos && I(d).tranche.cle === v, titre:v=>(TRANCHES.find(t=>t.cle === v) || TRANCHE_INCONNUE).lib},
   financement:{bloc:"blocFin", filtre:(d,v)=>I(d).fin === v, titre:v=>v === "entreprise" ? "Entreprise" : "Financement personnel"} };
 function montrerDetail(genre, cle){ DETAIL = (DETAIL && DETAIL.genre === genre && DETAIL.cle === cle) ? null : {genre, cle}; bordPlus(); }
 const estOuvert = (genre, cle) => !!(DETAIL && DETAIL.genre === genre && DETAIL.cle === cle);
-function rendreEtats(){
-  const z = document.getElementById("blocEtats"), P = parStatut(), max = Math.max.apply(null, P.map(p=>p.montant).concat([1]));
-  enTete(z, "Montant en contentieux par étape", "La longueur des barres représente le montant dû ; le nombre de dossiers est indiqué à côté. Les cinq étapes en cours partagent une même teinte, de la plus soutenue à la plus claire ; les issues portent une couleur d'état et une icône, la couleur seule ne les distinguant pas pour tous les yeux.");
-  P.forEach(p=>rangBarre(z, pastille(p.s), 100 * p.montant / max, p.s.teinte, p.montant ? euro0(p.montant) : "—", " · " + pluriel(p.nombre, "dossier"),
-    p.nombre ? ()=>montrerDetail("etat", p.s.cle) : null,
-    p.s.lib + " — " + euro0(p.montant) + ", " + pluriel(p.nombre, "dossier") + (p.frais ? ", " + euro0(p.frais) + " de frais engagés" : "") + (p.nombre ? " — cliquez pour voir ces dossiers" : ""), estOuvert("etat", p.s.cle)));
-  z.appendChild(el("p","aide","Cliquez une barre pour voir le détail de cet état.")); ancre(z);
-}
 function rendreFinancements(){
   const z = document.getElementById("blocFin"), F = parFinancement(), total = F.reduce((t,f)=>t + f.montant, 0);
   enTete(z, "Entreprise et financement personnel", "Les deux portefeuilles se transmettent à deux responsables différents. Le type vient du tableau Monday où la facture est rangée ; il se corrige dossier par dossier dans le parcours du dossier, onglet Dossiers.");
@@ -1744,9 +1808,6 @@ function rendreDetail(){
   const pied = el("div","outils"); pied.style.margin = "12px 0 0";
   const bx = el("button","act","Exporter ce tableau"); bx.addEventListener("click", ()=>exporterListe(lot, typeof t === "string" ? t : STATUT[DETAIL.cle].lib));
   pied.appendChild(bx);
-  if(DETAIL.genre === "etat"){ const bo = el("button","act","Ouvrir ces dossiers dans la liste"); const cle = DETAIL.cle;
-    bo.addEventListener("click", ()=>{ ETATS_CHOISIS.clear(); ETATS_CHOISIS.add(cle); ["q","fPer","fEtape","fManque"].forEach(id=>{ document.getElementById(id).value = ""; });
-      montrerDocs(false); choisirVue("suivi"); dossiers(); montrer("dossiers"); scrollTo({top:0}); }); pied.appendChild(bo); }
   const bf = el("button","act","Fermer"); bf.addEventListener("click", ()=>{ DETAIL = null; bordPlus(); }); pied.appendChild(bf);
   PANNEAU.appendChild(pied);
 }
@@ -1762,7 +1823,8 @@ async function completerDepuisMonday(d, bouton){
 }
 function bordPlus(sansDetail){
   const A = agreger();
-  rendreProcedure(A); rendreCourbe(); rendreEtats(); rendreFinancements(); rendreAnciennete(); rendreDormants(A); rendreSolidite();
+  /* Le bloc « Montant en contentieux par étape » n'est plus rendu (demande du 14/12/2026). */
+  rendreProcedure(A); rendreCourbe(); rendreFinancements(); rendreAnciennete(); rendreDormants(A); rendreSolidite();
   if(sansDetail){ if(DETAIL){ const a = document.querySelector("#" + DETAILS[DETAIL.genre].bloc + " .ancre-detail"); if(a) a.appendChild(PANNEAU); } }
   else rendreDetail();
 }
@@ -1976,23 +2038,36 @@ function pieces(){
   tuile(c,"Dossiers exigeant les pièces",String(exige.length),
     eur(somme(exige))+" de créance");
   const selP = cle => () => { SEL_PIECES = SEL_PIECES === cle ? "" : cle; pieces(); versTable("nbExige"); };
-  const nPd = exige.filter(pdOk).length;
+  const nPd = exige.filter(d=>pandaDe(d) === "conforme").length;
   const nFac = exige.filter(d=>d.fac).length;
+  /* Le grand chiffre compte ce qui est acquis, sur les dossiers qui exigent les pièces ; la ligne
+     du dessous répartit TOUS ces dossiers, pour que les trois nombres fassent le total. « 4 / 12 »
+     au-dessus de « 10 fichiers déposés » se lisait comme une contradiction. */
+  const part = (n, un, plusieurs) => n ? n + " " + (n > 1 ? plusieurs : un) : "";
+  const reparti = morceaux => morceaux.filter(Boolean).join(" · ");
   tuile(c,"Facture PDF",nFac+" / "+exige.length,
     "la facture déposée dans Monday", nFac<exige.length, selP("fac"), SEL_PIECES==="fac");
+  const convAV = exige.filter(d=>!convOui(d) && d.convf).length, convSans = exige.length - nConv - convAV;
   tuile(c,"Convention signée",nConv+" / "+exige.length,
-    exige.filter(d=>d.convf).length+" fichiers déposés", nConv<exige.length, selP("conv"), SEL_PIECES==="conv");
+    reparti([part(nConv,"confirmée","confirmées") || "aucune confirmée", part(convAV,"déposée, à vérifier","déposées, à vérifier"), part(convSans,"sans fichier","sans fichier")]),
+    nConv<exige.length, selP("conv"), SEL_PIECES==="conv").title =
+    "Sur les " + exige.length + " dossiers qui exigent les pièces. Confirmée : la colonne « Convention signée » de Monday dit oui. Déposée, à vérifier : le fichier est dans Monday, mais un contrôle n'a pas passé (le plus souvent, le montant de la convention n'est pas celui de la facture). Sans fichier : aucune convention dans Monday.";
+  const pdAV = exige.filter(d=>pandaDe(d) === "averifier").length, pdSans = exige.length - nPd - pdAV;
   tuile(c,"Convention vérifiée dans PandaDoc",nPd+" / "+exige.length,
-    exige.filter(d=>d.pd && d.pd.etat !== "verifiee" && d.pd.etat !== "introuvable").length + " trouvées mais à vérifier",
-    nPd<exige.length, selP("pd"), SEL_PIECES==="pd");
+    reparti([part(nPd,"conforme","conformes") || "aucune conforme", part(pdAV,"trouvée, à vérifier","trouvées, à vérifier"), part(pdSans,"non trouvée","non trouvées")]),
+    nPd<exige.length, selP("pd"), SEL_PIECES==="pd").title =
+    "Sur les " + exige.length + " dossiers qui exigent les pièces. Conforme : la convention trouvée dans PandaDoc est signée, au nom de la bonne personne, du même montant que la facture et pour la même formation. Trouvée, à vérifier : elle existe et elle est signée, mais un de ces points diffère. Non trouvée : rien à ce nom dans PandaDoc.";
+  const dipAV = exige.filter(d=>d.dip!=="oui" && d.dipf).length, dipSans = exige.length - nDip - dipAV;
   tuile(c,"Diplôme reçu",nDip+" / "+exige.length,
-    exige.filter(d=>d.dipf).length+" fichiers déposés", nDip<exige.length, selP("dip"), SEL_PIECES==="dip");
+    reparti([part(nDip,"reçu","reçus") || "aucun reçu", part(dipAV,"fichier déposé, à confirmer","fichiers déposés, à confirmer"), part(dipSans,"sans fichier","sans fichier")]),
+    nDip<exige.length, selP("dip"), SEL_PIECES==="dip").title =
+    "Sur les " + exige.length + " dossiers qui exigent les pièces. Reçu : la colonne « Diplôme reçu » de Monday dit oui. Fichier déposé, à confirmer : un diplôme est dans Monday mais la colonne ne dit pas encore oui. Sans fichier : aucun diplôme dans Monday.";
   tuile(c,"Relevé comptable",nRel+" / "+exige.length,
     exige.filter(d=>d.rel).length + " dans Monday, " + exige.filter(d=>!d.rel && RELEVES[d.ref]).length + " créés depuis Pennylane",
     nRel<exige.length, selP("rel"), SEL_PIECES==="rel");
   tuile(c,"Absence justifiée",String(justifie.length),
     "dossiers sous 4 000 € — pièces non exigées", false, ()=>allerDossiers("P",""));
-  const MANQ = {pd:d=>!pdOk(d), fac:d=>!d.fac, conv:d=>!convOui(d), dip:d=>d.dip!=="oui", rel:d=>!d.rel && !RELEVES[d.ref]};
+  const MANQ = {pd:d=>pandaDe(d) !== "conforme", fac:d=>!d.fac, conv:d=>!convOui(d), dip:d=>d.dip!=="oui", rel:d=>!d.rel && !RELEVES[d.ref]};
   const montres = SEL_PIECES ? exige.filter(MANQ[SEL_PIECES]) : exige;
 
   const b = document.getElementById("corpsPieces"); b.innerHTML="";
@@ -2080,9 +2155,21 @@ try{ const p = JSON.parse(localStorage.getItem(CLE_PD) || "null");
      if(p && typeof p === "object") D.forEach(d=>{ if(p[d.ref]) d.pd = p[d.ref]; }); }catch(_){}
 function garderPanda(){ try{ const o = {}; D.forEach(d=>{ if(d.pd) o[d.ref] = d.pd; }); localStorage.setItem(CLE_PD, JSON.stringify(o)); }catch(_){} }
 const pdOk = d => !!(d.pd && d.pd.etat === "verifiee");
+/* Ce que le contrôle PandaDoc a dit de la convention d'un dossier : celui de la page quand elle l'a
+   fait, sinon celui de l'automatisation, qui l'écrit dans la colonne « Convention signée » de
+   Monday — « oui, récup automatiquement » quand tout concorde, « oui (à vérifier) » sinon. C'est
+   ce qui permet à l'application, qui ne lit pas PandaDoc, de dire la même chose que la page. */
+const pandaDe = d => (pdOk(d) || /r[ée]cup/i.test(d.conv || "")) ? "conforme"
+  : ((d.pd && d.pd.etat !== "introuvable") || /v[ée]rifier/i.test(d.conv || "")) ? "averifier" : "";
 function cellulePanda(d){
   const t = el("td"), p = d.pd;
-  if(!p){ t.className = "manque"; t.textContent = "pas cherchée"; return t; }
+  if(!p){
+    const s = pandaDe(d);
+    if(s === "conforme"){ t.appendChild(el("div","ok","conforme")); t.appendChild(el("div","det","contrôlée par l'automatisation : signée, bonne personne, même montant, même formation")); }
+    else if(s === "averifier"){ t.appendChild(el("div","manque","trouvée, à vérifier")); t.appendChild(el("div","det","déposée par l'automatisation : un point diffère, le plus souvent le montant")); }
+    else { t.className = "manque"; t.textContent = LOCAL ? "non trouvée à ce jour" : "pas cherchée"; }
+    return t;
+  }
   t.appendChild(el("div", p.etat === "verifiee" ? "ok" : "manque", PD_ETAT[p.etat] || p.etat));
   if(p.signe) t.appendChild(el("div","det","signée le " + jour(p.signe.slice(0,10))));
   if(p.formation) t.appendChild(el("div","det", p.formation + (p.montant != null ? " · " + eur(p.montant) : "")));
@@ -3666,7 +3753,7 @@ function chiffresPour(portee){
         .reduce((t,d)=>t+(baseDe(d)-d.solde),0)*100)/100,
       dette_revenue_apres_rejet_de_paiement: Math.round(lot.filter(d=>d.tr && d.solde>baseDe(d)+0.5)
         .reduce((t,d)=>t+(d.solde-baseDe(d)),0)*100)/100,
-      etape_contentieux_sans_date_de_transmission: lot.filter(d=>codeEtape(d)==="P_C" && !d.tr).length,
+      etape_contentieux_sans_date_de_transmission: transmisSansDate(lot).length,
       absents_de_pennylane: lot.filter(d=>d.pl===null).length,
       ecarts_comptables: lot.filter(d=>d.ecart).length,
       par_etape: par,
@@ -4258,7 +4345,7 @@ function syntheseParRegle(portee, d){
   if(r.ecarts_comptables) compta.push(nn(r.ecarts_comptables, "facture") + (r.ecarts_comptables > 1 ? " présentent" : " présente") + " un écart entre Monday et la comptabilité");
   if(compta.length) bloque.push(compta.join(" et ").replace(/^./, c=>c.toUpperCase()) + " : le montant est à confirmer avant l'envoi.");
   if(r.etape_contentieux_sans_date_de_transmission) bloque.push(nn(r.etape_contentieux_sans_date_de_transmission, "dossier") +
-    (r.etape_contentieux_sans_date_de_transmission > 1 ? " sont" : " est") + " à l'étape Contentieux sans date de transmission.");
+    (r.etape_contentieux_sans_date_de_transmission > 1 ? " transmis n'ont" : " transmis n'a") + " pas de date de transmission : elle se saisit dans l'onglet Suivi.");
   P.push(bloque.join(" "));
 
   const m = r.mails;
@@ -4381,7 +4468,8 @@ if(LOCAL){
     peindre(false);
     const m = el("div","note"); m.appendChild(el("p", null,
       "PandaDoc ne se lit pas depuis l'application : les conventions y arrivent par Monday. Chaque matin, l'automatisation cherche la convention signée des nouveaux dossiers et la dépose dans Monday, comme le relevé de compte ; les fichiers de Monday sont relus ici en direct."));
-    const piecesSec = document.getElementById("v-pieces"); piecesSec.insertBefore(m, piecesSec.children[1] || null); }
+    const piecesSec = document.getElementById("v-pieces"); piecesSec.insertBefore(m, piecesSec.children[1] || null);
+    const rech = document.getElementById("majPanda").closest(".outils"); if(rech) rech.hidden = true; }
   document.getElementById("noteLocale").hidden = false; document.getElementById("bReprise").hidden = true;
   /* La recherche des mails est celle de l'application : ce qui appartient à la recherche de la page publiée se retire. */
   ["outilsMailsClaude","noteBoites","viderMails","blocZip"].forEach(id=>{ document.getElementById(id).hidden = true; });

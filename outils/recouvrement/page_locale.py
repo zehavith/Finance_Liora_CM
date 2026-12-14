@@ -11,7 +11,8 @@ dans Gmail.
 
 Ce que l'application apporte à la page :
 
-  - Monday, lu avec le jeton du poste ;
+  - Monday, lu avec le jeton du poste — et une seule écriture : la date de
+    transmission d'un dossier transmis, saisie dans l'onglet Suivi ;
   - un brouillon écrit **depuis l'adresse qui signe** : celui de
     l'application quand le dossier est constitué, sinon les PDF déposés dans
     Monday et la fiche du dossier ;
@@ -336,6 +337,34 @@ def _appel_monday(requete: str, jeton: str) -> dict:
     return charge.get("data") or {}
 
 
+# La seule écriture que la page fasse dans Monday : la date de transmission
+# d'un dossier transmis, saisie dans l'onglet Suivi quand le tableau ne l'a
+# pas. Une colonne par tableau, et rien d'autre — la requête doit avoir cette
+# forme exacte, au caractère près.
+TABLEAUX_ET_DATES = {"1909949610": "date_mm9xskr2", "1840539926": "date_mm9xq5db"}
+DATE_DE_TRANSMISSION = re.compile(
+    r'mutation \{ change_simple_column_value\(board_id: (\d+), item_id: (\d+), '
+    r'column_id: "([a-z0-9_]+)", value: "(\d{4}-\d{2}-\d{2})"\) \{ id \} \}')
+
+
+def date_de_transmission_permise(requete: str) -> bool:
+    """La requête est-elle l'écriture d'une date de transmission, et rien d'autre ?
+
+    Le tableau et la colonne doivent aller ensemble, et la date exister au
+    calendrier sans être dans le futur : on ne transmet pas un dossier demain."""
+    trouve = DATE_DE_TRANSMISSION.fullmatch(requete)
+    if not trouve:
+        return False
+    tableau, _ligne, colonne, jour = trouve.groups()
+    if TABLEAUX_ET_DATES.get(tableau) != colonne:
+        return False
+    try:
+        date = datetime.strptime(jour, "%Y-%m-%d")
+    except ValueError:
+        return False
+    return datetime(2015, 1, 1) <= date <= datetime.now()
+
+
 def _monday(outil: str, entree: dict, contexte: dict) -> dict:
     import monday as module_monday  # noqa: PLC0415
 
@@ -344,10 +373,11 @@ def _monday(outil: str, entree: dict, contexte: dict) -> dict:
     requete = str(entree.get("query") or "").strip()
     if not requete:
         raise Refus("tool_error", "Requête Monday vide.")
-    # La page lit Monday, elle n'y écrit pas : une modification demandée
-    # d'ici serait une erreur, ou pire.
-    if re.match(r"mutation\b", requete, re.IGNORECASE):
-        raise Refus("blocked_by_policy", "La page ne modifie pas Monday.")
+    # La page lit Monday. Elle n'y écrit qu'une chose, la date de transmission
+    # d'un dossier ; toute autre modification demandée d'ici serait une
+    # erreur, ou pire.
+    if re.match(r"mutation\b", requete, re.IGNORECASE) and not date_de_transmission_permise(requete):
+        raise Refus("blocked_by_policy", "La page ne modifie pas Monday, hormis la date de transmission d'un dossier.")
     jeton = module_monday.lire_jeton(contexte["jeton_monday"])
     if not jeton:
         raise Refus("jeton_absent", "Le jeton Monday n'est pas renseigné.")

@@ -190,9 +190,18 @@ jeton n'est enregistré, la page garde les valeurs du dernier relevé repris
 Monday, où l'automatisation les dépose ; les fichiers de Monday — convention,
 relevé de compte — sont relus en direct.
 
+**La date de transmission se saisit dans l'onglet Suivi.** La vignette
+« Transmis — date de transmission manquante » filtre les dossiers dont l'étape
+dit qu'ils sont transmis mais dont Monday n'a pas la date ; chacun porte alors
+un champ de date et un bouton. La date est écrite **dans Monday**, colonne
+« Date transmission au service contentieux », puis relue aussitôt : la page
+n'annonce que ce que Monday a gardé. Écrite là, elle vaut pour la page publiée
+comme pour l'application, qui n'ont pas d'autre mémoire commune.
+
 Ce qui ne change pas de main : les jetons Monday, Pennylane et Gmail restent dans
-leurs fichiers et ne sont jamais renvoyés à la page ; la page ne peut pas
-modifier Monday (une `mutation` est refusée avant de partir) ; les réglages de
+leurs fichiers et ne sont jamais renvoyés à la page ; la page ne modifie Monday
+que pour cette date — une colonne par tableau, une forme de requête fixée au
+caractère près, toute autre `mutation` est refusée avant de partir ; les réglages de
 transmission saisis dans la page sont ceux de l'application, pas une copie.
 `donnees-page.json` et `page-memoire.json` (ce que la page retient d'une
 ouverture à l'autre, le navigateur ne pouvant pas le garder d'un port à
@@ -558,20 +567,42 @@ jamais, et le bandeau s'efface quand il n'y a plus rien à refaire.
 
 ### Les indicateurs du tableau de bord
 
-Neuf tuiles : dossiers suivis, montant en contentieux, frais engagés,
-recouvré, perdu, taux de réussite, durée médiane, **coût du recouvrement** et
-**dossiers en souffrance**.
+Neuf indicateurs : dossiers suivis, montant en contentieux, transmis au
+contentieux, frais engagés, recouvré, perdu, déjà encaissé, taux de réussite
+et durée médiane. Ce sont les tuiles de l'écran d'origine, et les lignes du
+« Suivi de la procédure » dans la page aux huit onglets.
 
-Trois précisions de méthode, parce qu'elles changent la lecture :
+Le **coût du recouvrement**, les **dossiers en souffrance** et la part des
+**possibles abandons** n'y figurent plus, à la demande du service (14/12/2026).
+Les listes, elles, restent où elles étaient : les dossiers en souffrance et les
+dossiers à trancher ont toujours leur bloc et leur export.
+
+Dans la page aux huit onglets, les vignettes du haut sont trois — créance
+totale, financement personnel, entreprise — et additionnent le **reste à
+payer** de Monday (le montant facturé moins ce qui a été reçu), pas le total
+facturé. Le rapprochement avec Pennylane n'a plus de vignette au tableau de
+bord ni dans l'onglet Dossiers : il a son onglet, Comptabilité. L'onglet
+Dossiers porte à la place **une vignette par étape** du process, qui compte
+ses dossiers et les montre d'un clic.
+
+Le bloc **« Montant en contentieux par étape »** est retiré du tableau de bord,
+dans la page comme dans l'écran d'origine (14/12/2026).
+
+Dans l'onglet Pièces, le grand chiffre d'une vignette (« 4 / 12 ») compte ce
+qui est acquis sur les dossiers qui exigent les pièces, et la ligne du dessous
+**répartit ces mêmes dossiers** — « 4 confirmées · 6 déposées, à vérifier ·
+2 sans fichier » — au lieu de donner un second compte qui semblait le
+contredire. La vignette « Convention vérifiée dans PandaDoc » se lit aussi
+dans l'application, qui ne lit pas PandaDoc : elle reprend ce que
+l'automatisation a écrit dans la colonne « Convention signée » de Monday.
+
+Deux précisions de méthode, parce qu'elles changent la lecture :
 
 - le **taux de réussite** ne porte que sur les dossiers clôturés ; le calculer
   sur l'ensemble ferait passer pour des échecs ceux qui sont simplement encore
   en cours ;
 - la durée est une **médiane**, non une moyenne : un dossier bloqué deux ans en
-  attente d'audience rendrait la moyenne inutilisable ;
-- le **coût du recouvrement** rapporte les frais engagés sur *tout* le
-  portefeuille aux montants *déjà* recouvrés. Il dit ce que le recouvrement a
-  coûté à ce jour ; il ne prédit pas ce que coûtera un dossier encore ouvert.
+  attente d'audience rendrait la moyenne inutilisable.
 
 ### L'ancienneté des créances
 
