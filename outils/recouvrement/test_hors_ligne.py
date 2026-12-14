@@ -10219,6 +10219,37 @@ def test_page_huit_onglets() -> None:
                      and 'el("td","n manque","introuvable")' in onglet_compta
                      and 'id="titreCompta"' in gabarit_page,
                      "onglet Comptabilité : la vignette « Introuvables » liste ses factures dans l'onglet même")
+            # Dossier complet / à compléter (14/12/2026) : pièces, coordonnées, relevé des mails et
+            # note de synthèse à jour ; et le menu de l'onglet Synthèse filtre la liste des notes.
+            regle = gabarit_page[gabarit_page.index("function aCompleter(d){"):gabarit_page.index("function corpsBrouillon(d){")]
+            verifier('const m = manquesDe(d).slice();' in regle and 'if(!a.a_index) m.push("relevé des mails");' in regle
+                     and 'if(!a.a_synthese) m.push("note de synthèse");' in regle
+                     and 'else if(a.note_perimee) m.push("note de synthèse à réécrire");' in regle
+                     and 'puce(manques.length ? "Dossier à compléter" : "Dossier complet", manques.length ? "r" : "e")' in regle
+                     and 'if(m==="complet" && aCompleter(d).length) return false;' in gabarit_page
+                     and 'lot = D.filter(d=>aCompleter(d).length);' in gabarit_page,
+                     "chaque dossier porte « Dossier complet » en vert ou « Dossier à compléter », selon une seule règle")
+            verifier('dansPortee = new Set(chiffresPour(portee).lot);' in gabarit_page
+                     and 'document.getElementById("sPortee").addEventListener("change", ()=>{' in gabarit_page,
+                     "onglet Synthèse : changer la portée filtre la liste des notes et refait la synthèse")
+            # L'étape « Contentieux - Dossier moins de 4000€ » (libellé renommé dans Monday) reste une
+            # étape contentieux : elle n'est pas confondue avec « à transmettre - moins de 4000€ ».
+            import subprocess as _sp  # noqa: PLC0415
+            corps_code = gabarit_page[gabarit_page.index("function codeEtape(d){"):gabarit_page.index("const ORDRE_ETAPES")]
+            essai_code = corps_code + """
+const cas = [["P","Contentieux - Dossier moins de 4000€ / Financement personnel","P_C_PETIT"],
+  ["P","Contentieux - Dossier - de 4000€","P_C_PETIT"],
+  ["P","Dossier à transmettre au service contentieux - Dossier moins de 4000€ ou probleme divers  / Financement personnel","P_AT_PETIT"],
+  ["P","Dossier à transmettre au service contentieux - Financement personnel","P_AT"],
+  ["P","Contentieux - Financement personnel","P_C"],
+  ["E","Dossier à transmettre au service contentieux - Corporate","E_AT"]];
+console.log(JSON.stringify(cas.map(([per, etape, attendu]) => codeEtape({per, etape}) === attendu)));"""
+            try:
+                sortie = _sp.run(["node", "-e", essai_code], capture_output=True, text=True, timeout=30).stdout.strip()
+                verifier(sortie == json.dumps([True] * 6).replace(" ", ""),
+                         f"les étapes se reconnaissent, libellé renommé compris ({sortie})")
+            except FileNotFoundError:
+                print("  (node absent : reconnaissance des étapes non exécutée)")
             tableau_de_bord = gabarit_page[gabarit_page.index("function bord(){"):gabarit_page.index("bordPlus();")]
             verifier('[["Créance totale", D, ""], ["Financement personnel", P, "P"], ["Entreprise", E, "E"]]' in tableau_de_bord
                      and tableau_de_bord.count("tuile(c") == 1 and "Pennylane" not in tableau_de_bord.split("*/")[-1],

@@ -367,7 +367,7 @@ td .lien{display:inline-block;margin-top:6px}
       <option value="ec">Différence Pennylane / Monday</option>
       <option value="id">Montants identiques</option>
       <option value="complet">Dossiers complets</option>
-      <option value="incomplet">Dossiers incomplets</option>
+      <option value="incomplet">Dossiers à compléter</option>
     </select>
     <span class="volet" id="voletEtats"><button class="act" id="bEtats" type="button" aria-expanded="false" aria-controls="pEtats"
       title="N'afficher que les dossiers dans ces états. Plusieurs états peuvent être cochés.">Tous les états ▾</button>
@@ -559,7 +559,7 @@ td .lien{display:inline-block;margin-top:6px}
       <option value="P">Financement personnel</option>
       <option value="E">Entreprise</option>
       <option value="ec">Les écarts comptables</option>
-      <option value="manque">Les dossiers incomplets</option>
+      <option value="manque">Les dossiers à compléter</option>
     </select>
     <button class="act fort" id="ecrire">Rédiger la synthèse</button>
     <button class="act" id="copier">Copier</button>
@@ -682,10 +682,11 @@ function codeEtape(d){
   const t = String(d.etape||"").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"");
   const aTransmettre = t.includes("transmettre") || t.includes("faire passer");
   if(d.per === "E") return aTransmettre ? "E_AT" : "E_C";
-  if(t.includes("moins de 4000")) return "P_AT_PETIT";
-  if(aTransmettre) return "P_AT";
-  if(t.includes("de 4000")) return "P_C_PETIT";
-  return "P_C";
+  /* « - de 4000 € » est devenu « moins de 4000 € » sur l'étape contentieux aussi (Monday, 14/12/2026) :
+     le seuil ne dit plus de quel côté de la transmission on est, seul « à transmettre » le dit. */
+  const petit = t.includes("de 4000");
+  if(aTransmettre) return petit ? "P_AT_PETIT" : "P_AT";
+  return petit ? "P_C_PETIT" : "P_C";
 }
 const ORDRE_ETAPES = ["P_AT","P_AT_PETIT","E_AT","P_C_PETIT","P_C","E_C"];
 /* « oui » et « oui, récup automatiquement » valent une convention acquise ;
@@ -1564,8 +1565,8 @@ function filtrer(){
     if(m==="pl" && d.pl!==null) return false;
     if(m==="ec" && !d.ecart) return false;
     if(m==="id" && (d.pl===null || d.ecart)) return false;
-    if(m==="complet" && manquesDe(d).length) return false;
-    if(m==="incomplet" && !manquesDe(d).length) return false;
+    if(m==="complet" && aCompleter(d).length) return false;
+    if(m==="incomplet" && !aCompleter(d).length) return false;
     if(!q) return true;
     return (d.nom+" "+d.ref+" "+d.com+" "+d.mail+" "+d.qual+" "+I(d).noteTxt+" "+I(d).contexte).toLowerCase().includes(q);
   });
@@ -1605,8 +1606,9 @@ function dossiers(){
     t1.appendChild(el("div","qui",d.nom));
     t1.appendChild(el("span","puce "+(d.per==="P"?"p":"e"),
       d.per==="P"?"Personnel":"Entreprise"));
-    const mq = manquesDe(d);
-    t1.appendChild(el("div","det " + (mq.length ? "manque" : "ok"), mq.length ? "manque : " + mq.join(", ") : "dossier complet"));
+    const mq = aCompleter(d);
+    t1.appendChild(document.createTextNode(" ")); t1.appendChild(marqueComplet(mq));
+    if(mq.length) t1.appendChild(el("div","det manque","manque : " + mq.join(", ")));
     if(d.com) t1.appendChild(el("div","det",d.com));
     r.appendChild(t1);
     r.appendChild(el("td","ref",d.ref));
@@ -2967,6 +2969,26 @@ function manquesDe(d){
   }
   return m;
 }
+/* Dossier complet (demande du 14/12/2026) : toutes les pièces et coordonnées (manquesDe), plus ce que
+   l'application constitue sur le poste — le relevé des mails (index du dossier) et la note de synthèse,
+   écrite et à jour. La page publiée ne voit pas les notes du poste : elle exige les mails relevés. */
+function aCompleter(d){
+  const m = manquesDe(d).slice();
+  if(LOCAL){
+    const a = d.app;
+    if(!a) m.push("dossier pas encore constitué (mails, note de synthèse)");
+    else {
+      if(!a.a_index) m.push("relevé des mails");
+      if(!a.a_synthese) m.push("note de synthèse");
+      else if(a.note_perimee) m.push("note de synthèse à réécrire");
+    }
+  } else if(etatMail(d) === "non") m.push("mails pas encore relevés");
+  return m;
+}
+/* La mention posée à côté du dossier : verte quand rien ne manque. */
+function marqueComplet(manques){
+  return puce(manques.length ? "Dossier à compléter" : "Dossier complet", manques.length ? "r" : "e");
+}
 function corpsBrouillon(d){
   const e = M[d.ref], R = RELEVES[d.ref], mq = manquesDe(d), L = [];
   const f = v => nomFichier(String(v||"").split(/,\s*(?=https?:)/)[0]);
@@ -3749,7 +3771,7 @@ function chiffresPour(portee){
   if(portee==="P"||portee==="E") lot = D.filter(d=>d.per===portee);
   else if(portee.startsWith("et:")) lot = D.filter(d=>codeEtape(d) === portee.slice(3));
   else if(portee==="ec") lot = D.filter(d=>d.ecart);
-  else if(portee==="manque") lot = D.filter(d=>!d.tel || !d.adr || (d.req && !convOui(d)));
+  else if(portee==="manque") lot = D.filter(d=>aCompleter(d).length);
   const par = {};
   lot.forEach(d=>{ par[d.etape] = (par[d.etape]||0) + 1; });
   const exige = lot.filter(d=>d.req);
@@ -3839,6 +3861,15 @@ async function ecrireSynthese(){
   }finally{ b.disabled = false; }
 }
 document.getElementById("ecrire").addEventListener("click", ecrireSynthese);
+/* Changer la portée change ce qui est montré tout de suite : la liste des notes, et la synthèse quand
+   elle s'écrit par règle (instantané). Rédigée par Claude, elle attend le bouton. */
+document.getElementById("sPortee").addEventListener("change", ()=>{
+  notesAppli();
+  if(!SAMPLE){ ecrireSynthese(); return; }
+  const n = chiffresPour(document.getElementById("sPortee").value).lot.length, zone = document.getElementById("texteSynth");
+  zone.innerHTML = ""; zone.appendChild(el("span","vide", n + (n > 1 ? " dossiers" : " dossier") + " dans cette portée : « Rédiger la synthèse » pour les résumer."));
+  txt(document.getElementById("etatSynth"), "");
+});
 document.getElementById("copier").addEventListener("click", async ()=>{
   const t = document.getElementById("texteSynth").textContent;
   try{ await navigator.clipboard.writeText(t);
@@ -4312,10 +4343,17 @@ function notesAppli(){
     (sans ? ", dont " + sans + " sans note" : "") + (perimees ? ", " + perimees + " note" + (perimees > 1 ? "s" : "") + " à réécrire" : "") + "." +
     (restent ? " " + restent + " facture" + (restent > 1 ? "s n'ont" : " n'a") + " pas encore de dossier : « Constituer les dossiers manquants »." : ""));
   const b = document.getElementById("corpsNotes"); b.innerHTML = "";
-  const lot = tous.filter(a=>!q || (a.nom + " " + a.reference + " " + (a.factures||"")).toLowerCase().includes(q));
+  /* Le menu de l'onglet choisit aussi les notes listées (« ça ne filtre pas », 14/12/2026) : un dossier
+     y figure dès qu'une de ses factures est dans la portée choisie. */
+  const portee = document.getElementById("sPortee").value, dansPortee = new Set(chiffresPour(portee).lot);
+  const lot = tous.filter(a=>D.some(d=>d.app === a && dansPortee.has(d)))
+    .filter(a=>!q || (a.nom + " " + a.reference + " " + (a.factures||"")).toLowerCase().includes(q));
+  if(portee !== "tout") document.getElementById("sousNotes").appendChild(document.createTextNode(" " + lot.length + " dans la portée choisie."));
   lot.forEach(a=>{
     const d = D.find(x=>x.app === a); if(!d) return;
-    const r = el("tr"), tn = el("td"); tn.appendChild(el("div","qui", a.nom || d.nom)); r.appendChild(tn);
+    const mq = [...new Set(D.filter(x=>x.app === a).flatMap(aCompleter))];
+    const r = el("tr"), tn = el("td"); tn.appendChild(el("div","qui", a.nom || d.nom)); tn.appendChild(marqueComplet(mq));
+    if(mq.length) tn.appendChild(el("div","det manque","manque : " + mq.join(", "))); r.appendChild(tn);
     r.appendChild(el("td","ref", facturesDe(a).join(", ") || a.reference));
     r.appendChild(el("td","n", String(Number(a.nb_mails)||0)));
     const te = el("td"), ps = el("div","puces");
@@ -4330,7 +4368,7 @@ function notesAppli(){
     const bd = el("button","act","Répertoire"); bd.addEventListener("click", ()=>LOCAL.appel("/api/ouvrir", {chemin:a.repertoire}).catch(x=>dire("noteNotes", (x && x.message) || "Le répertoire n'a pas pu être ouvert.", "dur")));
     g.appendChild(bo); g.appendChild(br); g.appendChild(bd); ta.appendChild(g); r.appendChild(ta); b.appendChild(r);
   });
-  if(!lot.length){ const r = el("tr"), c = el("td","vide", tous.length ? "Aucun dossier ne correspond à cette recherche." :
+  if(!lot.length){ const r = el("tr"), c = el("td","vide", tous.length ? "Aucun dossier constitué ne correspond à cette portée ou à cette recherche." :
     "Aucun dossier constitué pour l'instant : lancez la recherche des mails de l'application."); c.colSpan = 5; r.appendChild(c); b.appendChild(r); }
 }
 

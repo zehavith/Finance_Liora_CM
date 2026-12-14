@@ -612,6 +612,13 @@ Dans l'onglet Comptabilité, les quatre vignettes filtrent le tableau **sur
 place** : « Introuvables » y liste ses factures (reste à payer de Monday,
 « introuvable » côté Pennylane) au lieu d'envoyer vers l'onglet Dossiers.
 
+Chaque dossier porte la mention **« Dossier complet »** (en vert) ou
+**« Dossier à compléter »**, avec ce qui manque : coordonnées, pièces exigées,
+et dans l'application le relevé des mails et la note de synthèse à jour. Le
+filtre « Dossiers complets / à compléter » de l'onglet Dossiers et la portée
+« Les dossiers à compléter » de la synthèse suivent la même règle. Dans
+l'onglet Synthèse, le menu de portée filtre aussi la liste des notes.
+
 Deux précisions de méthode, parce qu'elles changent la lecture :
 
 - le **taux de réussite** ne porte que sur les dossiers clôturés ; le calculer
