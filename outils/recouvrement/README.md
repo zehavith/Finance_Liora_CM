@@ -590,7 +590,7 @@ dans la page comme dans l'écran d'origine (14/12/2026).
 
 Dans l'onglet Pièces, le grand chiffre d'une vignette (« 4 / 12 ») compte ce
 qui est acquis sur les dossiers qui exigent les pièces, et la ligne du dessous
-**répartit ces mêmes dossiers** — « 4 confirmées · 6 déposées, à vérifier ·
+**répartit ces mêmes dossiers** — « 4 confirmées · 6 (à vérifier) ·
 2 sans fichier » — au lieu de donner un second compte qui semblait le
 contredire. La vignette « Convention vérifiée dans PandaDoc » se lit aussi
 dans l'application, qui ne lit pas PandaDoc : elle reprend ce que

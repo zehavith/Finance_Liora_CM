@@ -10177,8 +10177,7 @@ def test_page_huit_onglets() -> None:
                          "Factures avec une différence", "Montants identiques", "Absentes de Pennylane")),
                      "l'onglet Dossiers porte une vignette par étape, et plus celles du rapprochement Pennylane")
             verifier('+" fichiers déposés"' not in gabarit_page and '" trouvées mais à vérifier",' not in gabarit_page
-                     and '"déposée, à vérifier","déposées, à vérifier"' in gabarit_page
-                     and '"trouvée, à vérifier","trouvées, à vérifier"' in gabarit_page,
+                     and gabarit_page.count('"(à vérifier)","(à vérifier)"') == 3,
                      "onglet Pièces : sous « 4 / 12 », la ligne répartit les douze dossiers au lieu d'un second compte")
             tableau_de_bord = gabarit_page[gabarit_page.index("function bord(){"):gabarit_page.index("bordPlus();")]
             verifier('[["Créance totale", D, ""], ["Financement personnel", P, "P"], ["Entreprise", E, "E"]]' in tableau_de_bord

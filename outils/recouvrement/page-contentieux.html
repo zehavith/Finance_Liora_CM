@@ -2049,19 +2049,19 @@ function pieces(){
     "la facture déposée dans Monday", nFac<exige.length, selP("fac"), SEL_PIECES==="fac");
   const convAV = exige.filter(d=>!convOui(d) && d.convf).length, convSans = exige.length - nConv - convAV;
   tuile(c,"Convention signée",nConv+" / "+exige.length,
-    reparti([part(nConv,"confirmée","confirmées") || "aucune confirmée", part(convAV,"déposée, à vérifier","déposées, à vérifier"), part(convSans,"sans fichier","sans fichier")]),
+    reparti([part(nConv,"confirmée","confirmées") || "aucune confirmée", part(convAV,"(à vérifier)","(à vérifier)"), part(convSans,"sans fichier","sans fichier")]),
     nConv<exige.length, selP("conv"), SEL_PIECES==="conv").title =
-    "Sur les " + exige.length + " dossiers qui exigent les pièces. Confirmée : la colonne « Convention signée » de Monday dit oui. Déposée, à vérifier : le fichier est dans Monday, mais un contrôle n'a pas passé (le plus souvent, le montant de la convention n'est pas celui de la facture). Sans fichier : aucune convention dans Monday.";
+    "Sur les " + exige.length + " dossiers qui exigent les pièces. Confirmée : la colonne « Convention signée » de Monday dit oui. À vérifier : le fichier est dans Monday, mais un contrôle n'a pas passé (le plus souvent, le montant de la convention n'est pas celui de la facture). Sans fichier : aucune convention dans Monday.";
   const pdAV = exige.filter(d=>pandaDe(d) === "averifier").length, pdSans = exige.length - nPd - pdAV;
   tuile(c,"Convention vérifiée dans PandaDoc",nPd+" / "+exige.length,
-    reparti([part(nPd,"conforme","conformes") || "aucune conforme", part(pdAV,"trouvée, à vérifier","trouvées, à vérifier"), part(pdSans,"non trouvée","non trouvées")]),
+    reparti([part(nPd,"conforme","conformes") || "aucune conforme", part(pdAV,"(à vérifier)","(à vérifier)"), part(pdSans,"non trouvée","non trouvées")]),
     nPd<exige.length, selP("pd"), SEL_PIECES==="pd").title =
-    "Sur les " + exige.length + " dossiers qui exigent les pièces. Conforme : la convention trouvée dans PandaDoc est signée, au nom de la bonne personne, du même montant que la facture et pour la même formation. Trouvée, à vérifier : elle existe et elle est signée, mais un de ces points diffère. Non trouvée : rien à ce nom dans PandaDoc.";
+    "Sur les " + exige.length + " dossiers qui exigent les pièces. Conforme : la convention trouvée dans PandaDoc est signée, au nom de la bonne personne, du même montant que la facture et pour la même formation. À vérifier : elle existe et elle est signée, mais un de ces points diffère. Non trouvée : rien à ce nom dans PandaDoc.";
   const dipAV = exige.filter(d=>d.dip!=="oui" && d.dipf).length, dipSans = exige.length - nDip - dipAV;
   tuile(c,"Diplôme reçu",nDip+" / "+exige.length,
-    reparti([part(nDip,"reçu","reçus") || "aucun reçu", part(dipAV,"fichier déposé, à confirmer","fichiers déposés, à confirmer"), part(dipSans,"sans fichier","sans fichier")]),
+    reparti([part(nDip,"reçu","reçus") || "aucun reçu", part(dipAV,"(à vérifier)","(à vérifier)"), part(dipSans,"sans fichier","sans fichier")]),
     nDip<exige.length, selP("dip"), SEL_PIECES==="dip").title =
-    "Sur les " + exige.length + " dossiers qui exigent les pièces. Reçu : la colonne « Diplôme reçu » de Monday dit oui. Fichier déposé, à confirmer : un diplôme est dans Monday mais la colonne ne dit pas encore oui. Sans fichier : aucun diplôme dans Monday.";
+    "Sur les " + exige.length + " dossiers qui exigent les pièces. Reçu : la colonne « Diplôme reçu » de Monday dit oui. À vérifier : un diplôme est dans Monday mais la colonne ne dit pas encore oui. Sans fichier : aucun diplôme dans Monday.";
   tuile(c,"Relevé comptable",nRel+" / "+exige.length,
     exige.filter(d=>d.rel).length + " dans Monday, " + exige.filter(d=>!d.rel && RELEVES[d.ref]).length + " créés depuis Pennylane",
     nRel<exige.length, selP("rel"), SEL_PIECES==="rel");
