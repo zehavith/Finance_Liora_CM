@@ -167,7 +167,14 @@ const troisTypes=t=>TROIS.has(t)?t:'';
 // à la main — zéro formule — que ses propres XLOOKUP, qui pointent vers
 // l'onglet 4, contredisent sur deux comptes sur trois.
 const REFERENCE='Reference-septembre.xlsx';
-const anc=feuille(REFERENCE,'Grand livre -Clients  Non lettr',1);
+// LE CLASSEUR DE RÉFÉRENCE PEUT MANQUER, ET CELA NE DOIT PLUS TOUT ARRÊTER,
+// 14/12/2026. Il a disparu deux fois avec le conteneur — le 12/11 et le 11/12 —
+// et cette lecture, qui n'était pas gardée, arrêtait la construction à sa
+// première ligne, avant le moindre calcul. Son absence est pourtant sans effet
+// sur les chiffres : grandlivre.js rend la créance inchangée quand appris est
+// absent, et la feuille « Appris de l'ancienne balance » sort alors vide.
+const anc=fs.existsSync(REFERENCE)?feuille(REFERENCE,'Grand livre -Clients  Non lettr',1):{rows:[]};
+if(!anc.rows.length) console.log('AVERTISSEMENT : '+REFERENCE+" est absent — rien d'appris de l'ancienne balance ; aucun chiffre n'en dépend.");
 const luAnc=GL.lire(anc.rows,{rules:RG});
 const appris={
   factures:Object.fromEntries(Object.entries(GL.referentielDepuis(luAnc.lignes,RG)).map(([k,v])=>[k,v.fin])),
@@ -177,6 +184,15 @@ const appris={
 // étaient postérieures. Les avoirs viennent avec, ils portent eux aussi un type
 // de client.
 const csv=f=>ctx.Papa.parse(fs.readFileSync(f,'utf8'),{header:true,skipEmptyLines:true,delimiter:';'}).data;
+// L'ANCIEN CLASSEUR, LUI, NE PEUT PAS MANQUER — ET IL LE DIT, 14/12/2026.
+// Il porte la facturation Zoho, les avoirs Zoho et les dossiers d'alternance
+// Filiz : sans lui la balance ne serait pas incomplète, elle serait fausse. Il
+// se dépose désormais sur la page, case « Ancien classeur — Zoho et Filiz » ;
+// avant elle, il repartait avec chaque conteneur recyclé et la lecture tombait
+// sur un ENOENT muet, que rien n'expliquait.
+if(!fs.existsSync(ANC)) throw new Error('classeur absent : '+ANC
+  +' — déposez-le sur la page, case « Ancien classeur — Zoho et Filiz ». Il porte la facturation'
+  +' Zoho, les avoirs Zoho et les dossiers Filiz : sans lui la balance serait fausse.');
 const zo=feuille(ANC,'BdD Zoho - Toutes les factures ',0);
 const sellsy=(SE.lireExport(csv('depot-sellsy/sellsy.csv')).lignes||[])
   .concat(SE.lireExport(csv('depot-sellsy/avoirs.csv')).lignes||[])
