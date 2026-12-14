@@ -2026,14 +2026,31 @@ const PROVISION={
   // sont exactement ses trois types de client : « Financement personnel »
   // pour B2C, « Corporate » pour B2B. On les appelle donc comme elle les
   // appelle dans la balance, pour n'avoir qu'un vocabulaire.
+  //
+  // « oui tu met interco ds sa propre famille à 0% », 14/12/2026.
+  //
+  // L'intragroupe était rangé dans Corporate, donc provisionné à 40, 40, 90 et
+  // 100 % — alors qu'une créance sur une société du groupe ne se déprécie pas.
+  // Il a sa famille, à zéro dans les quatre fenêtres, comme dans le modèle
+  // qu'elle a confirmé le 12/11/2026 et comme dans la balance aux règles du
+  // commissaire, qui l'isolait déjà. Les deux doctrines lisent désormais le
+  // même barème.
+  //
+  // B2C-Perso revient du même coup dans Financement personnel : il n'était
+  // dans AUCUNE famille, donc hors provision par oubli et non par règle.
+  //
+  // Mesuré le 14/12/2026 sur l'arrêté du 30/06 et sur la balance du jour :
+  // aucune créance ouverte ne porte ces quatre dispositifs, l'écart vaut donc
+  // zéro euro aujourd'hui. C'est la règle qu'on remet d'aplomb, pas un chiffre.
   taux:{'Étatique':[0,0,0.50,1],'Corporate':[0.40,0.40,0.90,1],
-        'Financement personnel':[0.20,0.40,0.90,1]},
+        'Financement personnel':[0.20,0.40,0.90,1],'Interco':[0,0,0,0]},
   familles:{
     'Étatique':['Transition Pro','AIF','POEI','CPF','Region',
                 'OPCO - Alternance','OPCO','ETAT','Agefiph'],
-    'Corporate':['B2B','B2C-Entreprise','Corporate - Alternance','Interco',
-                 'Corporate — financement à préciser','Interne - DST Allemagne'],
-    'Financement personnel':['Financement personnel','Perso-Alternance'],
+    'Corporate':['B2B','B2C-Entreprise','Corporate - Alternance',
+                 'Corporate — financement à préciser'],
+    'Financement personnel':['Financement personnel','B2C-Perso','Perso-Alternance'],
+    'Interco':['Interco','Interne - DST Allemagne'],
   },
 };
 
@@ -2043,14 +2060,38 @@ const PROVISION={
 {
   const p=paramDit('provision');
   const pris=[];
+  // Une famille que la page connaît et que le code ignore est reprise telle
+  // quelle, taux compris : c'est ainsi qu'Interco a pu rester dans Corporate
+  // ici pendant que la page le donnait à part. Le barème de la page fait foi.
   if(p && p.taux) for(const [fam,t] of Object.entries(p.taux)){
-    if(!PROVISION.taux[fam] || !Array.isArray(t)) continue;
-    const avant=PROVISION.taux[fam].join('/');
-    PROVISION.taux[fam]=PROVISION.taux[fam].map((v,i)=>typeof t[i]==='number'?t[i]:v);
+    if(!Array.isArray(t)) continue;
+    const avant=(PROVISION.taux[fam]||[]).join('/');
+    PROVISION.taux[fam]=(PROVISION.taux[fam]||t.map(()=>0))
+      .map((v,i)=>typeof t[i]==='number'?t[i]:v);
     if(PROVISION.taux[fam].join('/')!==avant) pris.push(fam);
   }
+  const refaites=[];
+  if(p && p.familles) for(const [fam,liste] of Object.entries(p.familles)){
+    if(!Array.isArray(liste) || !liste.length) continue;
+    const avant=(PROVISION.familles[fam]||[]).join('|');
+    if(liste.join('|')===avant) continue;
+    PROVISION.familles[fam]=liste.slice(); refaites.push(fam);
+  }
+  // Un dispositif que la page a déplacé d'une famille à l'autre ne doit pas
+  // rester dans les deux : sinon la première rencontrée le prend, et le
+  // déplacement ne sert à rien.
+  if(refaites.length) for(const fam of refaites)
+    for(const autre of Object.keys(PROVISION.familles)){
+      if(autre===fam) continue;
+      PROVISION.familles[autre]=PROVISION.familles[autre]
+        .filter(x=>PROVISION.familles[fam].indexOf(x)<0);
+    }
   if(p) console.log('taux de provision : réglés dans la page le '+(p.quand||'?')
-    +(pris.length?' · repris ici pour '+pris.join(' · '):' · identiques à ceux du code'));
+    +(pris.length?' · repris ici pour '+pris.join(' · '):' · identiques à ceux du code')
+    +(refaites.length?' · familles reprises : '+refaites.join(' · '):''));
+  for(const [fam,l] of Object.entries(PROVISION.familles))
+    console.log('   famille '+fam.padEnd(24)+(PROVISION.taux[fam]||[]).join(' / ')
+      +'   — '+l.join(', '));
 }
 
 const add=(nom,rows)=>{
