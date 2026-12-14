@@ -1083,7 +1083,7 @@
             var gclValide = function (f) { var q = f.qualifs || {}; if (!/gocard/i.test([q['Qualification Générale'], q['Groupe'], f.groupeOrigine].join(' '))) return false;
                 var g = gclDe(f); return !(g && (g.etat === 'rejet' || g.etat === 'arrete')); };
             var horsGcl = hors.filter(function (f) { return echue(f) && gclValide(f); });
-            var horsEchues = hors.filter(function (f) { return echue(f) && !gclValide(f); }), n = 1;
+            var horsEchuesTous = hors.filter(function (f) { return echue(f) && !gclValide(f); }), n = 1;
             var parEtape = {}, tuiles = vignette(n++, REPART ? REPART.ctl : hors.filter(function (f) { return !echue(f); }).concat(horsGcl), 'Sous contrôle', REPART ? 'D’après EDOF : session en cours, rien à réclamer pour l’instant.' : 'Avant échéance, dans aucune étape du circuit' + (horsGcl.length ? ', ou sous prélèvement GoCardless validé (' + horsGcl.length + ')' : '') + '.', REPART ? 'Service ADV' : 'rien à faire pour l’instant', 'sous-controle');
             (OPX.CIRCUIT || []).forEach(function (e) {
                 var lot = dans(e.k), quoi = 'Groupes Monday de l’étape « ' + e.n + ' » (' + e.svc + ').';
@@ -1113,11 +1113,15 @@
                 var encart = '';
                 // Financement personnel : une facture échue restée dans « Facture en cours » est encore à rendre payable (service ADV),
                 // et non à relancer, tant qu'aucun paiement n'est trouvé dans Pennylane.
-                var etapeEchues = CIRCUIT_FIN === 'BTC_PERSO' ? 'adv' : 'rec';
-                if (!REPART && e.k === etapeEchues && horsEchues.length) {
+                // Entreprise ADV (1.1), OPCO (1.3), Pôle emploi (2.3) et Financement complexe (2.4) : leurs factures échues restées
+                // « en cours » sont à rendre payables par l'ADV, pas à relancer, comme en financement personnel.
+                var versAdv = function (f) { return CIRCUIT_FIN === 'BTC_PERSO' || /^\s*(1\.[13]|2\.[34])\b/.test(String(f.board || '')); };
+                var etapeEchues = e.k === 'adv' || e.k === 'rec' ? e.k : null;
+                var horsEchues = horsEchuesTous.filter(function (f) { return (versAdv(f) ? 'adv' : 'rec') === e.k; });
+                if (!REPART && etapeEchues && horsEchues.length) {
                     // Échues mais restées dans un groupe « en cours » : elles relèvent du recouvrement, et le disent en rouge.
                     EDOF_LOTS.push({ titre: nom + ' — échues, encore dans un groupe « en cours »', its: horsEchues,
-                        note: etapeEchues === 'adv' ? 'Échéance passée, encore dans « Facture en cours », aucun paiement trouvé dans Pennylane : à rendre payable par le service ADV.' : 'Échéance passée, mais le groupe Monday n’est rangé dans aucune étape du circuit : à déplacer en recouvrement dans Monday.', code: 'circuit-' + CIRCUIT_FIN.toLowerCase() + '-echues-hors-etape' });
+                        note: etapeEchues === 'adv' ? 'Échéance passée, encore dans un groupe « en cours », aucun paiement trouvé : à rendre payable par le service ADV (pas de relance pour le financement personnel, l’OPCO, Pôle emploi et le financement complexe).' : 'Échéance passée, mais le groupe Monday n’est rangé dans aucune étape du circuit : à déplacer en recouvrement dans Monday.', code: 'circuit-' + CIRCUIT_FIN.toLowerCase() + '-echues-hors-etape' });
                     var ih = EDOF_LOTS.length - 1;
                     var gcl = horsEchues.map(gclDe), nSolde = gcl.filter(function (x) { return x && x.etat === 'solde'; }).length, nCours = gcl.filter(function (x) { return x && x.etat === 'encours'; }).length;
                     EDOF_LOTS[ih].motifs = true;
