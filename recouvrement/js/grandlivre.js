@@ -2291,7 +2291,40 @@
                 if (l.typeClient && !brutSellsy.has(k)) brutSellsy.set(k, l.typeClient);
                 if (!dates) continue;
                 const prec = datesSellsy.get(k);
-                if (!prec) { datesSellsy.set(k, { ...dates }); continue; }
+                if (!prec) { datesSellsy.set(k, { ...dates, _le: l.dateFacture || null }); continue; }
+                // UN NUMÉRO ZOHO PEUT DÉSIGNER PLUSIEURS FACTURES SELLSY.
+                //
+                // « la facture d'origine a été modifiée par un avoir — ok,
+                // prends la règle qu'il y avait dans l'ancienne balance âgée »,
+                // 14/12/2026.
+                //
+                // Quand une facture est annulée par un avoir puis réémise, la
+                // nouvelle garde le numéro Zoho de l'ancienne. Obami-n'galou
+                // Gisèle en a trois : FACT-2405-01967 du 31/01/2024 (8 458 €),
+                // annulée par AVR-2609-03338, réémise en FACT-2609-16133 du
+                // 17/09/2026 (7 980 €), annulée par AVR-2610-03456, réémise en
+                // FACT-2610-16380 du 13/10/2026 (8 458,80 €). L'écriture du
+                // grand livre fait 8 458,00 € : c'est l'originale.
+                //
+                // Le code gardait la PREMIÈRE ligne rencontrée dans l'export,
+                // dont l'ordre ne veut rien dire. Il a pris le 13/10/2026 —
+                // postérieur de trois mois et demi à l'arrêté du 30/06 — et la
+                // règle « facture émise après la fin de formation » a daté la
+                // créance au 12/12/2026 : non échue, donc pas provisionnée.
+                // 8 458 € de provision perdus sur une seule facture.
+                //
+                // La règle de l'ancienne balance âgée est celle de la facture
+                // d'ORIGINE : la plus ancienne. Ses dates passent devant celles
+                // de ses réémissions ; les autres continuent de combler ce
+                // qu'elle laisse vide. Mesuré le 14/12/2026 : 167 numéros Zoho
+                // sont portés par plusieurs factures Sellsy, 488 factures en
+                // tout, dont FA-TRAN-0113 à lui seul vingt fois.
+                const plusAncienne = dates.facture && (!prec._le || dates.facture < prec._le);
+                if (plusAncienne) {
+                    prec._le = dates.facture;
+                    for (const champ of ['debut', 'fin', 'facture', 'echeance'])
+                        if (dates[champ]) prec[champ] = dates[champ];
+                }
                 // Deux sources pour la même facture : Sellsy et Zoho. Aucune
                 // ne remplace l'autre, chacune comble ce que l'autre laisse
                 // vide — c'est la cascade de votre classeur, qui cherche

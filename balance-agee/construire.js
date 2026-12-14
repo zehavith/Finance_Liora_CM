@@ -585,6 +585,60 @@ const nouv=feuille(NOUV,'Grand livre - Clients',0);
 // facture réglée le 15 octobre redevient due, son ancienneté se compte au 30
 // septembre, et son règlement n'existe pas encore. C'est exactement ce que la
 // chaîne aurait produit ce jour-là.
+// SE METTRE VRAIMENT AU JOUR DE L'ARRÊTÉ, option COMME_AU_JOUR=1.
+//
+// « si un élément n'était pas pointé le 30/06, tu dois rendre la balance avec
+// la ligne non pointé », et « lorsque tu sors la balance âgée du 30 juin tu
+// dois faire comme si on était le 30/06 », 14/12/2026.
+//
+// Écarter les écritures postérieures ne suffit pas : l'export porte le
+// lettrage d'AUJOURD'HUI et la facturation d'AUJOURD'HUI. Deux anachronismes
+// restent donc dans un arrêté.
+//
+//  1. LE LETTRAGE. Pennylane n'exporte aucune date de lettrage. Le seul fait
+//     vérifiable est la date des écritures du lot : un lot qui contient une
+//     écriture postérieure à l'arrêté ne pouvait pas être pointé ce jour-là,
+//     puisque cette écriture n'existait pas. Ses écritures retenues sont donc
+//     rendues NON LETTRÉES. Mesuré au 30/06/2026 : 1 324 lots, dont 932 ne
+//     retiennent qu'une écriture — le lettrage n'y groupe rien.
+//
+//  2. LA FACTURATION. Une facture émise après l'arrêté n'existait pas non
+//     plus. Elle est écartée de l'index Sellsy, ce qui règle du même coup les
+//     réémissions : Obami-n'galou Gisèle a trois factures pour un seul numéro
+//     Zoho, et seule celle du 31/01/2024 existait au 30/06/2026.
+//
+// Ce qu'aucune des deux n'attrape : un lettrage DÉFAIT depuis. L'export ne
+// garde aucune trace d'un lot démonté.
+const COMME_AU_JOUR=process.env.COMME_AU_JOUR==='1';
+if(ARRETE_DEMANDE && COMME_AU_JOUR){
+  const cD=(nouv.entetes||[]).find(h=>R.norm(h)==='date') || 'Date';
+  const cL=(nouv.entetes||[]).find(h=>R.norm(h)==='let') || 'Let.';
+  const cC=(nouv.entetes||[]).find(h=>R.norm(h)==='n de compte') || 'N° de compte';
+  const apres=new Set(); const retenues=new Map();
+  for(const r of nouv.rows){
+    const l=String(r[cL]||'').trim(); if(!l) continue;
+    const k=String(r[cC]||'').trim()+'|'+l, v=R.parseDate(r[cD]);
+    if(v && v>ARRETE_DEMANDE) apres.add(k);
+    else retenues.set(k,(retenues.get(k)||0)+1);
+  }
+  let lots=0, lignes=0;
+  for(const r of nouv.rows){
+    const l=String(r[cL]||'').trim(); if(!l) continue;
+    const k=String(r[cC]||'').trim()+'|'+l; if(!apres.has(k)) continue;
+    const v=R.parseDate(r[cD]); if(v && v>ARRETE_DEMANDE) continue;
+    r[cL]=''; lignes++;
+  }
+  for(const k of apres) if(retenues.has(k)) lots++;
+  console.log('comme au jour · lettrage : '+lots+' lot(s) contenaient une écriture postérieure à '
+    +fr(ARRETE_DEMANDE)+' — '+lignes+' écriture(s) retenue(s) rendue(s) non lettrées');
+  let ote=0;
+  for(let i=sellsy.length-1;i>=0;i--){
+    const d=sellsy[i].dateFacture;
+    if(d && d>ARRETE_DEMANDE){ sellsy.splice(i,1); ote++; }
+  }
+  console.log('comme au jour · facturation : '+ote+' facture(s) Sellsy émise(s) après '
+    +fr(ARRETE_DEMANDE)+' écartée(s) de l’index');
+}
 if(ARRETE_DEMANDE){
   const colonne=(nouv.entetes||[]).find(h=>R.norm(h)==='date') || 'Date';
   const avant=nouv.rows.length;
