@@ -10210,6 +10210,15 @@ def test_page_huit_onglets() -> None:
                      and 'const LOTS = {tous:[transmis,' in gabarit_page
                      and "pas dans ce suivi" not in gabarit_page,
                      "onglet Suivi : les dossiers transmis sans date comptent parmi les dossiers transmis")
+            # Onglet Comptabilité (14/12/2026) : « Introuvables » montre ses factures sur place,
+            # au lieu d'envoyer vers l'onglet Dossiers.
+            onglet_compta = gabarit_page[gabarit_page.index("function compta(){"):gabarit_page.index("/* --- relevé de compte client")]
+            verifier("allerDossiers(" not in onglet_compta
+                     and 'selC("abs"), SEL_COMPTA==="abs", "Pennylane");' in onglet_compta
+                     and 'SEL_COMPTA==="abs" ? abs : rec;' in onglet_compta
+                     and 'el("td","n manque","introuvable")' in onglet_compta
+                     and 'id="titreCompta"' in gabarit_page,
+                     "onglet Comptabilité : la vignette « Introuvables » liste ses factures dans l'onglet même")
             tableau_de_bord = gabarit_page[gabarit_page.index("function bord(){"):gabarit_page.index("bordPlus();")]
             verifier('[["Créance totale", D, ""], ["Financement personnel", P, "P"], ["Entreprise", E, "E"]]' in tableau_de_bord
                      and tableau_de_bord.count("tuile(c") == 1 and "Pennylane" not in tableau_de_bord.split("*/")[-1],

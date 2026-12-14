@@ -608,6 +608,10 @@ Monday dit transmis**, y compris ceux dont la date de transmission manque
 transmission » exigent la date. La vignette « Dette revenue » s'appelle
 **« Prélèvements rejetés »** et vient après « Prélèvements tentés depuis ».
 
+Dans l'onglet Comptabilité, les quatre vignettes filtrent le tableau **sur
+place** : « Introuvables » y liste ses factures (reste à payer de Monday,
+« introuvable » côté Pennylane) au lieu d'envoyer vers l'onglet Dossiers.
+
 Deux précisions de méthode, parce qu'elles changent la lecture :
 
 - le **taux de réussite** ne porte que sur les dossiers clôturés ; le calculer

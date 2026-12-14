@@ -456,8 +456,8 @@ td .lien{display:inline-block;margin-top:6px}
     puis Ctrl+P, « Enregistrer au format PDF » — et il entre dans l'archive des dossiers complets.
     Un compte peut porter plusieurs factures : le relevé le signale.</p>
   </div>
-  <h2 style="margin-top:20px">Factures recoupées</h2>
-  <p class="leger" style="margin:0 0 10px">Monday contre le solde comptable, facture par facture.
+  <h2 style="margin-top:20px" id="titreCompta">Factures recoupées</h2>
+  <p class="leger" style="margin:0 0 10px" id="aideCompta">Monday contre le solde comptable, facture par facture.
   Un écart de plus d'un euro est signalé.</p>
   <div class="cadre"><table>
     <thead><tr><th>Débiteur</th><th>Facture</th><th style="text-align:right">Reste à payer<br>Monday</th>
@@ -2296,21 +2296,29 @@ async function autoTout(){
 function compta(){
   const rec = D.filter(d=>d.pl!==null), ec = rec.filter(d=>d.ecart);
   const c = document.getElementById("tuilesCompta"); c.innerHTML="";
-  const selC = cle => () => { SEL_COMPTA = cle; compta(); versTable("corpsCompta"); };
+  const selC = cle => () => { SEL_COMPTA = cle; compta(); versTable("titreCompta"); };
+  const abs = D.filter(d=>d.pl===null);
   tuile(c,"Recoupées",rec.length+" / "+D.length,"factures retrouvées",false,selC(""),SEL_COMPTA==="","Pennylane");
   tuile(c,"Identiques",String(rec.length-ec.length),"au centime près",false,selC("ok"),SEL_COMPTA==="ok","Monday comparé à Pennylane");
   tuile(c,"Divergentes",String(ec.length),
     eur(ec.reduce((t,d)=>t+Math.abs(d.ecart),0))+" en jeu", ec.length>0, selC("ec"), SEL_COMPTA==="ec", "Monday comparé à Pennylane");
   tuile(c,"Introuvables",String(D.length-rec.length),
-    eur(somme(D.filter(d=>d.pl===null))) + " d'après Monday", D.length-rec.length>0, ()=>allerDossiers("","pl"), false, "Pennylane");
-  const vusC = SEL_COMPTA==="ec" ? ec : SEL_COMPTA==="ok" ? rec.filter(d=>!d.ecart) : rec;
+    eur(somme(abs)) + " d'après Monday", abs.length>0, selC("abs"), SEL_COMPTA==="abs", "Pennylane");
+  /* « Introuvables » montre ses factures ici même, dans le tableau de l'onglet, comme les trois autres
+     vignettes — elle envoyait vers l'onglet Dossiers (demande du 14/12/2026). */
+  const vusC = SEL_COMPTA==="ec" ? ec : SEL_COMPTA==="ok" ? rec.filter(d=>!d.ecart) : SEL_COMPTA==="abs" ? abs : rec;
+  txt(document.getElementById("titreCompta"), ({ec:"Factures divergentes", ok:"Factures identiques", abs:"Factures introuvables dans Pennylane"})[SEL_COMPTA] || "Factures recoupées");
+  txt(document.getElementById("aideCompta"), SEL_COMPTA==="abs"
+    ? vusC.length + (vusC.length > 1 ? " factures" : " facture") + " · " + eur(somme(vusC)) + " d'après Monday. Pennylane ne donne pas de reste à payer pour ces factures — le plus souvent parce qu'elles y sont archivées. Le relevé de compte reste lisible dans le grand livre."
+    : vusC.length + (vusC.length > 1 ? " factures" : " facture") + " · Monday contre le solde comptable, facture par facture. Un écart de plus d'un euro est signalé.");
   const b = document.getElementById("corpsCompta"); b.innerHTML="";
-  vusC.slice().sort((a,b2)=>Math.abs(b2.ecart)-Math.abs(a.ecart)).forEach(d=>{
+  if(!vusC.length){ const r0 = el("tr"), t0 = el("td","vide","Aucune facture dans cette sélection."); t0.colSpan = 6; r0.appendChild(t0); b.appendChild(r0); }
+  vusC.slice().sort((a,b2)=>Math.abs(b2.ecart)-Math.abs(a.ecart) || b2.solde-a.solde).forEach(d=>{
     const r = el("tr");
     const tn = el("td"); tn.appendChild(el("div","qui",d.nom)); tn.appendChild(lienLigne(d)); r.appendChild(tn);
     r.appendChild(el("td","ref",d.ref));
     r.appendChild(el("td","n",eur(d.solde)));
-    r.appendChild(el("td","n",eur(d.pl)));
+    r.appendChild(d.pl === null ? el("td","n manque","introuvable") : el("td","n",eur(d.pl)));
     r.appendChild(celluleDiff(d));
     const tb = el("td"), R = RELEVES[d.ref];
     const bo = el("button","act", R ? (REL_OUVERT === d.ref ? "Fermer" : "Voir le relevé") : "Relevé de compte");
