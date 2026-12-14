@@ -44,7 +44,13 @@ echo "=== arrêté au $DATE · $TRAVAIL"
 JOURNAL="$TRAVAIL/construction.log"
 set -o pipefail
 node "$SRC/construire.js" --arrete "$DATE" > "$JOURNAL" 2>&1
-grep -E "ATTENTION|ÉCHEC|ERREUR" "$JOURNAL" || true
+# « AVERTISSEMENT » manquait ici, et c'est par ce trou que l'absence de
+# l'ancien classeur Zoho/Filiz est passée sans bruit dans huit arrêtés :
+# construire.js la signale bien, mais en deuxième page du journal, que
+# `tail -22` coupe. Les 1 385 créances à l'ancienne numérotation y perdent
+# leur date de fin de formation, et 80 d'entre elles changent de tranche —
+# 37 719 € sur l'arrêté au 30/06/2026. Constaté le 14/12/2026.
+grep -E "ATTENTION|AVERTISSEMENT|ÉCHEC|ERREUR" "$JOURNAL" || true
 tail -22 "$JOURNAL"
 mkdir -p "$SRC/art/arretes"
 cp art/balance.json "$SRC/art/arretes/balance-$DATE.json"

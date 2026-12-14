@@ -28,6 +28,31 @@ let MANDATS=[];
 try{ MANDATS=JSON.parse(fs.readFileSync('mandats.json','utf8')); }catch(e){}
 console.log('mandats GoCardless : '+MANDATS.length+' client'+(MANDATS.length>1?'s':'')
   +' · '+new Set(MANDATS.flatMap(m=>m.factures||[])).size+' numéros de facture');
+// SANS CE FICHIER, LA PROVISION SE TROMPE DE DEUX CENT MILLE EUROS, EN SILENCE.
+//
+// Constaté le 14/12/2026 : « c'est le même artefact qui m'a donné cette
+// balance âgée, tu dois pouvoir retourner sur la même provision ». Elle avait
+// raison, et la cause n'était ni une règle ni le grand livre : mandats.json
+// avait disparu du dossier. Le `try/catch` ci-dessus se rabattait sur zéro
+// mandat, la ligne au-dessus écrivait « 0 client », et personne ne la lisait.
+//
+// L'exception qu'elle a posée — « les GoCardless sont prioritaires, date
+// d'échéance fin de formation » — ne se déclenchait alors sur aucune créance.
+// Les 811 créances concernées retombaient sur le barème de leur dispositif,
+// qui pour le financement personnel est le DÉBUT de formation, un an plus
+// tôt : elles glissaient dans les tranches lourdes. Leur reste dû était
+// pourtant identique au centime — 475 453,79 € — et leur provision passait de
+// 102 142 € à 304 583 € sur l'arrêté au 30/06/2026.
+//
+// Une colonne vide ne lève pas d'erreur. C'est la même panne muette que celle
+// de l'instantané des liens, et elle mérite le même avertissement.
+if(!MANDATS.length)
+  console.log('  ATTENTION · aucun mandat de prélèvement GoCardless — mandats.json est '
+    +'absent du dossier. L’exception « GoCardless : échéance à la fin de formation » ne '
+    +'se déclenchera sur AUCUNE créance, et celles du financement personnel seront datées '
+    +'de leur début de formation, un an plus tôt : la provision en sort surévaluée de '
+    +'l’ordre de deux cent mille euros. Le refaire : node gocardless/mandats.js '
+    +'<export.json> mandats.json');
 
 // LE LIEN PENNYLANE DE CHAQUE FACTURE.
 //
