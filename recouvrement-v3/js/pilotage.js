@@ -431,7 +431,7 @@
         const bon = sens === 'bas' ? d < 0 : d > 0;
         const cls = Math.abs(d) < 0.0001 ? '' : (bon ? ' pil-mieux' : ' pil-moins');
         return '<span class="' + cls.trim() + '">' + signe
-            + (format === 'pct' ? pct(d) : format === 'j' ? jrs(d) : eur(d)) + '</span>';
+            + (format === 'pct' ? String(pct(d)).replace(/\s*%$/, ' pt') : format === 'j' ? jrs(d) : eur(d)) + '</span>';
     }
 
     function rendre() {
