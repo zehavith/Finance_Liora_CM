@@ -1542,10 +1542,32 @@
      * d'écart, seulement la valeur comparée.
      */
     let CMP_PASSE = false;
+    // « lorsque je clique sur un montant, pourcentage de comparaison, j'ai une
+    // explication de cette évolution et comment ça a été calculé » : chaque
+    // écart du tableau de bord garde son explication, un clic l'ouvre.
+    let EXPL_TB = [];
+    function boutonExpl(txt, titre, html) {
+        EXPL_TB.push({ titre, html });
+        return '<button type="button" class="pil-lien" data-tb-expl="' + (EXPL_TB.length - 1) + '" title="Comprendre cette évolution">' + U.escapeHtml(txt) + '</button>';
+    }
+    document.addEventListener('click', ev => {
+        const b = ev.target.closest && ev.target.closest('[data-tb-expl]');
+        if (!b) return;
+        ev.preventDefault(); ev.stopPropagation();
+        const x = EXPL_TB[+b.dataset.tbExpl]; if (!x) return;
+        U.modal(x.titre, x.html, [{ label: 'Fermer', primary: true }]);
+    }, true);
+    function principeCmp(c) {
+        const base = { echeance: 'mois d’échéance', facture: 'mois de facture', paiement: 'mois de paiement' }[state.filtres.baseMois] || 'mois';
+        return '<p><b>Ce qu’on compare :</b> la période retenue (' + U.escapeHtml(c.libCourant) + ') à la même période décalée : ' + U.escapeHtml(c.lib)
+            + ', avec les mêmes filtres. Les factures sont rangées par ' + base + '. Celles de la période comparée sont lues telles qu’on les connaît aujourd’hui '
+            + '(une facture payée depuis compte comme payée).</p>';
+    }
     function rendreDashboard(data) {
         const c = CMP_PASSE ? null : comparaisonPortefeuille();
         const tab = document.getElementById('tab-dashboard');
         if (tab) tab.querySelectorAll('.dash-cmp').forEach(e => e.remove());
+        if (!CMP_PASSE) EXPL_TB = [];
         if (!c || !tab) { rendreDashboardSeul(data); return; }
         const releve = () => [...tab.querySelectorAll('.kpi-value')].map((e, i) =>
             ({ cle: e.id || ('#' + i), texte: e.textContent.replace(/\s+/g, ' ').trim() }));
@@ -1575,7 +1597,16 @@
             }
             const s = document.createElement('span');
             s.className = 'op-cmp dash-cmp';
-            s.innerHTML = U.escapeHtml(c.lib) + ' : ' + U.escapeHtml(prec) + (ecart ? ' <b>' + U.escapeHtml(ecart) + '</b>' : '');
+            const lab = (hote.querySelector('.kpi-label') || {}).textContent || 'Indicateur';
+            const def = (hote.querySelector('.aide-ligne') || {}).textContent || '';
+            const html = principeCmp(c)
+                + (def ? '<p><b>L’indicateur :</b> ' + U.escapeHtml(def.trim()) + '</p>' : '')
+                + '<p><b>Maintenant</b> (' + U.escapeHtml(c.libCourant) + ') : ' + U.escapeHtml(o.texte) + '.</p>'
+                + '<p><b>Avant</b>, ' + U.escapeHtml(c.lib) + ' : ' + U.escapeHtml(prec) + '.</p>'
+                + (ecart ? '<p><b>Calcul :</b> ' + U.escapeHtml(o.texte) + ' − ' + U.escapeHtml(prec) + ' = ' + U.escapeHtml(ecart)
+                    + (u === '%' ? ' (deux pourcentages soustraits : l’écart se dit en points)' : '') + '.</p>' : '');
+            s.innerHTML = U.escapeHtml(c.lib) + ' : ' + U.escapeHtml(prec) + ' '
+                + boutonExpl(ecart || 'pourquoi ?', lab.trim() + (ecart ? ' : ' + ecart : ''), html);
             hote.appendChild(s);
         });
     }
@@ -1736,7 +1767,8 @@
         const per = document.getElementById('v3-periode');
         const plage = l2.length === 1 ? moisFR(l2[0]) : moisFR(l2[0]) + ' – ' + moisFR(l2[l2.length - 1]);
         const lib = (mode === 'A-1' && per && per.value === 'exercice') ? 'Exercice précédent (' + plage + ')' : plage;
-        return { v: X.vueEnsemble(data2, state.filtres.dateRef), lib, data2 };
+        const libCourant = liste.length === 1 ? moisFR(liste[0]) : moisFR(liste[0]) + ' – ' + moisFR(liste[liste.length - 1]);
+        return { v: X.vueEnsemble(data2, state.filtres.dateRef), lib, data2, libCourant };
     }
 
     function rendreRecuperation(v) {
@@ -1753,9 +1785,21 @@
             const w = CMPP.v; const t2 = f.taux(w), v2 = f.val(w);
             const d = taux - t2;
             const ecart = Math.abs(d) < 0.05 ? '=' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(1).replace('.', ',') + ' pt';
-            return `<span class="op-cmp">${U.escapeHtml(CMPP.lib)} : ${U.pourcent(t2, 0)} · ${v2} <b>${ecart}</b></span>`;
+            const html = principeCmp(CMPP)
+                + `<p><b>L’indicateur :</b> part du portefeuille de la période (${eur ? 'en euros' : 'en nombre de factures'}) ${U.escapeHtml(f.def)}.</p>`
+                + `<p><b>Maintenant</b> (${U.escapeHtml(CMPP.libCourant)}) : ${f.val(v)} sur ${eur ? U.euros(v.totalEuros) : U.nombre(v.total)} = ${U.pourcent(taux, 1)}.</p>`
+                + `<p><b>Avant</b>, ${U.escapeHtml(CMPP.lib)} : ${v2} sur ${eur ? U.euros(w.totalEuros) : U.nombre(w.total)} = ${U.pourcent(t2, 1)}.</p>`
+                + `<p><b>Calcul :</b> ${U.pourcent(taux, 1)} − ${U.pourcent(t2, 1)} = ${ecart} (deux pourcentages soustraits : l’écart se dit en points).</p>`;
+            return `<span class="op-cmp">${U.escapeHtml(CMPP.lib)} : ${U.pourcent(t2, 0)} · ${v2} ${boutonExpl(ecart, f.titre + ' : ' + ecart, html)}</span>`;
         };
-        const cmpDe = (tauxE, e, n) => ({ taux: w => eur ? w[tauxE] : pct(w[n], w.total), val: w => val(w[e], w[n]) });
+        const DEFS = {
+            eurosRegleATemps: ['Réglé avant l’échéance', 'payée au plus tard le jour de l’échéance'],
+            eurosPayeesRetard: ['Récupéré par le recouvrement', 'payée après l’échéance'],
+            eurosEnRetard: ['Reste à recouvrer', 'échue et toujours impayée'],
+            eurosNonEchuesFacture: ['Pas encore échu', 'pas encore arrivée à échéance'],
+        };
+        const cmpDe = (tauxE, e, n) => ({ taux: w => eur ? w[tauxE] : pct(w[n], w.total), val: w => val(w[e], w[n]),
+            titre: (DEFS[e] || [''])[0], def: 'dont la facture est ' + ((DEFS[e] || ['', ''])[1]) });
 
         const tuile = (o) => `
             <${o.etats ? 'button' : 'div'} class="recup-card${o.muted ? ' recup-muted' : ''}"

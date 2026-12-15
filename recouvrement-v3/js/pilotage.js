@@ -424,15 +424,33 @@
     const nb1 = v => (Math.round(v * 10) / 10).toLocaleString('fr-FR',
         { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-    function ecart(maintenant, avant, format, sens) {
+    // « je veux que lorsque je clique sur un montant, pourcentage de
+    // comparaison, ex 21,2 pt, j'ai une explication de cette évolution et
+    // comment ça a été calculé ». L'écart reçoit son explication en clair ;
+    // un clic l'ouvre.
+    let EXPL = [];
+    function ecart(maintenant, avant, format, sens, expl) {
         if (avant === null || avant === undefined || !isFinite(avant) || !isFinite(maintenant)) return '';
         const d = maintenant - avant;
         const signe = d > 0 ? '+' : '';
         const bon = sens === 'bas' ? d < 0 : d > 0;
         const cls = Math.abs(d) < 0.0001 ? '' : (bon ? ' pil-mieux' : ' pil-moins');
-        return '<span class="' + cls.trim() + '">' + signe
-            + (format === 'pct' ? String(pct(d)).replace(/\s*%$/, ' pt') : format === 'j' ? jrs(d) : eur(d)) + '</span>';
+        const txt = signe + (format === 'pct' ? String(pct(d)).replace(/\s*%$/, ' pt') : format === 'j' ? jrs(d) : eur(d));
+        if (!expl) return '<span class="' + cls.trim() + '">' + txt + '</span>';
+        const sensTxt = Math.abs(d) < 0.0001 ? 'Pas d’évolution.'
+            : (bon ? 'En vert : l’évolution va dans le bon sens' : 'En rouge : l’évolution va dans le mauvais sens')
+              + (sens === 'bas' ? ' (pour cet indicateur, plus bas = mieux).' : ' (pour cet indicateur, plus haut = mieux).');
+        EXPL.push({ titre: expl.titre + ' : ' + txt, html: expl.html + '<p class="pil-note">' + sensTxt + '</p>' });
+        return '<button type="button" class="pil-lien ' + cls.trim() + '" data-pil-expl="' + (EXPL.length - 1)
+            + '" title="Comprendre cette évolution">' + txt + '</button>';
     }
+    document.addEventListener('click', ev => {
+        const b = ev.target.closest && ev.target.closest('[data-pil-expl]');
+        if (!b) return;
+        const x = EXPL[+b.dataset.pilExpl]; if (!x) return;
+        ev.preventDefault();
+        U().modal(x.titre, x.html, [{ label: 'Fermer', primary: true }]);
+    });
 
     function rendre() {
         const u = U();
@@ -517,28 +535,56 @@
         const arreteV = e && e.date ? String(e.date).slice(0, 10) : '';
         const toutesV = (D.tranches || []).concat(['Non échu']);
         const calcul = t => '<b>Calcul :</b> ' + t;
+        EXPL = [];
+        // Les deux périodes en clair, pour les explications d'écart.
+        const finV = finObservee(bb);
+        const perCourante = 'du ' + jour(bb.du) + ' au ' + jour(finV);
+        const perComparee = bc ? 'du ' + jour(bc.du) + ' au ' + jour(bc.au) : '';
+        const p = t => '<p>' + t + '</p>';
+        const qui = bc ? (/^A-/.test(bc.quoi) ? 'la même période ' + bc.quoi.slice(2) + ' an' + (+bc.quoi.slice(2) > 1 ? 's' : '') + ' plus tôt'
+                                              : 'la même période ' + bc.quoi.slice(2) + ' mois plus tôt') : '';
+        const principe = bc ? p('<b>Ce qu’on compare :</b> la période retenue (' + perCourante + ') à ' + qui + ' (' + perComparee + '), '
+            + 'coupée au même jour pour comparer des durées égales.') : '';
+        const photo = (x, y) => p('<b>Ce qu’on compare :</b> un encours est une photo à une date, pas un cumul. On prend l’arrêté de fin de période ('
+            + jour(x) + ') et, pour la comparaison, le dernier arrêté mensuel disponible avant la fin de la période comparée (' + jour(y) + ').');
         PROV_CALC = (couv !== null && e) ? { prov: prov, total: e.total, couv: couv, date: e.date } : null;
         const v = [];
         v.push(vignette('Total facturé', lien(eur(f.fac), { type: 'flux', nat: 'f', periode: periodeM, fins: finsV, titre: 'Total facturé — ' + periodeV,
                 phrase: calcul('somme des ' + f.nFac.toLocaleString('fr-FR') + ' factures émises ' + periodeV + ', lues dans le grand livre Pennylane = ' + eur(f.fac) + '.') }),
             f.nFac.toLocaleString('fr-FR') + ' factures',
-            fc ? ecart(f.fac, fc.fac, 'eur', 'haut') + quoi : ''));
+            fc ? ecart(f.fac, fc.fac, 'eur', 'haut', { titre: 'Total facturé', html: principe
+                + p('<b>Maintenant :</b> ' + f.nFac.toLocaleString('fr-FR') + ' factures émises ' + perCourante + ' = ' + eur(f.fac) + '.')
+                + p('<b>Avant :</b> ' + fc.nFac.toLocaleString('fr-FR') + ' factures émises ' + perComparee + ' = ' + eur(fc.fac) + '.')
+                + p('<b>Calcul :</b> ' + eur(f.fac) + ' − ' + eur(fc.fac) + ' = ' + eur(f.fac - fc.fac) + '.')
+                + p('Source : factures du grand livre Pennylane, filtres de la barre appliqués.') }) + quoi : ''));
         // L'ABSENCE D'ARRÊTÉ SE DIT, elle ne se remplace pas par le dernier connu.
         const rien = '<span class="pil-acompleter">aucun arrêté dans cette période</span>';
         v.push(vignette('Total encours', e ? lien(eur(e.total), { type: 'creances', arrete: arreteV, fins: finsV, tranches: toutesV, titre: 'Total encours au ' + jour(e.date),
                 phrase: calcul('échu ' + eur(e.echu) + ' + non échu ' + eur(e.nonEchu) + ' = ' + eur(e.total) + ' de créances non réglées à l’arrêté du ' + jour(e.date) + '.') }) : '—',
             e ? 'échu ' + eur(e.echu) + ' · non échu ' + eur(e.nonEchu) : rien,
-            (e && ec) ? ecart(e.total, ec.total, 'eur', 'bas') + quoi : (e ? sansArrete : '')));
+            (e && ec) ? ecart(e.total, ec.total, 'eur', 'bas', { titre: 'Total encours', html: photo(e.date, ec.date)
+                + p('<b>Maintenant :</b> au ' + jour(e.date) + ', les clients doivent ' + eur(e.total) + ' (échu ' + eur(e.echu) + ' + non échu ' + eur(e.nonEchu) + ').')
+                + p('<b>Avant :</b> au ' + jour(ec.date) + ', ils devaient ' + eur(ec.total) + ' (échu ' + eur(ec.echu) + ' + non échu ' + eur(ec.nonEchu) + ').')
+                + p('<b>Calcul :</b> ' + eur(e.total) + ' − ' + eur(ec.total) + ' = ' + eur(e.total - ec.total) + '.')
+                + p('Dans l’échu : ' + (e.echu - ec.echu >= 0 ? '+' : '') + eur(e.echu - ec.echu) + ' ; dans le non échu : ' + (e.nonEchu - ec.nonEchu >= 0 ? '+' : '') + eur(e.nonEchu - ec.nonEchu) + '.') }) + quoi : (e ? sansArrete : '')));
         v.push(vignette('Échu de plus de 120 jours', e ? lien(pct(taux), { type: 'creances', arrete: arreteV, fins: finsV, tranches: (D.tranches || []).slice(i120),
                 titre: 'Échu de plus de 120 jours au ' + jour(e.date),
                 phrase: calcul('créances échues depuis plus de 120 jours ' + eur(audela) + ' ÷ total de l’encours ' + eur(e.total) + ' = ' + pct(taux) + '. Les lignes ci-dessous sont celles du numérateur.') }) : '—',
             e ? eur(audela) + ' sur ' + eur(e.total) : rien,
-            (e && tauxC !== null) ? ecart(taux, tauxC, 'pct', 'bas') + quoi : (e ? sansArrete : '')));
+            (e && tauxC !== null) ? ecart(taux, tauxC, 'pct', 'bas', { titre: 'Échu de plus de 120 jours', html: photo(e.date, ec.date)
+                + p('<b>Maintenant :</b> au ' + jour(e.date) + ', ' + eur(audela) + ' sont échus depuis plus de 120 jours, sur ' + eur(e.total) + ' d’encours : ' + eur(audela) + ' ÷ ' + eur(e.total) + ' = ' + pct(taux) + '.')
+                + p('<b>Avant :</b> au ' + jour(ec.date) + ', ' + eur(audelaC) + ' sur ' + eur(ec.total) + ' : ' + eur(audelaC) + ' ÷ ' + eur(ec.total) + ' = ' + pct(tauxC) + '.')
+                + p('<b>Calcul :</b> ' + pct(taux) + ' − ' + pct(tauxC) + ' = ' + String(pct(taux - tauxC)).replace(/\s*%$/, ' points') + '. On soustrait deux pourcentages : l’écart se dit en points, pas en %.')
+                + p('Le montant de plus de 120 jours passe de ' + eur(audelaC) + ' à ' + eur(audela) + ' (' + (audela - audelaC >= 0 ? '+' : '') + eur(audela - audelaC) + '), et l’encours total de ' + eur(ec.total) + ' à ' + eur(e.total) + '. La part ancienne bouge avec les deux.') }) + quoi : (e ? sansArrete : '')));
         v.push(vignette('DSO', d.n ? lien(jrs(d.jours), { type: 'flux', nat: 'r', periode: periodeM, fins: finsV, titre: 'DSO — règlements ' + periodeV,
                 phrase: calcul('moyenne simple du délai entre la date de facture et le règlement : on additionne le nombre de jours de chaque règlement, '
                     + 'puis on divise par le nombre de règlements (' + d.n.toLocaleString('fr-FR') + ' règlements, ' + eur(d.montant) + ') = ' + jrs(d.jours) + '.') }) : jrs(d.jours),
             d.n ? d.n.toLocaleString('fr-FR') + ' règlements · ' + eur(d.montant) : 'aucun règlement daté',
-            dc && dc.jours !== null ? ecart(d.jours, dc.jours, 'j', 'bas') + quoi : ''));
+            dc && dc.jours !== null ? ecart(d.jours, dc.jours, 'j', 'bas', { titre: 'DSO', html: principe
+                + p('<b>Maintenant :</b> ' + d.n.toLocaleString('fr-FR') + ' règlements reçus ' + perCourante + ' (' + eur(d.montant) + ') ; en moyenne, ' + jrs(d.jours) + ' entre la date de la facture et le règlement.')
+                + p('<b>Avant :</b> ' + dc.n.toLocaleString('fr-FR') + ' règlements reçus ' + perComparee + ' (' + eur(dc.montant) + ') ; en moyenne, ' + jrs(dc.jours) + '.')
+                + p('<b>Calcul :</b> ' + jrs(d.jours) + ' − ' + jrs(dc.jours) + ' = ' + jrs(d.jours - dc.jours) + '. Moyenne simple : chaque règlement compte pareil, quel que soit son montant.')
+                + p(d.jours < dc.jours ? 'Les clients paient plus vite que sur la période comparée.' : 'Les clients paient moins vite que sur la période comparée.') }) + quoi : ''));
         const lue = P.provisionLue || null;
         v.push(vignette('Couverture des provisions',
             couv === null ? '<span class="pil-acompleter">à compléter</span>' : (PROV && (PROV.ecritures || []).length ? '<button type="button" class="pil-lien" data-prov-detail="1" title="Voir le calcul et les écritures">' + pct(couv) + '</button>' : pct(couv)),

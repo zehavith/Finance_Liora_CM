@@ -1424,16 +1424,42 @@
         return res;
     }
     let CMP_RES = null, CMP_D = null;
+    // « lorsque je clique sur un montant, pourcentage de comparaison, j'ai une
+    // explication de cette évolution et comment ça a été calculé ».
+    let EXPL_OP = [];
+    function explique(txt, cls, nom, maintenant, avant, eurs) {
+        const f = v => eurs ? eur(v) : nb(v) + ' facture' + (Math.abs(v) > 1 ? 's' : '');
+        const dv = maintenant - avant, d = CMP_D.toLocaleDateString('fr-FR');
+        const html = '<p><b>Ce qu’on compare :</b> « ' + esc(nom) + ' » aujourd’hui et à la date de comparaison (' + esc(libCmp(CMP_D)) + ').</p>'
+            + '<p><b>Maintenant :</b> ' + f(maintenant) + (eurs ? ' restant dus' : '') + '.</p>'
+            + '<p><b>Le ' + esc(d) + ' :</b> ' + f(avant) + (eurs ? ' restant dus' : '') + '. État reconstitué : les factures déjà émises et pas encore payées à cette date '
+            + '(d’après le tableau des payées de Monday et Pennylane), rangées dans l’étape où elles étaient : journal Monday des déplacements depuis le 01/07/2026, '
+            + 'sinon leur échéance et leur date de bascule.</p>'
+            + '<p><b>Calcul :</b> ' + f(maintenant) + ' − ' + f(avant) + ' = ' + (dv > 0 ? '+' : dv < 0 ? '−' : '') + f(Math.abs(dv))
+            + (avant && dv ? ', soit ' + (dv > 0 ? '+' : '−') + Math.abs(Math.round(dv / avant * 100)) + ' % (' + f(Math.abs(dv)) + ' ÷ ' + f(avant) + ')' : '') + '.</p>'
+            + (eurs ? '' : '<p>Les liens « entrées » et « sorties » sous la vignette donnent les factures qui font cet écart, avec leur raison.</p>');
+        EXPL_OP.push({ titre: nom + ' : ' + txt, html });
+        return '<button type="button" class="pil-lien ' + (cls || '') + '" data-op-expl="' + (EXPL_OP.length - 1) + '" title="Comprendre cette évolution">' + txt + '</button>';
+    }
+    document.addEventListener('click', ev => {
+        const b = ev.target.closest && ev.target.closest('[data-op-expl]');
+        if (!b) return;
+        ev.preventDefault(); ev.stopPropagation();
+        const x = EXPL_OP[+b.dataset.opExpl]; if (!x) return;
+        U().modal(x.titre, x.html, [{ label: 'Fermer', primary: true }]);
+    }, true);
     // L'écart, écrit sous le chiffre : « vs M-1, le 15/11/2026 : 1 020 (+126) ».
-    function ecartCmp(maintenant, avant, eurs, titre, its) {
+    function ecartCmp(maintenant, avant, eurs, titre, its, nom) {
         if (!CMP_RES || avant == null) return '';
         const dv = maintenant - avant, pct = avant ? Math.round(dv / avant * 100) : null;
         const f = v => eurs ? eur(v) : nb(v);
         const sens = Math.abs(dv) < (eurs ? 1 : 0.5) ? '=' : dv > 0 ? '▲ +' : '▼ −';
         const val = its && its.length ? ouvrable(f(avant), titre, its, 'État reconstitué au ' + CMP_D.toLocaleDateString('fr-FR')
             + ' : factures émises et pas encore payées à cette date, rangées dans l’étape où elles étaient (journal Monday des déplacements depuis le 01/07/2026, sinon échéance et date de bascule).') : f(avant);
-        return '<span class="op-cmp">' + esc(libCmp(CMP_D)) + ' : ' + val + ' <b>' + sens + (sens === '=' ? '' : f(Math.abs(dv)))
-            + (pct != null && sens !== '=' ? ' · ' + (dv > 0 ? '+' : '−') + Math.abs(pct) + ' %' : '') + '</b></span>';
+        const txtE = sens + (sens === '=' ? '' : f(Math.abs(dv)))
+            + (pct != null && sens !== '=' ? ' · ' + (dv > 0 ? '+' : '−') + Math.abs(pct) + ' %' : '');
+        return '<span class="op-cmp">' + esc(libCmp(CMP_D)) + ' : ' + val + ' <b>'
+            + explique(txtE, '', nom || String(titre || '').split(' — ')[0] || 'Indicateur', maintenant, avant, eurs) + '</b></span>';
     }
     // ENTRÉES ET SORTIES depuis la date de comparaison : « pourquoi il y a 10 factures qui sont sorties ? »
     function raisonSortie(f, ici) {
@@ -1465,19 +1491,20 @@
     function cmpEtape(k, its, mt) {
         if (!CMP_RES || !CMP_RES[k]) return '';
         const a = CMP_RES[k], n = (ETAPE[k] || {}).n || 'Sous contrôle';
-        return mouvementsCmp(its, a.its, n) + ecartCmp(its.length, a.its.length, false, n + ' — ' + libCmp(CMP_D), a.its) + ecartCmp(mt, a.mt, true);
+        return mouvementsCmp(its, a.its, n) + ecartCmp(its.length, a.its.length, false, n + ' — ' + libCmp(CMP_D), a.its, n) + ecartCmp(mt, a.mt, true, null, null, n + ' (montant)');
     }
     function cmpTableau(k, tableau, n) {
         if (!CMP_RES || !CMP_RES[k]) return '';
         const l = CMP_RES[k].its.filter(f => tableauDe(f) === tableau || numTableau(tableauDe(f)) === numTableau(tableau));
         const dv = n - l.length;
-        return ' <span class="op-cmp-mini" title="' + esc(libCmp(CMP_D)) + ' : ' + l.length + '">' + (dv === 0 ? '=' : (dv > 0 ? '+' : '−') + nb(Math.abs(dv))) + '</span>';
+        return ' <span class="op-cmp-mini">' + explique(dv === 0 ? '=' : (dv > 0 ? '+' : '−') + nb(Math.abs(dv)), '', ((ETAPE[k] || {}).n || 'Sous contrôle') + ' · ' + tableau, n, l.length, false) + '</span>';
     }
     function cmpTableauEtape(k, v, eurs) {
         const a = CMP_RES && CMP_RES[k]; if (!a) return '';
         const av = eurs ? a.mt : a.its.length, dv = v - av;
-        return '<span class="op-cmp-mini" title="' + esc(libCmp(CMP_D)) + ' : ' + (eurs ? eur(av) : nb(av)) + '">'
-            + (Math.abs(dv) < (eurs ? 1 : 0.5) ? '=' : (dv > 0 ? '+' : '−') + (eurs ? eur(Math.abs(dv)) : nb(Math.abs(dv)))) + '</span>';
+        return '<span class="op-cmp-mini">'
+            + explique(Math.abs(dv) < (eurs ? 1 : 0.5) ? '=' : (dv > 0 ? '+' : '−') + (eurs ? eur(Math.abs(dv)) : nb(Math.abs(dv))), '',
+                ((ETAPE[k] || {}).n || 'Sous contrôle') + (eurs ? ' (montant)' : ''), v, av, eurs) + '</span>';
     }
     function brancherComparaison() {
         const sel = document.getElementById('op-comparaison'), dt = document.getElementById('op-comparaison-date');
@@ -1491,7 +1518,7 @@
     function rendre(factures) {
         const hote = document.getElementById('op-corps');
         if (!hote) return;
-        LOTS = [];
+        LOTS = []; EXPL_OP = [];
         DERNIERES = factures || [];
         chargerMouvements(); histDepuisJournal(); brancherComparaison();
         const items0 = ouvertes(factures);
@@ -1547,7 +1574,7 @@
             const mtA = l => { const set = new Set(l); return CIRCUIT.concat([{ k: 'ctl' }]).reduce((t, e) => t + (CMP_RES[e.k].its.some(f => set.has(f)) ? CMP_RES[e.k].mt : 0), 0); };
             cEch = { its: quatre, mt: CIRCUIT.reduce((t, e) => t + CMP_RES[e.k].mt, 0) }; cCtl = { its: ctlA, mt: CMP_RES.ctl.mt };
             cTot = { its: quatre.concat(ctlA), mt: cEch.mt + cCtl.mt }; void mtA; }
-        const cmpTuile = (n, mt, c, titre, l) => c ? '<br>' + ecartCmp(n, c.its.length, false, titre + ' — ' + libCmp(CMP_D), c.its) + ecartCmp(mt, c.mt, true) + (l ? mouvementsCmp(l, c.its, titre) : '') : '';
+        const cmpTuile = (n, mt, c, titre, l) => c ? '<br>' + ecartCmp(n, c.its.length, false, titre + ' — ' + libCmp(CMP_D), c.its, titre) + ecartCmp(mt, c.mt, true, null, null, titre + ' (montant)') + (l ? mouvementsCmp(l, c.its, titre) : '') : '';
         const portefeuille = '<div class="kpi-grid">'
             + tuile('Reste à encaisser', eur(tot), ouvrable(nb(tousOuverts.length) + ' factures',
                 'Reste à encaisser — le circuit', tousOuverts,
