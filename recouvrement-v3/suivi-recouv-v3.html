@@ -308,6 +308,27 @@
                 <input type="date" id="date-ref" class="input input-sm">
             </div>
 
+            <!-- COMPARAISON, 15/12/2026 : « ajoute moi un filtre de comparaison comme dans pilotage, il ajoutera les éléments
+                 de comparaison sur tout l'onglet dont le circuit ». S'applique à l'onglet Opérationnel. -->
+            <div class="filter-block" id="filter-block-comparaison">
+                <span class="filter-label">Comparaison</span>
+                <span class="aide-ligne">Onglet Opérationnel : chaque chiffre du circuit est comparé à l'état reconstitué à cette date
+                    (factures émises et pas encore payées, d'après le tableau des payées de Monday et Pennylane).</span>
+                <select id="op-comparaison" class="input input-sm" aria-label="Comparaison">
+                    <option value="">Aucune</option>
+                    <option value="J-1">Veille (J-1)</option>
+                    <option value="S-1">Semaine S-1</option>
+                    <option value="M-1">Mois M-1</option>
+                    <option value="M-2">Mois M-2</option>
+                    <option value="M-3">Mois M-3</option>
+                    <option value="A-1">Année N-1</option>
+                    <option value="A-2">Année N-2</option>
+                    <option value="A-3">Année N-3</option>
+                    <option value="date">Date au choix…</option>
+                </select>
+                <input type="date" id="op-comparaison-date" class="input input-sm" aria-label="Date de comparaison" hidden>
+            </div>
+
             <div class="filter-block">
                 <span class="filter-label">Recherche</span>
                 <input type="search" id="search-input" class="input input-sm" placeholder="Facture, client, groupe…">

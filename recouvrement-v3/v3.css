@@ -612,3 +612,9 @@ tr.op-pers-vide td:first-child b { color: var(--red, #b3261e); }
 .v3-edof-bulle b { display: block; margin-bottom: 0.3rem; font-weight: 600; }
 .v3-edof-bulle span { display: block; margin-top: 0.15rem; }
 .v3-edof-rang:hover .v3-edof-bulle, .v3-edof-rang:focus .v3-edof-bulle { display: block; }
+
+/* Comparaison de l'onglet Opérationnel : l'écart, sous le chiffre. */
+.op-cmp { display: block; font-size: 0.78rem; color: var(--text-muted); line-height: 1.35; }
+.op-cmp b { color: var(--text); font-weight: 600; }
+.op-cmp-mini { font-size: 0.75rem; color: var(--text-muted); margin-left: 0.35rem; white-space: nowrap; }
+#filter-block-comparaison select { min-width: 10rem; }

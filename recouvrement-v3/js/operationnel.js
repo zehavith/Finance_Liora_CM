@@ -971,6 +971,7 @@
                 ? ' et qui ne sont encore dans aucune étape du circuit.' : ', où qu’elles soient dans Monday.') + '</span>'
             + '<span class="op-fbig">' + ouvrableEtape(nb(c.st), 'ctl') + ' <small>factures</small></span>'
             + '<span class="op-fs">' + eur(c.mt) + ' de restant dû</span>'
+            + cmpEtape('ctl', c.its, c.mt)
             + '<span class="op-fs">échéance médiane dans <b>'
             + (c.its.length ? nb(mediane(c.its.map(joursAvant))) + ' j' : '—') + '</b></span>'
             + '<span class="op-chips">'
@@ -998,7 +999,7 @@
             + '</span>'
             + (comp.length ? '<span class="op-ou op-ou-large"><button type="button" class="op-ou-t op-ou-bascule" data-ou-tableaux="1">Tableaux Monday concernés</button>'
                 + comp.map(x => '<span class="op-ou-l"><span>' + esc(x.tableau) + '</span>'
-                    + ouvrableEtape(nb(x.its.length), 'ctl', x.tableau) + '</span>').join('') + '</span>' : '')
+                    + '<span>' + ouvrableEtape(nb(x.its.length), 'ctl', x.tableau) + cmpTableau('ctl', x.tableau, x.its.length) + '</span></span>').join('') + '</span>' : '')
             + '</div>';
     }
 
@@ -1153,7 +1154,7 @@
         const ou = comp.length
             ? '<span class="op-ou"><button type="button" class="op-ou-t op-ou-bascule" data-ou-tableaux="1">Tableaux Monday concernés</button>'
               + comp.map(c => '<span class="op-ou-l"><span>' + esc(c.tableau) + '</span>'
-                  + ouvrableEtape(nb(c.its.length), k, c.tableau) + '</span>').join('')
+                  + '<span>' + ouvrableEtape(nb(c.its.length), k, c.tableau) + cmpTableau(k, c.tableau, c.its.length) + '</span></span>').join('')
               + '</span>'
             : '';
         return '<div class="op-fcard" data-carte="' + k + '">'
@@ -1161,6 +1162,7 @@
             + '<span class="op-fs op-fdesc">' + esc(e.d) + '</span>'
             + '<span class="op-fbig">' + ouvrableEtape(nb(s.st), k) + ' <small>factures</small></span>'
             + '<span class="op-fs">' + eur(s.mt) + ' de restant dû</span>'
+            + cmpEtape(k, s.its, s.mt)
             + '<span class="op-fs">âge médian du traitement <b>' + (s.a == null ? '—' : nb(s.a) + ' j')
             + '</b> · cible ' + e.cible + ' j</span>'
             + (s.h == null ? '' : '<span class="op-chip ' + (s.h >= 60 ? 'mauvais' : s.h >= 30 ? 'moyen' : 'bon')
@@ -1190,8 +1192,8 @@
             h += '<tr><td><button class="op-tog" data-deplie="' + e.k + '" aria-expanded="' + ouvert + '">'
                + (ouvert ? '▾ ' : '▸ ') + esc(e.n) + '</button>'
                + '<br><span class="op-pied">' + esc(e.d) + '</span></td>'
-               + '<td class="n">' + ouvrableEtape(nb(s.st), e.k) + '</td>'
-               + '<td class="n">' + eur(s.mt) + barre(s.mt / mx * 100, 'var(--serie-2)') + '</td>'
+               + '<td class="n">' + ouvrableEtape(nb(s.st), e.k) + (CMP_RES ? '<br>' + cmpTableauEtape(e.k, s.st, false) : '') + '</td>'
+               + '<td class="n">' + eur(s.mt) + barre(s.mt / mx * 100, 'var(--serie-2)') + (CMP_RES ? cmpTableauEtape(e.k, s.mt, true) : '') + '</td>'
                + '<td class="n">' + (fl ? (fl.eL && fl.e ? '<button type="button" class="op-lien" data-mvt="' + e.k + '|e" title="Voir ces factures">' + nb(fl.e) + '</button>' : nb(fl.e)) : sansHist) + '</td>'
                + '<td class="n">' + (fl ? (fl.sL && fl.s ? '<button type="button" class="op-lien" data-mvt="' + e.k + '|s" title="Voir ces factures">' + nb(fl.s) + '</button>' : nb(fl.s)) : sansHist) + '</td>'
                + '<td class="n">' + (s.a == null ? '—' : nb(s.a) + ' j') + '</td>'
@@ -1320,12 +1322,146 @@
         }).sort((x, y) => y.score - x.score);
     }
 
+
+    // ═════════ VERSION 3 — COMPARAISON (15/12/2026) ═════════
+    // « Ajoute moi un filtre de comparaison comme dans pilotage, il ajoutera les éléments de comparaison sur tout
+    // l'onglet dont le circuit. » L'application ne garde pas l'état passé du circuit : il est RECONSTITUÉ.
+    //   · Une facture compte à la date D si elle était émise (date de facture ≤ D) et pas encore payée ni annulée
+    //     (date de paiement — tableau des payées de Monday, Pennylane, EDOF — ou date d'avoir après D).
+    //   · Son étape à D : depuis le 01/07/2026, le journal des déplacements Monday donne son groupe à D ; sinon, elle est
+    //     « Sous contrôle » si son échéance n'était pas passée, « Relancer » si elle avait déjà basculé en recouvrement
+    //     (date de bascule), « Rendre payable » sinon — et son étape d'aujourd'hui si elle est encore ouverte.
+    const CMP = { mode: '', date: '' };
+    const CMP_LIB = { 'J-1': 'la veille', 'S-1': 'S-1', 'M-1': 'M-1', 'M-2': 'M-2', 'M-3': 'M-3', 'A-1': 'N-1', 'A-2': 'N-2', 'A-3': 'N-3', 'date': '' };
+    function dateComparaison() {
+        if (!CMP.mode) return null;
+        const t = auj(); let d = null;
+        if (CMP.mode === 'date') { if (!CMP.date) return null; d = new Date(CMP.date + 'T00:00:00'); }
+        else if (CMP.mode === 'J-1') d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1);
+        else if (CMP.mode === 'S-1') d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - 7);
+        else { const m = /^([MA])-(\d)$/.exec(CMP.mode); if (!m) return null;
+            d = m[1] === 'M' ? new Date(t.getFullYear(), t.getMonth() - +m[2], t.getDate()) : new Date(t.getFullYear() - +m[2], t.getMonth(), t.getDate()); }
+        return isNaN(d) ? null : d;
+    }
+    const libCmp = d => 'vs ' + (CMP.mode === 'date' || !CMP_LIB[CMP.mode] ? '' : CMP_LIB[CMP.mode] + ', ') + 'le ' + d.toLocaleDateString('fr-FR');
+    let JOURNAL_IDX = null, JOURNAL_DE = null;
+    function indexJournal() {
+        if (!MVT) return null;
+        if (JOURNAL_DE === MVT) return JOURNAL_IDX;
+        const idx = {}, T = MVT.titres;
+        for (const l of MVT.lignes) { const id = String(l[5] || ''); const de = T[l[2]] || ''; if (!id || !de) continue;
+            (idx[id] = idx[id] || []).push([l[0], de]); }
+        Object.keys(idx).forEach(id => idx[id].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+        JOURNAL_IDX = idx; JOURNAL_DE = MVT; return idx;
+    }
+    const dateDe = x => { if (!x) return null; const d = x instanceof Date ? x : new Date(x); return isNaN(d) ? null : d; };
+    function dateBascule(f) {
+        const d = dateDe(f.dateEtape); if (d) return d;
+        const b = f.__brut || {}, k = Object.keys(b).find(x => /^date\s+bascul/i.test(x.trim()));
+        return k ? dateDe(String(b[k] || '').trim() || null) : null;
+    }
+    function echueA(f, D) {
+        const e = dateDe(f.dateEcheance || f.dateEcheanceSource);
+        if (e) return e < D;
+        const fa = dateDe(f.dateFacture); return !!fa && (D - fa) / JOUR > 30;
+    }
+    // Pas de relance pour Entreprise ADV, OPCO, Pôle emploi, Financement complexe et le financement personnel « en cours ».
+    const sansRelance = f => /^\s*(1\.[13]|2\.[34])\b/.test(String(f.board || '')) || /opco|adv|poei|aif|cpf|complexe|r[ée]gion|transition|agefiph/i.test(numTableau(f.board) === '0.1' ? String(f.groupe || '') : '');
+    function etapeA(f, D, kNow) {
+        const echue = echueA(f, D), ouverte = !!kNow;
+        const idx = indexJournal(), jDe = MVT && MVT.depuis ? new Date(MVT.depuis + 'T00:00:00') : null;
+        if (idx && jDe && D >= jDe && f.itemId) {
+            const jD = isoJour(D), mv = idx[String(f.itemId)] || [];
+            const apres = mv.find(x => x[0] > jD);
+            const gD = apres ? apres[1] : (ouverte ? groupeDe(f) : '');
+            const c = gD ? categorieDuGroupe(gD) : null;
+            if (c && ETAPE[c]) {
+                if (c === 'rec' && estPoleAdv(f.board || gD)) return etatFacture(f) === 'rec' ? 'rec' : 'adv';
+                if (c === 'rec' && /^\s*1\.[13]\b/.test(String(f.board || ''))) return 'adv';
+                if (!apres && ouverte && kNow !== c) return echue ? kNow : 'ctl';
+                return c;
+            }
+            if (c === 'cours') return !echue ? 'ctl' : (!apres && ouverte) ? kNow : sansRelance(f) ? 'adv' : 'rec';
+        }
+        if (!echue) return 'ctl';
+        const b = dateBascule(f);
+        if (ouverte) return ((kNow === 'rec' || kNow === 'fin') && b && b > D) ? 'adv' : kNow;
+        return (b && b <= D && !sansRelance(f)) ? 'rec' : 'adv';
+    }
+    // L'état du circuit à la date D : pour chaque étape, ses factures et leur montant à D.
+    function etatA(D, base, ouvertesNow) {
+        const res = {}; ['ctl'].concat(CIRCUIT.map(e => e.k)).forEach(k => { res[k] = { its: [], mt: 0 }; });
+        const q = F.q.trim().toLowerCase();
+        for (const f of base) {
+            if (f.groupeTechnique || f.role === 'sellsy' || f.role === 'ignore' || f.role === 'technique') continue;
+            if (/^avr/i.test(String(f.numero || ''))) continue;
+            if (q && ![f.numero, f.client, f.apprenant, f.groupe].some(v => String(v || '').toLowerCase().includes(q))) continue;
+            const fa = dateDe(f.dateFacture); if (!fa || fa > D) continue;
+            const kNow = ouvertesNow.get(f) || null;
+            const soldee = !!(f.paye || f.soldeeParAvoir);
+            const fin = soldee ? (dateDe(f.paye ? f.datePaiement : null) || dateDe(f.soldeeParAvoir ? f.dateAvoir : null)) : null;
+            let k, mt;
+            if (soldee && (!fin || fin <= D)) {
+                // Déjà payée ou annulée à la date : elle ne compte que si elle était encore dans Monday, à « Corriger » comme aujourd'hui.
+                if (kNow !== 'cor') continue;
+                k = 'cor'; mt = 0;
+            } else if (soldee) {
+                // Payée depuis : à la date, elle était encore due, dans l'étape de son groupe Monday.
+                let kG = etapeDe(f);
+                if (kG === 'cours' || !ETAPE[kG]) kG = !echueA(f, D) ? 'ctl' : sansRelance(f) ? 'adv' : 'rec';
+                k = etapeA(f, D, kNow ? kG : null); mt = f.montant || 0;
+            } else {
+                k = etapeA(f, D, kNow); mt = kNow ? montantDe(f) : (f.montant || 0);
+            }
+            if (!res[k]) continue;
+            res[k].its.push(f); res[k].mt += mt;
+        }
+        return res;
+    }
+    let CMP_RES = null, CMP_D = null;
+    // L'écart, écrit sous le chiffre : « vs M-1, le 15/11/2026 : 1 020 (+126) ».
+    function ecartCmp(maintenant, avant, eurs, titre, its) {
+        if (!CMP_RES || avant == null) return '';
+        const dv = maintenant - avant, pct = avant ? Math.round(dv / avant * 100) : null;
+        const f = v => eurs ? eur(v) : nb(v);
+        const sens = Math.abs(dv) < (eurs ? 1 : 0.5) ? '=' : dv > 0 ? '▲ +' : '▼ −';
+        const val = its && its.length ? ouvrable(f(avant), titre, its, 'État reconstitué au ' + CMP_D.toLocaleDateString('fr-FR')
+            + ' : factures émises et pas encore payées à cette date, rangées dans l’étape où elles étaient (journal Monday des déplacements depuis le 01/07/2026, sinon échéance et date de bascule).') : f(avant);
+        return '<span class="op-cmp">' + esc(libCmp(CMP_D)) + ' : ' + val + ' <b>' + sens + (sens === '=' ? '' : f(Math.abs(dv)))
+            + (pct != null && sens !== '=' ? ' · ' + (dv > 0 ? '+' : '−') + Math.abs(pct) + ' %' : '') + '</b></span>';
+    }
+    function cmpEtape(k, its, mt) {
+        if (!CMP_RES || !CMP_RES[k]) return '';
+        const a = CMP_RES[k], n = (ETAPE[k] || {}).n || 'Sous contrôle';
+        return ecartCmp(its.length, a.its.length, false, n + ' — ' + libCmp(CMP_D), a.its) + ecartCmp(mt, a.mt, true);
+    }
+    function cmpTableau(k, tableau, n) {
+        if (!CMP_RES || !CMP_RES[k]) return '';
+        const l = CMP_RES[k].its.filter(f => tableauDe(f) === tableau || numTableau(tableauDe(f)) === numTableau(tableau));
+        const dv = n - l.length;
+        return ' <span class="op-cmp-mini" title="' + esc(libCmp(CMP_D)) + ' : ' + l.length + '">' + (dv === 0 ? '=' : (dv > 0 ? '+' : '−') + nb(Math.abs(dv))) + '</span>';
+    }
+    function cmpTableauEtape(k, v, eurs) {
+        const a = CMP_RES && CMP_RES[k]; if (!a) return '';
+        const av = eurs ? a.mt : a.its.length, dv = v - av;
+        return '<span class="op-cmp-mini" title="' + esc(libCmp(CMP_D)) + ' : ' + (eurs ? eur(av) : nb(av)) + '">'
+            + (Math.abs(dv) < (eurs ? 1 : 0.5) ? '=' : (dv > 0 ? '+' : '−') + (eurs ? eur(Math.abs(dv)) : nb(Math.abs(dv)))) + '</span>';
+    }
+    function brancherComparaison() {
+        const sel = document.getElementById('op-comparaison'), dt = document.getElementById('op-comparaison-date');
+        if (!sel || sel.__branche) return; sel.__branche = true;
+        const maj = () => { CMP.mode = sel.value; if (dt) { dt.hidden = sel.value !== 'date'; CMP.date = dt.value || ''; } rendre(DERNIERES); };
+        sel.addEventListener('change', maj); if (dt) dt.addEventListener('change', maj);
+        const raz = document.getElementById('btn-reset-filters');
+        if (raz) raz.addEventListener('click', () => { sel.value = ''; if (dt) { dt.value = ''; dt.hidden = true; } CMP.mode = ''; CMP.date = ''; });
+    }
+
     function rendre(factures) {
         const hote = document.getElementById('op-corps');
         if (!hote) return;
         LOTS = [];
         DERNIERES = factures || [];
-        chargerMouvements(); histDepuisJournal();
+        chargerMouvements(); histDepuisJournal(); brancherComparaison();
         const items0 = ouvertes(factures);
         const q = F.q.trim().toLowerCase();
         const items = !q ? items0 : items0.filter(f =>
@@ -1336,6 +1472,11 @@
         const ctl = !q ? ctl0 : ctl0.filter(f =>
             [f.numero, f.client, f.apprenant, f.groupe].some(v => String(v || '').toLowerCase().includes(q)));
         st.ctl = { its: ctl, st: ctl.length, mt: somme(ctl, resteAEncaisser) };
+        // La comparaison : l'état reconstitué à la date choisie.
+        CMP_D = dateComparaison(); CMP_RES = null;
+        if (CMP_D) { const now = new Map(); (st.ctl.its || []).forEach(f => now.set(f, 'ctl')); CIRCUIT.forEach(e => (st[e.k].its || []).forEach(f => { if (!now.has(f)) now.set(f, e.k); }));
+            // Les factures de l'onglet, filtres du haut compris — payées comprises, pour retrouver celles encore dues à la date.
+            CMP_RES = etatA(CMP_D, factures || [], now); }
         const oubliees0 = echuesEnCours(factures);
         const oubliees = !q ? oubliees0 : oubliees0.filter(f =>
             [f.numero, f.client, f.apprenant, f.groupe].some(v => String(v || '').toLowerCase().includes(q)));
@@ -1368,21 +1509,31 @@
             + '<div class="kpi-data"><span class="kpi-label">' + esc(l) + '</span>'
             + '<span class="kpi-value">' + v + '</span>'
             + '<span class="kpi-sub">' + s + '</span></div></div>';
+        // La comparaison des tuiles : le même découpage, reconstitué à la date choisie.
+        let cTot = null, cEch = null, cCtl = null;
+        if (CMP_RES) { const quatre = [].concat(...CIRCUIT.map(e => CMP_RES[e.k].its)), ctlA = CMP_RES.ctl.its;
+            const mtA = l => { const set = new Set(l); return CIRCUIT.concat([{ k: 'ctl' }]).reduce((t, e) => t + (CMP_RES[e.k].its.some(f => set.has(f)) ? CMP_RES[e.k].mt : 0), 0); };
+            cEch = { its: quatre, mt: CIRCUIT.reduce((t, e) => t + CMP_RES[e.k].mt, 0) }; cCtl = { its: ctlA, mt: CMP_RES.ctl.mt };
+            cTot = { its: quatre.concat(ctlA), mt: cEch.mt + cCtl.mt }; void mtA; }
+        const cmpTuile = (n, mt, c, titre) => c ? '<br>' + ecartCmp(n, c.its.length, false, titre + ' — ' + libCmp(CMP_D), c.its) + ecartCmp(mt, c.mt, true) : '';
         const portefeuille = '<div class="kpi-grid">'
             + tuile('Reste à encaisser', eur(tot), ouvrable(nb(tousOuverts.length) + ' factures',
                 'Reste à encaisser — le circuit', tousOuverts,
-                'Toutes les factures non réglées suivies, échues ou non, y compris celles sous contrôle.') + ' dans Monday' + (soldees ? ', dont ' + nb(soldees) + ' payées ou annulées par avoir à sortir' : ''))
+                'Toutes les factures non réglées suivies, échues ou non, y compris celles sous contrôle.') + ' dans Monday' + (soldees ? ', dont ' + nb(soldees) + ' payées ou annulées par avoir à sortir' : '')
+                + cmpTuile(tousOuverts.length, tot, cTot, 'Reste à encaisser'))
             + tuile('En recouvrement', eur(somme(ech, montantDu)), ouvrable(nb(ech.length) + ' factures',
                 'En recouvrement — les quatre étapes du circuit', ech,
                 'Factures rangées dans Rendre payable, Relancer, Corriger ou Clôture : la somme des quatre cartes du circuit.')
                 + ' dans le circuit · ' + nb(tot ? somme(ech, montantDu) / tot * 100 : 0) + ' % du reste'
                 + (echAvant.length ? ' — dont ' + ouvrable(nb(echAvant.length) + ' pas encore échues', 'En recouvrement avant leur échéance', echAvant,
-                    'Factures rangées dans une étape du circuit alors que leur échéance, calculée par la règle de leur financement, n’est pas passée : passage en recouvrement anticipé, ou date à vérifier.') + ' selon la règle d’échéance' : ''))
+                    'Factures rangées dans une étape du circuit alors que leur échéance, calculée par la règle de leur financement, n’est pas passée : passage en recouvrement anticipé, ou date à vérifier.') + ' selon la règle d’échéance' : '')
+                + cmpTuile(ech.length, somme(ech, montantDu), cEch, 'En recouvrement'))
             + tuile('Non échu', eur(somme(nonEch, montantDu)), ouvrable(nb(nonEch.length) + ' factures',
                 'Non échu — Sous contrôle', nonEch, 'Exactement la carte « Sous contrôle » du circuit : rien à réclamer pour l’instant.')
                 + ' sous contrôle'
                 + (nonEchPasse.length ? ' — dont ' + ouvrable(nb(nonEchPasse.length) + ' déjà échues', 'Sous contrôle, échéance passée', nonEchPasse,
-                    'Factures sous contrôle (prélèvement GoCardless validé, dossier CPF en session d’après EDOF) dont l’échéance calculée par la règle de leur financement est passée.') + ' selon la règle d’échéance' : ''))
+                    'Factures sous contrôle (prélèvement GoCardless validé, dossier CPF en session d’après EDOF) dont l’échéance calculée par la règle de leur financement est passée.') + ' selon la règle d’échéance' : '')
+                + cmpTuile(nonEch.length, somme(nonEch, montantDu), cCtl, 'Non échu'))
             // À zéro, la tuile n'a rien à dire : elle ne s'affiche que s'il y
             // a des dates à compléter, et elle s'ouvre alors sur leur saisie.
             + (sans.length ? tuile('Échéance à qualifier', eur(somme(sans, montantDe)),
