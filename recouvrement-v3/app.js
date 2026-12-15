@@ -1658,12 +1658,55 @@
      * règlement — reste calculée et figure dans l'export Excel, mais n'est pas
      * affichée ici : sa base diffère et prêtait à confusion.
      */
+    /**
+     * « j'aimerais la comparaison par rapport à l'exercice précédent des
+     * factures réglées avant l'échéance ». Le filtre « Comparaison » de la
+     * barre du haut décale la période retenue : N-1 = la même période un an
+     * plus tôt (l'exercice courant devient l'exercice précédent), M-1 = un
+     * mois plus tôt. Les autres filtres restent les mêmes. Les factures de la
+     * période comparée sont lues telles qu'on les connaît aujourd'hui.
+     */
+    function comparaisonPortefeuille() {
+        const sel = document.getElementById('op-comparaison');
+        if (sel && !sel.__tableauDeBord) {
+            sel.__tableauDeBord = true;
+            sel.addEventListener('change', () => { if (state.ui.onglet === 'dashboard') rendreTout(); });
+        }
+        const mode = sel ? sel.value : '';
+        if (!mode) return null;
+        const dec = { 'M-1': 1, 'M-2': 2, 'M-3': 3, 'A-1': 12, 'A-2': 24, 'A-3': 36 }[mode];
+        const mois = state.filtres.mois;
+        if (!dec || !mois || !(mois.size || mois.length)) return null;
+        const decale = k => { const [y, m] = String(k).split('-').map(Number); const t = y * 12 + (m - 1) - dec;
+            return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); };
+        const liste = [...mois].sort();
+        const mois2 = new Set(liste.map(decale));
+        const data2 = X.filtrer(state.factures, { ...state.filtres, mois: mois2, masquerTechnique: state.options.masquerTechnique });
+        const moisFR = k => { const [y, m] = k.split('-'); return ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'][+m - 1] + ' ' + y; };
+        const l2 = [...mois2].sort();
+        const per = document.getElementById('v3-periode');
+        const lib = (mode === 'A-1' && per && per.value === 'exercice') ? 'Exercice précédent'
+            : (l2.length === 1 ? moisFR(l2[0]) : moisFR(l2[0]) + ' – ' + moisFR(l2[l2.length - 1]));
+        return { v: X.vueEnsemble(data2, state.filtres.dateRef), lib };
+    }
+
     function rendreRecuperation(v) {
         const el = $('#recup-grid');
         if (!el) return;
         const eur = state.ui.uniteRecup === 'euros';
         const val = (e, n) => eur ? U.euros(e) : U.nombre(n);
         const pct = (a, b) => (b > 0 ? (a / b) * 100 : 0);
+        const CMPP = comparaisonPortefeuille();
+        // Ligne de comparaison sous une tuile : la part et la valeur de la
+        // période comparée, puis l'écart en points.
+        const ligneCmp = (taux, f) => {
+            if (!CMPP) return '';
+            const w = CMPP.v; const t2 = f.taux(w), v2 = f.val(w);
+            const d = taux - t2;
+            const ecart = Math.abs(d) < 0.05 ? '=' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(1).replace('.', ',') + ' pt';
+            return `<span class="op-cmp">${U.escapeHtml(CMPP.lib)} : ${U.pourcent(t2, 0)} · ${v2} <b>${ecart}</b></span>`;
+        };
+        const cmpDe = (tauxE, e, n) => ({ taux: w => eur ? w[tauxE] : pct(w[n], w.total), val: w => val(w[e], w[n]) });
 
         const tuile = (o) => `
             <${o.etats ? 'button' : 'div'} class="recup-card${o.muted ? ' recup-muted' : ''}"
@@ -1673,6 +1716,7 @@
                 <span class="recup-label">${U.escapeHtml(o.label)}</span>
                 <span class="recup-value">${o.valeur}</span>
                 <span class="recup-sub">${U.escapeHtml(o.sub)}</span>
+                ${o.cmp ? ligneCmp(o.taux, o.cmp) : ''}
             </${o.etats ? 'button' : 'div'}>`;
 
         el.innerHTML = [
@@ -1680,7 +1724,7 @@
                 couleur: U.couleurs.paye,
                 taux: eur ? v.tauxPortefeuilleRegleATemps : pct(v.nbRegleATemps, v.total),
                 etats: ['Payée'],
-                label: "Réglé avant l'échéance",
+                label: "Réglé avant l'échéance", cmp: cmpDe('tauxPortefeuilleRegleATemps', 'eurosRegleATemps', 'nbRegleATemps'),
                 valeur: val(v.eurosRegleATemps, v.nbRegleATemps),
                 sub: "rentré tout seul, sans jamais tomber en recouvrement",
             }),
@@ -1692,7 +1736,7 @@
                 // sur le même écran sans compter la même chose : l'un est la
                 // part du portefeuille récupérée après coup, l'autre la part du
                 // facturé encore en retard. Le mot ne sert plus qu'une fois.
-                label: 'Récupéré par le recouvrement',
+                label: 'Récupéré par le recouvrement', cmp: cmpDe('tauxPortefeuilleRegleRetard', 'eurosPayeesRetard', 'nbPayeesRetard'),
                 valeur: val(v.eurosPayeesRetard, v.nbPayeesRetard),
                 sub: "réglé après l'échéance, donc allé le chercher",
             }),
@@ -1700,7 +1744,7 @@
                 couleur: U.couleurs.retard,
                 taux: eur ? v.tauxPortefeuilleEnRetard : pct(v.nbEnRetard, v.total),
                 etats: ['En retard'],
-                label: 'Reste à recouvrer',
+                label: 'Reste à recouvrer', cmp: cmpDe('tauxPortefeuilleEnRetard', 'eurosEnRetard', 'nbEnRetard'),
                 valeur: val(v.eurosEnRetard, v.nbEnRetard),
                 sub: 'en recouvrement à ce jour, toujours impayé',
             }),
@@ -1708,7 +1752,7 @@
                 couleur: U.couleurs.nonEchue,
                 taux: eur ? v.tauxPortefeuilleNonEchu : pct(v.nbNonEchues, v.total),
                 etats: ['Non échue'],
-                label: 'Pas encore échu',
+                label: 'Pas encore échu', cmp: cmpDe('tauxPortefeuilleNonEchu', 'eurosNonEchuesFacture', 'nbNonEchues'),
                 valeur: val(v.eurosNonEchuesFacture, v.nbNonEchues),
                 sub: 'facturé, échéance à venir — encaissements attendus',
             }),
