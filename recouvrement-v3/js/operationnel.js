@@ -413,29 +413,34 @@
     // d'état (Pôle emploi, Financement complexe), la qualification ou le groupe Monday.
     const NOM_ETAPE = { ctl: 'Sous contrôle', adv: 'Rendre payable', rec: 'Relancer', fin: 'Clôture', cor: 'Corriger' };
     function raisonEtape(f) {
+        // UNE SEULE RAISON (15/12/2026) : « mets-moi ce qui justifie le passage dans cette étape ».
         const s = surcharge(), k = (s && s.get(f)) || etapeDe(f), g = groupeDe(f);
         const etapeG = categorieDuGroupe(g), kG = etapeG === 'cours' ? 'ctl' : etapeG;
-        const qual = (k === 'rec' || k === 'fin') ? (f.qualifBascule || f.qualifRecouvrement) : f.problematique;
-        const parts = [];
-        if (f.__raisonEtape) parts.push(f.__raisonEtape);
-        else if (k === 'cor' && (f.paye || f.soldeeParAvoir)) parts.push(f.soldeeParAvoir ? 'Annulée par un avoir, encore dans Monday' : 'Payée, encore dans Monday' + (f.originePaiement ? ' (' + f.originePaiement + ')' : ''));
-        else if (k === 'cor' && f.reglementPropose) parts.push('Règlement reçu non lettré');
-        else if (estPoleAdv(f.board || g) && k === 'adv' && !etatFacture(f)) parts.push('« Avancée Etat facture » vide : à rendre payable par l’ADV');
-        else if (estPoleAdv(f.board || g) && etatFacture(f) && etatFacture(f) === etapeDe(f) && k === etapeDe(f)) {
-            const b = f.__brut || {}, c = Object.keys(b).find(x => /^(avanc[ée]e\s+)?[ée]tat\s+facture$/i.test(x.trim()));
-            parts.push('« ' + (c || 'Etat facture').trim() + ' » : ' + String(b[c] || '').trim());
-        } else if (kG !== k) {
-            const r = retard(f), ech = f.dateEcheance || f.dateEcheanceSource;
-            if (k === 'ctl') parts.push(r != null && r <= 0 ? 'Pas encore échue (échéance ' + U().dateFR(ech) + ')'
-                : /gocard/i.test(JSON.stringify(f.qualifs || {}) + ' ' + g) ? 'Prélèvement GoCardless validé' : 'Rangée sous contrôle par la règle');
-            else if (r != null && r > 0 && kG === 'ctl') parts.push('Échue depuis ' + r + ' j, encore dans un groupe « en cours »');
-            else parts.push('Rangée dans « ' + (NOM_ETAPE[k] || k) + ' » par la règle de l’application');
+        const r = retard(f), ech = f.dateEcheance || f.dateEcheanceSource;
+        if (f.__raisonEtape) {
+            const t = String(f.__raisonEtape).replace(/^\s*\d+[a-z]*(\s+bis)?\s*·\s*/i, '');
+            // CPF : service fait, dépôt ou attente de règlement — c'est le délai après la fin de formation qui range la facture.
+            if (/^\s*(2a|2b|3)\s*·/.test(String(f.__raisonEtape)) && (k === 'ctl' || k === 'adv'))
+                return 'Fin de formation + 60 jours ' + (k === 'ctl' ? 'non dépassée' : 'dépassée') + ' (' + t.charAt(0).toLowerCase() + t.slice(1) + ')';
+            return t;
         }
-        if (f.financement === 'CPF') { const q = qualifCpf(f); if (q) parts.push(q.src + ' : ' + q.v); }
-        else if (qual) parts.push((k === 'rec' || k === 'fin' ? 'Qualification recouvrement : ' : 'Problématique : ') + qual);
-        if (!parts.length || kG === k) parts.push('Groupe Monday : ' + g);
-        return parts.join(' · ');
+        if (k === 'cor' && f.soldeeParAvoir) return 'Annulée par un avoir, encore dans Monday';
+        if (k === 'cor' && f.paye) return 'Payée, encore dans Monday';
+        if (k === 'cor' && f.reglementPropose) return 'Règlement reçu non lettré';
+        if (estPoleAdv(f.board || g) && (k === 'adv' || k === 'rec' || k === 'ctl') && kG !== 'cor' && kG !== 'fin') {
+            const b = f.__brut || {}, c = Object.keys(b).find(x => /^(avanc[ée]e\s+)?[ée]tat\s+facture$/i.test(x.trim()));
+            const v = c ? String(b[c] || '').trim() : '';
+            if (v) return '« ' + c.trim() + ' » : ' + v;
+            if (k === 'adv' && kG === 'rec') return '« Avancée Etat facture » vide : à rendre payable par l’ADV';
+        }
+        if (kG === k) return 'Groupe Monday : ' + g;
+        if (k === 'ctl') return r != null && r <= 0 ? 'Pas encore échue (échéance ' + U().dateFR(ech) + ')'
+            : /gocard/i.test(JSON.stringify(f.qualifs || {}) + ' ' + g) ? 'Prélèvement GoCardless validé' : 'Gardée sous contrôle par la règle';
+        if (r != null && r > 0 && kG === 'ctl') return 'Échue depuis ' + r + ' j, encore dans un groupe « en cours »';
+        if (r != null && r > 0) return 'Échue depuis ' + r + ' j';
+        return 'Groupe Monday : ' + g;
     }
+
 
     const LIGNES_MAX = 2000;
     function montrerLot(l) {
