@@ -334,7 +334,7 @@
     // sont enregistrés pendant le rendu et retrouvés au clic par leur rang.
     let LOTS = [];
     function lot(titre, its, note, opts) {
-        LOTS.push({ titre, its: its || [], note: note || '', completer: !!(opts && opts.completer) });
+        LOTS.push({ titre, its: its || [], note: note || '', completer: !!(opts && opts.completer), raison: (opts && opts.raison) || null });
         return LOTS.length - 1;
     }
     // Le nombre cliquable. `texte` est ce qui s'affiche ; le lot est ce qui s'ouvre.
@@ -456,7 +456,7 @@
                 + '</td><td>' + esc(tableauDe(f)) + '</td><td>' + esc(groupeDe(f)) + '</td>'
                 + '<td>' + esc(f.financement || '—') + '</td>'
                 + (avecCpf ? celluleQualifCpf(f) : '')
-                + '<td class="op-raison">' + esc(raisonEtape(f)) + '</td>'
+                + '<td class="op-raison">' + esc((l.raison || raisonEtape)(f)) + '</td>'
                 + '<td class="n">' + eur(montantDe(f)) + '</td>'
                 + '<td class="n">' + (ech ? U().dateFR(ech)
                     + (r != null && r > 0 ? '<br><span class="op-pied">dépassée de ' + r + ' j</span>' : '')
@@ -470,7 +470,7 @@
             + '<div class="table-wrap"><table class="op-t"><thead><tr><th>Facture · client</th>'
             + '<th>Tableau Monday</th><th>Groupe Monday</th><th>Financement</th>'
             + (avecCpf ? '<th>Qualification compta</th>' : '')
-            + '<th>Raison de l’étape</th>'
+            + '<th>' + (l.raison ? 'Raison' : 'Raison de l’étape') + '</th>'
             + '<th class="n">Restant dû</th><th class="n">Échéance</th>'
             + (l.completer ? '<th>Date à compléter</th>' : '') + '</tr></thead><tbody>'
             + lignes + '</tbody></table></div>'
@@ -480,7 +480,7 @@
             + (its.length > LIGNES_MAX ? '<p class="op-pied">Les ' + LIGNES_MAX + ' plus gros montants sur '
                 + nb(its.length) + '. « Exporter en Excel » donne toutes les lignes.</p>' : '');
         const corps = U().modal(l.titre, html, [
-            { label: 'Exporter en Excel', close: false, onClick: () => exporterLot(l.titre, its) },
+            { label: 'Exporter en Excel', close: false, onClick: () => exporterLot(l.titre, its, l.raison) },
             { label: 'Fermer', primary: true },
         ], { large: true });
         if (!l.completer || !corps) return;
@@ -501,14 +501,14 @@
         });
     }
 
-    function exporterLot(titre, its) {
+    function exporterLot(titre, its, raison) {
         const X = global.XLSX;
         if (!X) { U().toast && U().toast('SheetJS n’est pas chargé.'); return; }
         const lignes = its.map(f => ({
             'Facture': f.numero, 'Client': f.client, 'Apprenant': f.apprenant || '',
             'Tableau Monday': tableauDe(f), 'Groupe Monday': groupeDe(f),
             'Étape du circuit': (ETAPE[etapeVue(f)] || {}).n || '',
-            'Raison de l’étape': raisonEtape(f),
+            [raison ? 'Raison' : 'Raison de l’étape']: (raison || raisonEtape)(f),
             'Financement': f.financement || '',
             'Qualification compta': f.financement === 'CPF' ? ((qualifCpf(f) || {}).v || '') : '',
             'Qualification compta — colonne lue': f.financement === 'CPF' ? ((qualifCpf(f) || {}).src || '') : '',
@@ -1435,10 +1435,37 @@
         return '<span class="op-cmp">' + esc(libCmp(CMP_D)) + ' : ' + val + ' <b>' + sens + (sens === '=' ? '' : f(Math.abs(dv)))
             + (pct != null && sens !== '=' ? ' · ' + (dv > 0 ? '+' : '−') + Math.abs(pct) + ' %' : '') + '</b></span>';
     }
+    // ENTRÉES ET SORTIES depuis la date de comparaison : « pourquoi il y a 10 factures qui sont sorties ? »
+    function raisonSortie(f, ici) {
+        const s = surcharge(), k = s && s.get(f);
+        if (f.paye) return 'Payée' + (f.datePaiement ? ' le ' + U().dateFR(f.datePaiement) : '') + (k ? '' : ', sortie de Monday');
+        if (f.soldeeParAvoir) return 'Annulée par un avoir' + (f.dateAvoir ? ' le ' + U().dateFR(f.dateAvoir) : '');
+        if (k && ETAPE[k] && !ici) return 'Passée dans « ' + ETAPE[k].n + ' » : ' + raisonEtape(f);
+        if (k === 'ctl') return 'Repassée « Sous contrôle » : ' + raisonEtape(f);
+        if (k && ETAPE[k]) return 'Passée dans « ' + ETAPE[k].n + ' » : ' + raisonEtape(f);
+        return 'Plus dans les tableaux suivis (archivée, groupe technique ou hors filtre) — groupe actuel : ' + (f.groupe || '—');
+    }
+    function raisonEntree(f) {
+        if (CMP_D && f.dateFacture && new Date(f.dateFacture) > CMP_D) return 'Facture émise le ' + U().dateFR(f.dateFacture) + ', après la date de comparaison';
+        return raisonEtape(f);
+    }
+    function mouvementsCmp(maintenant, avant, titre) {
+        if (!CMP_RES || !avant) return '';
+        const dans = new Set(maintenant), avAnt = new Set(avant);
+        const sorties = avant.filter(f => !dans.has(f)), entrees = maintenant.filter(f => !avAnt.has(f));
+        if (!sorties.length && !entrees.length) return '';
+        const d = CMP_D.toLocaleDateString('fr-FR');
+        return '<span class="op-cmp">depuis le ' + esc(d) + ' : '
+            + (entrees.length ? ouvrable(nb(entrees.length) + ' entrées', titre + ' — entrées depuis le ' + d, entrees,
+                'Factures qui n’y étaient pas le ' + d + ' et y sont aujourd’hui, avec ce qui les y a fait entrer.', { raison: raisonEntree }) : '0 entrée')
+            + ' · ' + (sorties.length ? ouvrable(nb(sorties.length) + ' sorties', titre + ' — sorties depuis le ' + d, sorties,
+                'Factures qui y étaient le ' + d + ' (état reconstitué) et n’y sont plus aujourd’hui, avec la raison de leur sortie.', { raison: f => raisonSortie(f, dans) }) : '0 sortie')
+            + '</span>';
+    }
     function cmpEtape(k, its, mt) {
         if (!CMP_RES || !CMP_RES[k]) return '';
         const a = CMP_RES[k], n = (ETAPE[k] || {}).n || 'Sous contrôle';
-        return ecartCmp(its.length, a.its.length, false, n + ' — ' + libCmp(CMP_D), a.its) + ecartCmp(mt, a.mt, true);
+        return mouvementsCmp(its, a.its, n) + ecartCmp(its.length, a.its.length, false, n + ' — ' + libCmp(CMP_D), a.its) + ecartCmp(mt, a.mt, true);
     }
     function cmpTableau(k, tableau, n) {
         if (!CMP_RES || !CMP_RES[k]) return '';
@@ -1520,25 +1547,25 @@
             const mtA = l => { const set = new Set(l); return CIRCUIT.concat([{ k: 'ctl' }]).reduce((t, e) => t + (CMP_RES[e.k].its.some(f => set.has(f)) ? CMP_RES[e.k].mt : 0), 0); };
             cEch = { its: quatre, mt: CIRCUIT.reduce((t, e) => t + CMP_RES[e.k].mt, 0) }; cCtl = { its: ctlA, mt: CMP_RES.ctl.mt };
             cTot = { its: quatre.concat(ctlA), mt: cEch.mt + cCtl.mt }; void mtA; }
-        const cmpTuile = (n, mt, c, titre) => c ? '<br>' + ecartCmp(n, c.its.length, false, titre + ' — ' + libCmp(CMP_D), c.its) + ecartCmp(mt, c.mt, true) : '';
+        const cmpTuile = (n, mt, c, titre, l) => c ? '<br>' + ecartCmp(n, c.its.length, false, titre + ' — ' + libCmp(CMP_D), c.its) + ecartCmp(mt, c.mt, true) + (l ? mouvementsCmp(l, c.its, titre) : '') : '';
         const portefeuille = '<div class="kpi-grid">'
             + tuile('Reste à encaisser', eur(tot), ouvrable(nb(tousOuverts.length) + ' factures',
                 'Reste à encaisser — le circuit', tousOuverts,
                 'Toutes les factures non réglées suivies, échues ou non, y compris celles sous contrôle.') + ' dans Monday' + (soldees ? ', dont ' + nb(soldees) + ' payées ou annulées par avoir à sortir' : '')
-                + cmpTuile(tousOuverts.length, tot, cTot, 'Reste à encaisser'))
+                + cmpTuile(tousOuverts.length, tot, cTot, 'Reste à encaisser', tousOuverts))
             + tuile('En recouvrement', eur(somme(ech, montantDu)), ouvrable(nb(ech.length) + ' factures',
                 'En recouvrement — les quatre étapes du circuit', ech,
                 'Factures rangées dans Rendre payable, Relancer, Corriger ou Clôture : la somme des quatre cartes du circuit.')
                 + ' dans le circuit · ' + nb(tot ? somme(ech, montantDu) / tot * 100 : 0) + ' % du reste'
                 + (echAvant.length ? ' — dont ' + ouvrable(nb(echAvant.length) + ' pas encore échues', 'En recouvrement avant leur échéance', echAvant,
                     'Factures rangées dans une étape du circuit alors que leur échéance, calculée par la règle de leur financement, n’est pas passée : passage en recouvrement anticipé, ou date à vérifier.') + ' selon la règle d’échéance' : '')
-                + cmpTuile(ech.length, somme(ech, montantDu), cEch, 'En recouvrement'))
+                + cmpTuile(ech.length, somme(ech, montantDu), cEch, 'En recouvrement', ech))
             + tuile('Non échu', eur(somme(nonEch, montantDu)), ouvrable(nb(nonEch.length) + ' factures',
                 'Non échu — Sous contrôle', nonEch, 'Exactement la carte « Sous contrôle » du circuit : rien à réclamer pour l’instant.')
                 + ' sous contrôle'
                 + (nonEchPasse.length ? ' — dont ' + ouvrable(nb(nonEchPasse.length) + ' déjà échues', 'Sous contrôle, échéance passée', nonEchPasse,
                     'Factures sous contrôle (prélèvement GoCardless validé, dossier CPF en session d’après EDOF) dont l’échéance calculée par la règle de leur financement est passée.') + ' selon la règle d’échéance' : '')
-                + cmpTuile(nonEch.length, somme(nonEch, montantDu), cCtl, 'Non échu'))
+                + cmpTuile(nonEch.length, somme(nonEch, montantDu), cCtl, 'Non échu', nonEch))
             // À zéro, la tuile n'a rien à dire : elle ne s'affiche que s'il y
             // a des dates à compléter, et elle s'ouvre alors sur leur saisie.
             + (sans.length ? tuile('Échéance à qualifier', eur(somme(sans, montantDe)),
