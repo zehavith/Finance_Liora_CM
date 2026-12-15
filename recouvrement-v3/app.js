@@ -1532,7 +1532,55 @@
         });
     }
 
+    /**
+     * « ajoute la comparaison aussi sur les autres vignettes du tableau de
+     * bord ». Le tableau de bord est rendu une première fois sur la période
+     * comparée (même période décalée, voir comparaisonPortefeuille), on relève
+     * le chiffre principal de chaque vignette, puis il est rendu sur la période
+     * retenue et chaque vignette reçoit une ligne « Exercice précédent : … »
+     * avec l'écart. Une vignette dont le chiffre n'est pas un nombre n'a pas
+     * d'écart, seulement la valeur comparée.
+     */
+    let CMP_PASSE = false;
     function rendreDashboard(data) {
+        const c = CMP_PASSE ? null : comparaisonPortefeuille();
+        const tab = document.getElementById('tab-dashboard');
+        if (tab) tab.querySelectorAll('.dash-cmp').forEach(e => e.remove());
+        if (!c || !tab) { rendreDashboardSeul(data); return; }
+        const releve = () => [...tab.querySelectorAll('.kpi-value')].map((e, i) =>
+            ({ cle: e.id || ('#' + i), texte: e.textContent.replace(/\s+/g, ' ').trim() }));
+        let avant = [];
+        CMP_PASSE = true;
+        try { rendreDashboardSeul(c.data2); avant = releve(); }
+        catch (e) { avant = []; }
+        finally { CMP_PASSE = false; }
+        const parCle = new Map(avant.map(o => [o.cle, o.texte]));
+        rendreDashboardSeul(data);
+        const nombre = t => { const m = String(t).replace(/[\s\u202f\u00a0]/g, '').replace(',', '.').match(/[+−-]?\d+(\.\d+)?/);
+            return m ? parseFloat(m[0].replace('−', '-')) : null; };
+        const unite = t => /€/.test(t) ? '€' : /%/.test(t) ? '%' : /\bj\b|jours?/.test(t) ? 'j' : '';
+        releve().forEach((o, i) => {
+            const prec = parCle.get(o.cle);
+            if (prec == null) return;
+            const el = tab.querySelectorAll('.kpi-value')[i];
+            const hote = el && (el.closest('.kpi-card') || el.parentElement);
+            if (!hote) return;
+            const a = nombre(o.texte), b = nombre(prec), u = unite(o.texte);
+            let ecart = '';
+            if (a != null && b != null && u === unite(prec)) {
+                const d = a - b;
+                const fmt = u === '€' ? U.euros(Math.abs(d)) : u === '%' ? Math.abs(d).toFixed(1).replace('.', ',') + ' pt'
+                    : u === 'j' ? Math.round(Math.abs(d)) + ' j' : U.nombre(Math.abs(d));
+                ecart = Math.abs(d) < (u === '%' ? 0.05 : 0.5) ? '=' : (d > 0 ? '+' : '−') + fmt;
+            }
+            const s = document.createElement('span');
+            s.className = 'op-cmp dash-cmp';
+            s.innerHTML = U.escapeHtml(c.lib) + ' : ' + U.escapeHtml(prec) + (ecart ? ' <b>' + U.escapeHtml(ecart) + '</b>' : '');
+            hote.appendChild(s);
+        });
+    }
+
+    function rendreDashboardSeul(data) {
         const v = X.vueEnsemble(data, state.filtres.dateRef);
         // Les factures de la vue courante, pour les tuiles qui s'ouvrent.
         state.dernieresFactures = data;
@@ -1667,6 +1715,7 @@
      * période comparée sont lues telles qu'on les connaît aujourd'hui.
      */
     function comparaisonPortefeuille() {
+        if (CMP_PASSE) return null;
         const sel = document.getElementById('op-comparaison');
         if (sel && !sel.__tableauDeBord) {
             sel.__tableauDeBord = true;
@@ -1685,9 +1734,9 @@
         const moisFR = k => { const [y, m] = k.split('-'); return ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'][+m - 1] + ' ' + y; };
         const l2 = [...mois2].sort();
         const per = document.getElementById('v3-periode');
-        const lib = (mode === 'A-1' && per && per.value === 'exercice') ? 'Exercice précédent'
-            : (l2.length === 1 ? moisFR(l2[0]) : moisFR(l2[0]) + ' – ' + moisFR(l2[l2.length - 1]));
-        return { v: X.vueEnsemble(data2, state.filtres.dateRef), lib };
+        const plage = l2.length === 1 ? moisFR(l2[0]) : moisFR(l2[0]) + ' – ' + moisFR(l2[l2.length - 1]);
+        const lib = (mode === 'A-1' && per && per.value === 'exercice') ? 'Exercice précédent (' + plage + ')' : plage;
+        return { v: X.vueEnsemble(data2, state.filtres.dateRef), lib, data2 };
     }
 
     function rendreRecuperation(v) {
