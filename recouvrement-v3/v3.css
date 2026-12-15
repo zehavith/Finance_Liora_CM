@@ -625,3 +625,15 @@ tr.op-pers-vide td:first-child b { color: var(--red, #b3261e); }
 .expl-cmp .pil-note { font-size: .76rem; }
 .expl-cmp .expl-exemple { margin-top: .6rem; padding: .5rem .7rem; border-radius: 8px;
     background: var(--surface-2, rgba(127,127,127,.08)); font-size: .78rem; }
+
+/* Choix des cohortes du tableau « Les mois de facturation ». */
+.pil-cohortes { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: .2rem 0 .6rem; font-size: .8rem; }
+.pil-cohortes-lib { color: var(--text-2, #6b6760); margin-right: .2rem; }
+.pil-cohortes-mois { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; }
+.pil-cohortes-sep { width: .6rem; }
+.pil-coh { border: 1px solid var(--border, #ddd6cc); background: transparent; border-radius: 999px; padding: .15rem .55rem; font: inherit; cursor: pointer; color: inherit; }
+.pil-coh.active { background: rgba(217, 83, 46, .14); border-color: rgba(217, 83, 46, .6); font-weight: 600; }
+
+/* Part non encaissée d'une case du tableau des cohortes, cliquable. */
+.pil-vint .pil-nr { display: block; margin: .15rem 0 0 auto; padding: 0; border: 0; background: none; font: inherit; font-size: .68rem;
+    color: var(--danger, #b3412e); text-decoration: underline dotted; cursor: pointer; white-space: nowrap; }

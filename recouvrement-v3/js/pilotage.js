@@ -1513,20 +1513,172 @@
     // SEULS LES ÂGES ATTEINTS PAR TOUT LE MOIS SONT TRACÉS. À un arrêté du
     // 12 novembre, le mois d'octobre n'a pas encore soixante jours : porter
     // son taux à 60 j reviendrait à mesurer une course avant l'arrivée.
-    const VINT_AGES = [30, 60, 90, 120, 180];
+    const VINT_AGES_F = [30, 60, 90, 120, 180];
+    let VINT_SEL = null;
+    function cohortesVintage(tous, actifs, dit) {
+        if (!dit || !dit.parentNode) return;
+        let hote = document.getElementById('pil-vintage-cohortes');
+        if (!hote) {
+            hote = document.createElement('div');
+            hote.id = 'pil-vintage-cohortes';
+            hote.className = 'pil-cohortes';
+            dit.parentNode.insertBefore(hote, dit);
+            hote.addEventListener('click', ev => {
+                const bt = ev.target.closest('button'); if (!bt) return;
+                const t = hote.__tous || [];
+                if (bt.dataset.coh === '*base-facture' || bt.dataset.coh === '*base-debut') { VINT_BASE = bt.dataset.coh.slice(6); VINT_SEL = null; }
+                else if (bt.dataset.coh === '*6') VINT_SEL = null;
+                else if (bt.dataset.coh === '*12') VINT_SEL = new Set(t.slice(-12));
+                else if (bt.dataset.coh === '*tout') VINT_SEL = new Set(t);
+                else {
+                    const cur = new Set(hote.__actifs || []);
+                    if (cur.has(bt.dataset.coh)) cur.delete(bt.dataset.coh); else cur.add(bt.dataset.coh);
+                    VINT_SEL = cur.size ? cur : null;
+                }
+                rendre();
+            });
+        }
+        hote.__tous = tous; hote.__actifs = [...actifs];
+        const an = m => m.slice(0, 4);
+        hote.innerHTML = '<span class="pil-cohortes-lib">Cohortes par</span>'
+            + '<button type="button" class="pil-vue' + (VINT_BASE === 'facture' ? ' active' : '') + '" data-coh="*base-facture">mois de facturation</button>'
+            + '<button type="button" class="pil-vue' + (VINT_BASE === 'debut' ? ' active' : '') + '" data-coh="*base-debut">début de formation</button>'
+            + '<span class="pil-cohortes-sep"></span><span class="pil-cohortes-lib">Mois :</span>'
+            + '<button type="button" class="pil-vue" data-coh="*6">6 derniers</button>'
+            + '<button type="button" class="pil-vue" data-coh="*12">12 derniers</button>'
+            + '<button type="button" class="pil-vue" data-coh="*tout">Tous</button>'
+            + '<span class="pil-cohortes-mois">' + tous.map((m, i) => (i && an(m) !== an(tous[i - 1]) ? '<span class="pil-cohortes-sep"></span>' : '')
+                + '<button type="button" class="pil-coh' + (actifs.has(m) ? ' active' : '') + '" data-coh="' + m + '" aria-pressed="' + actifs.has(m) + '">'
+                + U().escapeHtml(moisFR(m)) + '</button>').join('') + '</span>';
+    }
+
+    // COHORTES PAR DÉBUT DE FORMATION (« début de formation en sept… ») :
+    // les factures du grand livre sont rangées par le mois de début de
+    // formation que porte Monday, et l'encaissé se compte en jours depuis ce
+    // début (0 j = encaissé au plus tard le jour du début).
+    let VINT_BASE = 'facture', FLUX_VINT = null, FLUX_VINT_CHARGE = null, VINT_COUV = null;
+    const AGES_DEBUT = [0, 30, 60, 90, 120, 180];
+    function vintageDebut(keep) {
+        if (!FLUX_VINT) {
+            if (!FLUX_VINT_CHARGE) FLUX_VINT_CHARGE = fetch('donnees/flux.json', { cache: 'no-store' })
+                .then(r => r.ok ? r.json() : null).then(j => { FLUX_VINT = j || { lignes: [] }; rendre(); }, () => { FLUX_VINT = { lignes: [] }; rendre(); });
+            return null;
+        }
+        const cle = n => String(n || '').split(' ·')[0].trim().toUpperCase();
+        const debut = new Map();
+        const st = window.__recouvrement;
+        for (const f of ((st && st.factures) || [])) {
+            const d = f.dateDebutFormation; if (!d || !f.numero) continue;
+            const x = d instanceof Date ? d : new Date(d); if (isNaN(x)) continue;
+            if (!debut.has(cle(f.numero))) debut.set(cle(f.numero), x);
+        }
+        const fac = new Map(), regl = new Map();
+        for (const l of (FLUX_VINT.lignes || [])) {
+            const [fin, nat, date, num, , mt] = l;
+            if (!keep.has(fin)) continue;
+            const k = cle(num); if (!k) continue;
+            if (nat === 'f') { const o = fac.get(k) || { mt: 0 }; o.mt += mt; fac.set(k, o); }
+            else if (nat === 'r') { if (!regl.has(k)) regl.set(k, []); regl.get(k).push([date, mt]); }
+        }
+        const parMois = new Map(); let mtTous = 0, mtConnu = 0;
+        for (const [k, o] of fac) {
+            mtTous += o.mt;
+            const d = debut.get(k); if (!d) continue;
+            mtConnu += o.mt;
+            const m = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+            let c = parMois.get(m);
+            if (!c) { c = { fac: 0, nFac: 0, p: AGES_DEBUT.map(() => 0) }; parMois.set(m, c); }
+            c.fac += o.mt; c.nFac++;
+            for (const [dr, v] of (regl.get(k) || [])) {
+                const j = Math.round((parseFR(dr) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+                AGES_DEBUT.forEach((a, i) => { if (j <= a) c.p[i] += v; });
+            }
+        }
+        VINT_COUV = { tous: mtTous, connu: mtConnu };
+        return parMois;
+    }
+
+    // « je veux pouvoir voir les factures non réglées à chaque étape (mets en
+    // petit 60 % de non réglé par ex.), et ça me met les factures si je clique ».
+    // Le détail facture par facture vient des lignes du grand livre (flux.json).
+    let REGL_VINT = null, REGL_VINT_CHARGE = null, VINT_LOTS = null;
+    function lotsVintage(keep, modeD) {
+        if (!FLUX_VINT) { vintageDebut(keep); return null; }
+        const cle = n => String(n || '').split(' ·')[0].trim().toUpperCase();
+        const debut = new Map();
+        for (const f of ((window.__recouvrement && window.__recouvrement.factures) || [])) {
+            const d = f.dateDebutFormation; if (!d || !f.numero) continue;
+            const x = d instanceof Date ? d : new Date(d); if (!isNaN(x) && !debut.has(cle(f.numero))) debut.set(cle(f.numero), x);
+        }
+        const fac = new Map(), regl = new Map();
+        for (const l of (FLUX_VINT.lignes || [])) {
+            const [fin, nat, date, num, tiers, mt] = l;
+            if (!keep.has(fin)) continue;
+            const k = cle(num); if (!k) continue;
+            if (nat === 'f') { const o = fac.get(k) || { num: k, fin, tiers, date, mt: 0 }; o.mt += mt; if (date < o.date) o.date = date; fac.set(k, o); }
+            else if (nat === 'r') { if (!regl.has(k)) regl.set(k, []); regl.get(k).push([date, mt]); }
+        }
+        const lots = new Map();
+        for (const [k, o] of fac) {
+            const d = debut.get(k);
+            o.debut = d || null; o.regs = regl.get(k) || [];
+            const base = modeD ? d : parseFR(o.date);
+            if (!base) continue;
+            o.base = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+            const m = o.base.getFullYear() + '-' + String(o.base.getMonth() + 1).padStart(2, '0');
+            if (!lots.has(m)) lots.set(m, []);
+            lots.get(m).push(o);
+        }
+        return lots;
+    }
+    function ouvrirNonRegles(m, age, modeD) {
+        const l = (VINT_LOTS && VINT_LOTS.get(m)) || [];
+        const jj = d => d ? parseFR(d).toLocaleDateString('fr-FR') : '—';
+        const enc = o => o.regs.reduce((a, [d, v]) => a + (Math.round((parseFR(d) - o.base) / 86400000) <= age ? v : 0), 0);
+        const encT = o => o.regs.reduce((a, [, v]) => a + v, 0);
+        const rows = l.map(o => ({ o, e: enc(o) })).filter(x => x.o.mt - x.e > 0.5).sort((a, b) => (b.o.mt - b.e) - (a.o.mt - a.e));
+        const tot = l.reduce((a, o) => a + o.mt, 0), reste = rows.reduce((a, x) => a + x.o.mt - x.e, 0);
+        const etat = o => { const r = REGL_VINT && REGL_VINT.factures && REGL_VINT.factures[o.num];
+            if (!r) return '—';
+            return r[0] === 'r' ? 'Réglée' + (r[1] ? ' le ' + jj(r[1]) : '') : r[0] === 'a' ? 'Annulée par avoir' + (r[1] ? ' le ' + jj(r[1]) : '') : 'Ouverte · reste ' + eur(r[4] || 0); };
+        const quand = modeD ? (age ? age + ' jours après le début de la formation' : 'au début de la formation') : age + ' jours après la date de facture';
+        const html = '<div class="expl-cmp"><p>' + rows.length.toLocaleString('fr-FR') + ' facture' + (rows.length > 1 ? 's' : '') + ' sur ' + l.length.toLocaleString('fr-FR')
+            + ' n’étaient pas entièrement encaissées ' + quand + ' : ' + eur(reste) + ' non encaissés sur ' + eur(tot) + ' facturés (' + (tot ? Math.round(1000 * reste / tot) / 10 : 0).toLocaleString('fr-FR') + ' %). '
+            + 'La dernière colonne dit où en est la facture aujourd’hui, d’après le grand livre : une facture annulée par un avoir ne sera jamais encaissée.</p></div>'
+            + '<div class="table-wrap"><table class="data-table"><thead><tr><th>Facture</th><th>Client</th><th>Financement</th><th>Date de facture</th><th>Début de formation</th>'
+            + '<th class="n">Montant</th><th class="n">Encaissé à ' + (modeD && !age ? 'début' : age + ' j') + '</th><th class="n">Non encaissé</th><th class="n">Encaissé à ce jour</th><th>Aujourd’hui</th></tr></thead><tbody>'
+            + rows.map(({ o, e }) => '<tr><td>' + U().escapeHtml(o.num) + '</td><td>' + U().escapeHtml(o.tiers || '') + '</td><td>' + U().escapeHtml(o.fin) + '</td><td>' + jj(o.date) + '</td>'
+                + '<td>' + (o.debut ? o.debut.toLocaleDateString('fr-FR') : '—') + '</td><td class="n">' + eur(o.mt) + '</td><td class="n">' + eur(e) + '</td><td class="n"><b>' + eur(o.mt - e) + '</b></td>'
+                + '<td class="n">' + eur(encT(o)) + '</td><td>' + etat(o) + '</td></tr>').join('')
+            + '</tbody></table></div>';
+        U().modal('Non encaissé · ' + (modeD ? 'début ' : 'facturé en ') + moisFR(m) + ' · ' + (modeD && !age ? 'au début' : 'à ' + age + ' j'), html, [{ label: 'Fermer', primary: true }], { large: true });
+    }
+
     function graphVintage(keep) {
-        const PAL = D.paliers || [];
+        const modeD = VINT_BASE === 'debut';
+        const VINT_AGES = modeD ? AGES_DEBUT : VINT_AGES_F;
+        const PAL = modeD ? AGES_DEBUT : (D.paliers || []);
         const col = VINT_AGES.map(p => PAL.indexOf(p));
         const dit = document.getElementById('pil-vintage-dit');
         const hoteT = document.getElementById('pil-vintage-table');
-        const parMois = new Map();
-        for (const r of (D.vintage || [])) {
+        const titre = document.querySelector('#pil-vintage-dit') && document.querySelector('#pil-vintage-dit').closest('.chart-card');
+        const h3 = titre && titre.querySelector('.chart-header h3');
+        if (h3) h3.textContent = modeD ? 'Les cohortes par début de formation' : 'Les mois de facturation';
+        let parMois = new Map();
+        if (modeD) {
+            const pm = vintageDebut(keep);
+            if (!pm) { if (dit) dit.textContent = 'Lecture des factures et des règlements du grand livre…'; return; }
+            parMois = pm;
+        } else for (const r of (D.vintage || [])) {
             if (!keep.has(r.fin)) continue;
             let o = parMois.get(r.m);
             if (!o) { o = { fac: 0, nFac: 0, p: PAL.map(() => 0) }; parMois.set(r.m, o); }
             o.fac += r.fac; o.nFac += r.nFac;
             (r.p || []).forEach((v, i) => { o.p[i] += v; });
         }
+        if (!REGL_VINT && !REGL_VINT_CHARGE) REGL_VINT_CHARGE = fetch('donnees/reglements.json', { cache: 'no-store' })
+            .then(r => r.ok ? r.json() : null).then(j => { REGL_VINT = j || {}; }, () => { REGL_VINT = {}; });
+        VINT_LOTS = lotsVintage(keep, modeD);
         const arr = parseFR(D.arrete);
         const ageAtteint = m => {
             const finMois = new Date(+m.slice(0, 4), +m.slice(5, 7), 0);
@@ -1539,13 +1691,23 @@
         // facturation ni un encaissement — alors que les règlements qui les
         // ont suivies, eux, le sont. On connaît le numérateur et pas le
         // dénominateur. Ces mois-là ne sont ni tracés ni pris en référence.
-        const PREMIER = (D.flux || []).reduce((a, r) => (!a || r.m < a) ? r.m : a, '');
+        const PREMIER0 = (D.flux || []).reduce((a, r) => (!a || r.m < a) ? r.m : a, '');
+        // Par début de formation, un mois n'est complet que si toutes ses factures sont dans le grand
+        // livre : on garde les débuts à partir du troisième mois du grand livre (facturées jusqu'à deux mois avant).
+        const PREMIER = !PREMIER0 ? '' : !modeD ? PREMIER0
+            : (() => { const y = +PREMIER0.slice(0, 4), m = +PREMIER0.slice(5, 7) + 2; return (m > 12 ? y + 1 : y) + '-' + String(m > 12 ? m - 12 : m).padStart(2, '0'); })();
         const fiable = m => !PREMIER || m >= PREMIER;
         const part = (o, i) => (o && o.fac) ? Math.round(1000 * o.p[i] / o.fac) / 10 : null;
         const tous = [...parMois.keys()].sort().filter(m => parMois.get(m).fac > 0
                                                          && fiable(m)
-                                                         && ageAtteint(m) >= VINT_AGES[0]);
-        const mois = tous.slice(-6);
+                                                         && ageAtteint(m) >= VINT_AGES[0]
+                                                         && (!modeD || m <= D.arrete.slice(0, 7)));
+        // « je veux qu'il y ait la possibilité de filtrer par les cohortes » :
+        // chaque mois de facturation se coche ou se décoche ; par défaut, les
+        // six plus récents.
+        const choix = VINT_SEL ? tous.filter(m => VINT_SEL.has(m)) : [];
+        const mois = choix.length ? choix : tous.slice(-6);
+        cohortesVintage(tous, new Set(mois), dit);
         if (!mois.length) {
             if (dit) dit.textContent = 'Aucun mois de facturation n’a encore trente jours sur le périmètre retenu.';
             if (hoteT) hoteT.innerHTML = '';
@@ -1584,7 +1746,7 @@
         }
         U().chart('pil-chart-vintage', {
             type: 'line',
-            data: { labels: VINT_AGES.map(a => a + ' j'), datasets: datasets },
+            data: { labels: VINT_AGES.map(a => modeD ? (a ? a + ' j après le début' : 'au début') : a + ' j'), datasets: datasets },
             options: {
                 responsive: true, maintainAspectRatio: false,
                 scales: { x: { grid: { display: false } },
@@ -1602,8 +1764,8 @@
         if (hoteT) {
             const vert = v => v === null ? '' :
                 'background:rgba(29, 127, 85, ' + (0.05 + 0.55 * Math.pow(v / 100, 1.1)).toFixed(3) + ')';
-            let h = '<table class="pil-vint"><thead><tr><th>Mois de facturation</th>'
-                + VINT_AGES.map(a => '<th class="n">' + a + ' j</th>').join('')
+            let h = '<table class="pil-vint"><thead><tr><th>' + (modeD ? 'Début de formation' : 'Mois de facturation') + '</th>'
+                + VINT_AGES.map(a => '<th class="n">' + (modeD && !a ? 'au début' : a + ' j') + '</th>').join('')
                 + '<th class="n">vs N-1</th></tr></thead><tbody>';
             for (const m of mois) {
                 const o = parMois.get(m), s = serieDe(m, o);
@@ -1622,9 +1784,11 @@
                 }
                 h += '<tr><td class="fam">' + U().escapeHtml(moisFR(m))
                    + '<small>' + eur(o.fac) + ' · ' + o.nFac + ' fact.</small></td>'
-                   + s.map(v => '<td class="n" style="' + vert(v) + '">'
+                   + s.map((v, k) => '<td class="n" style="' + vert(v) + '">'
                         + (v === null ? '<span class="pil-acompleter">·</span>'
-                                      : v.toLocaleString('fr-FR') + ' %') + '</td>').join('')
+                                      : v.toLocaleString('fr-FR') + ' %'
+                                        + '<button type="button" class="pil-nr" data-vint-m="' + m + '" data-vint-a="' + VINT_AGES[k] + '" title="Voir les factures non encaissées à ce stade">'
+                                        + 'non réglé ' + (Math.round(10 * (100 - v)) / 10).toLocaleString('fr-FR') + ' %</button>') + '</td>').join('')
                    + '<td class="n">' + (ecart === null
                         ? '<span class="pil-acompleter">à compléter</span>'
                         : '<span class="' + (ecart >= 0 ? 'ec-mieux' : 'ec-pire') + '">'
@@ -1633,10 +1797,27 @@
             }
             h += '</tbody></table>';
             hoteT.innerHTML = h;
+            if (!hoteT.__nr) {
+                hoteT.__nr = true;
+                hoteT.addEventListener('click', ev => {
+                    const bt = ev.target.closest('[data-vint-m]'); if (!bt) return;
+                    if (!VINT_LOTS) { U().modal('Lecture…', '<p class="pil-note">Lecture des lignes du grand livre, réessayez dans un instant.</p>', [{ label: 'Fermer' }]); return; }
+                    ouvrirNonRegles(bt.dataset.vintM, +bt.dataset.vintA, VINT_BASE === 'debut');
+                });
+            }
         }
         if (dit) {
             const pasEncore = tous.length ? [...parMois.keys()].sort()
                 .filter(m => parMois.get(m).fac > 0 && ageAtteint(m) < VINT_AGES[0]) : [];
+            if (modeD) {
+                dit.textContent = 'Factures du grand livre rangées par mois de début de formation (date lue dans Monday), '
+                    + 'et part du montant facturé encaissée au début de la formation, puis 30, 60, 90, 120 et 180 jours après. '
+                    + 'Un règlement reçu avant le début compte dans « au début ». '
+                    + (VINT_COUV && VINT_COUV.tous ? Math.round(100 * VINT_COUV.connu / VINT_COUV.tous) + ' % du montant facturé du périmètre a une date de début connue ; le reste n’est pas rangé. ' : '')
+                    + (PREMIER ? 'Le grand livre part de ' + moisFRLong(PREMIER0) + ' : seuls les débuts à partir de ' + moisFRLong(PREMIER)
+                        + ' sont montrés, ceux d’avant ont des factures émises avant le grand livre.' : '');
+                return;
+            }
             dit.textContent = 'Part du montant facturé chaque mois effectivement encaissée à 30, 60, '
                 + '90, 120 et 180 jours de la date de facture. Seuls les âges atteints par tout le '
                 + 'mois sont tracés.'
