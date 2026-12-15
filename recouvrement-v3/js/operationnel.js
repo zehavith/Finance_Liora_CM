@@ -1437,8 +1437,11 @@
             + 'sinon leur échéance et leur date de bascule.</p>'
             + '<p><b>Calcul :</b> ' + f(maintenant) + ' − ' + f(avant) + ' = ' + (dv > 0 ? '+' : dv < 0 ? '−' : '') + f(Math.abs(dv))
             + (avant && dv ? ', soit ' + (dv > 0 ? '+' : '−') + Math.abs(Math.round(dv / avant * 100)) + ' % (' + f(Math.abs(dv)) + ' ÷ ' + f(avant) + ')' : '') + '.</p>'
-            + (eurs ? '' : '<p>Les liens « entrées » et « sorties » sous la vignette donnent les factures qui font cet écart, avec leur raison.</p>');
-        EXPL_OP.push({ titre: nom + ' : ' + txt, html });
+            + (eurs ? '' : '<p>Les liens « entrées » et « sorties » sous la vignette donnent les factures qui font cet écart, avec leur raison.</p>')
+            + '<p class="expl-exemple">' + (eurs
+                ? 'Exemple : 350 000 € restaient dus dans l’étape à la date de comparaison, 300 000 € aujourd’hui → 300 000 − 350 000 = −50 000 €, soit −14 % (50 000 ÷ 350 000).'
+                : 'Exemple : 10 factures dans l’étape à la date de comparaison ; depuis, 3 sont entrées et 1 est sortie → 12 aujourd’hui. 12 − 10 = +2 factures, soit +20 % (2 ÷ 10).') + '</p>';
+        EXPL_OP.push({ titre: nom + ' : ' + txt, html: '<div class="expl-cmp">' + html + '</div>' });
         return '<button type="button" class="pil-lien ' + (cls || '') + '" data-op-expl="' + (EXPL_OP.length - 1) + '" title="Comprendre cette évolution">' + txt + '</button>';
     }
     document.addEventListener('click', ev => {

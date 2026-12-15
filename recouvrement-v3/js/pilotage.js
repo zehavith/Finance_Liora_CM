@@ -440,7 +440,9 @@
         const sensTxt = Math.abs(d) < 0.0001 ? 'Pas d’évolution.'
             : (bon ? 'En vert : l’évolution va dans le bon sens' : 'En rouge : l’évolution va dans le mauvais sens')
               + (sens === 'bas' ? ' (pour cet indicateur, plus bas = mieux).' : ' (pour cet indicateur, plus haut = mieux).');
-        EXPL.push({ titre: expl.titre + ' : ' + txt, html: expl.html + '<p class="pil-note">' + sensTxt + '</p>' });
+        const exemple = format === 'pct' ? 'Exemple : si 45 € sur 100 € d’encours sont échus depuis plus de 120 jours, le taux est 45 %. S’il était de 25 % un an plus tôt, l’écart est 45 − 25 = +20 points (et non +80 %, qui serait la hausse relative).' : format === 'j' ? 'Exemple : 3 règlements, A payé 30 jours après sa facture, B 200 jours, C 200 jours → (30 + 200 + 200) ÷ 3 = 143 jours. Si la même période un an plus tôt donnait 178 jours, l’écart est 143 − 178 = −35 jours : on encaisse plus vite.' : 'Exemple : 13 M€ aujourd’hui contre 17 M€ sur la période comparée → 13 − 17 = −4 M€. Le signe dit le sens : − = moins qu’avant, + = plus qu’avant.';
+        EXPL.push({ titre: expl.titre + ' : ' + txt, html: '<div class="expl-cmp">' + expl.html + '<p class="pil-note">' + sensTxt + '</p>'
+            + '<p class="expl-exemple">' + exemple + '</p></div>' });
         return '<button type="button" class="pil-lien ' + cls.trim() + '" data-pil-expl="' + (EXPL.length - 1)
             + '" title="Comprendre cette évolution">' + txt + '</button>';
     }

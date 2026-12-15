@@ -1547,7 +1547,7 @@
     // écart du tableau de bord garde son explication, un clic l'ouvre.
     let EXPL_TB = [];
     function boutonExpl(txt, titre, html) {
-        EXPL_TB.push({ titre, html });
+        EXPL_TB.push({ titre, html: '<div class="expl-cmp">' + html + '</div>' });
         return '<button type="button" class="pil-lien" data-tb-expl="' + (EXPL_TB.length - 1) + '" title="Comprendre cette évolution">' + U.escapeHtml(txt) + '</button>';
     }
     document.addEventListener('click', ev => {
@@ -1604,7 +1604,8 @@
                 + '<p><b>Maintenant</b> (' + U.escapeHtml(c.libCourant) + ') : ' + U.escapeHtml(o.texte) + '.</p>'
                 + '<p><b>Avant</b>, ' + U.escapeHtml(c.lib) + ' : ' + U.escapeHtml(prec) + '.</p>'
                 + (ecart ? '<p><b>Calcul :</b> ' + U.escapeHtml(o.texte) + ' − ' + U.escapeHtml(prec) + ' = ' + U.escapeHtml(ecart)
-                    + (u === '%' ? ' (deux pourcentages soustraits : l’écart se dit en points)' : '') + '.</p>' : '');
+                    + (u === '%' ? ' (deux pourcentages soustraits : l’écart se dit en points)' : '') + '.</p>' : '')
+                + '<p class="expl-exemple">' + (u === '%' ? 'Exemple : si 45 € sur 100 € d’encours sont échus depuis plus de 120 jours, le taux est 45 %. S’il était de 25 % un an plus tôt, l’écart est 45 − 25 = +20 points (et non +80 %, qui serait la hausse relative).' : u === 'j' ? 'Exemple : 3 factures, A payée 30 jours après l’échéance, B 200 jours, C 200 jours → (30 + 200 + 200) ÷ 3 = 143 jours. Si la même période un an plus tôt donnait 178 jours, l’écart est 143 − 178 = −35 jours : on encaisse plus vite.' : 'Exemple : 13 M€ aujourd’hui contre 17 M€ sur la période comparée → 13 − 17 = −4 M€. Le signe dit le sens : − = moins qu’avant, + = plus qu’avant.') + '</p>';
             s.innerHTML = U.escapeHtml(c.lib) + ' : ' + U.escapeHtml(prec) + ' '
                 + boutonExpl(ecart || 'pourquoi ?', lab.trim() + (ecart ? ' : ' + ecart : ''), html);
             hote.appendChild(s);
@@ -1789,7 +1790,8 @@
                 + `<p><b>L’indicateur :</b> part du portefeuille de la période (${eur ? 'en euros' : 'en nombre de factures'}) ${U.escapeHtml(f.def)}.</p>`
                 + `<p><b>Maintenant</b> (${U.escapeHtml(CMPP.libCourant)}) : ${f.val(v)} sur ${eur ? U.euros(v.totalEuros) : U.nombre(v.total)} = ${U.pourcent(taux, 1)}.</p>`
                 + `<p><b>Avant</b>, ${U.escapeHtml(CMPP.lib)} : ${v2} sur ${eur ? U.euros(w.totalEuros) : U.nombre(w.total)} = ${U.pourcent(t2, 1)}.</p>`
-                + `<p><b>Calcul :</b> ${U.pourcent(taux, 1)} − ${U.pourcent(t2, 1)} = ${ecart} (deux pourcentages soustraits : l’écart se dit en points).</p>`;
+                + `<p><b>Calcul :</b> ${U.pourcent(taux, 1)} − ${U.pourcent(t2, 1)} = ${ecart} (deux pourcentages soustraits : l’écart se dit en points).</p>`
+                + `<p class="expl-exemple">Exemple : sur 100 € facturés, 41 € réglés avant l’échéance = 41 %. Sur la période comparée, 22 € sur 100 € = 22 %. L’écart est 41 − 22 = +19 points (et non +86 %, qui serait la hausse relative).</p>`;
             return `<span class="op-cmp">${U.escapeHtml(CMPP.lib)} : ${U.pourcent(t2, 0)} · ${v2} ${boutonExpl(ecart, f.titre + ' : ' + ecart, html)}</span>`;
         };
         const DEFS = {
