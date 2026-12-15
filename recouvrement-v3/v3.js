@@ -230,7 +230,7 @@
         ['Créance compromise (bad debt)', 'Une créance échue depuis plus de 12 mois. Le seuil se règle dans l’onglet Données.'],
         ['Encours', 'Dans l’onglet Pilotage : le total que les clients doivent à une date donnée, d’après la comptabilité. '
             + 'Il se partage en échu (l’échéance est passée) et non échu.'],
-        ['DSO', 'Le délai moyen entre la date d’une facture et son encaissement, pondéré par les montants. '
+        ['DSO', 'Le délai moyen entre la date d’une facture et son encaissement (moyenne simple : chaque règlement compte pareil). '
             + 'Plus il est bas, plus l’argent rentre vite.'],
         ['Grand livre et lettrage', 'Le grand livre est le relevé comptable tenu dans Pennylane. Lettrer, c’est rattacher '
             + 'un règlement à la facture qu’il solde. Un règlement non lettré est rentré en banque sans être rattaché.'],

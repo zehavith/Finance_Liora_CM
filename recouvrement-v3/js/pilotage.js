@@ -350,12 +350,12 @@
     }
 
     function delai(b, keep) {
-        let mt = 0, mj = 0, n = 0;
+        let mt = 0, sj = 0, n = 0;
         for (const r of (D.dso || [])) {
             if (!keep.has(r.fin) || !dans(r.m, b)) continue;
-            mt += r.mt; mj += r.mj; n += r.n;
+            mt += r.mt; sj += (r.sj || 0); n += r.n;
         }
-        return { jours: mt ? mj / mt : null, montant: mt, n };
+        return { jours: n ? sj / n : null, montant: mt, n };
     }
 
     // L'arrêté retenu : le dernier qui ne dépasse pas la fin de la période.
@@ -535,8 +535,8 @@
             e ? eur(audela) + ' sur ' + eur(e.total) : rien,
             (e && tauxC !== null) ? ecart(taux, tauxC, 'pct', 'bas') + quoi : (e ? sansArrete : '')));
         v.push(vignette('DSO', d.n ? lien(jrs(d.jours), { type: 'flux', nat: 'r', periode: periodeM, fins: finsV, titre: 'DSO — règlements ' + periodeV,
-                phrase: calcul('délai moyen entre la date de facture et le règlement, pondéré par les montants : chaque règlement compte pour son montant × son nombre de jours, '
-                    + 'le tout divisé par le total réglé (' + eur(d.montant) + ' sur ' + d.n.toLocaleString('fr-FR') + ' règlements) = ' + jrs(d.jours) + '.') }) : jrs(d.jours),
+                phrase: calcul('moyenne simple du délai entre la date de facture et le règlement : on additionne le nombre de jours de chaque règlement, '
+                    + 'puis on divise par le nombre de règlements (' + d.n.toLocaleString('fr-FR') + ' règlements, ' + eur(d.montant) + ') = ' + jrs(d.jours) + '.') }) : jrs(d.jours),
             d.n ? d.n.toLocaleString('fr-FR') + ' règlements · ' + eur(d.montant) : 'aucun règlement daté',
             dc && dc.jours !== null ? ecart(d.jours, dc.jours, 'j', 'bas') + quoi : ''));
         const lue = P.provisionLue || null;
@@ -800,8 +800,8 @@
             const m = new Map();
             for (const r of (D.dso || [])) {
                 if (!keep.has(r.fin) || !garde(r)) continue;
-                const o = m.get(r.fin) || { mt: 0, mj: 0, n: 0 };
-                o.mt += r.mt; o.mj += r.mj; o.n += r.n;
+                const o = m.get(r.fin) || { mt: 0, sj: 0, n: 0 };
+                o.mt += r.mt; o.sj += (r.sj || 0); o.n += r.n;
                 m.set(r.fin, o);
             }
             return m;
@@ -810,7 +810,7 @@
         const dsoDouze = cumuler(r => r.m >= DOUZE_DEBUT && r.m <= DOUZE_FIN);
         const lire = m => fin => {
             const o = m.get(fin);
-            return o && o.mt ? { j: Math.round(o.mj / o.mt), n: o.n, mt: o.mt } : null;
+            return o && o.n ? { j: Math.round(o.sj / o.n), n: o.n, mt: o.mt } : null;
         };
         const dsoDe = lire(dsoPar), dsoDouzeDe = lire(dsoDouze);
         // La cellule dit le délai ET sa base. « à compléter » quand il n'y a
@@ -820,9 +820,9 @@
                    + ' fact. · ' + eur(d.mt) + '</small>'
                  : '<span class="pil-acompleter">à compléter</span>')
             + '</td>';
-        const totalDso = m => { let mt = 0, mj = 0, n = 0;
-            for (const o of m.values()) { mt += o.mt; mj += o.mj; n += o.n; }
-            return mt ? { j: Math.round(mj / mt), n: n, mt: mt } : null; };
+        const totalDso = m => { let mt = 0, sj = 0, n = 0;
+            for (const o of m.values()) { mt += o.mt; sj += o.sj; n += o.n; }
+            return n ? { j: Math.round(sj / n), n: n, mt: mt } : null; };
         // Le délai propre vient de la règle d'échéance du GRAND LIVRE — celle
         // qui a servi à dater la créance — et non de celle du suivi de relance :
         // les deux ne mesurent pas la même chose, et c'est le grand livre qui
@@ -1220,11 +1220,11 @@
         const parMois = new Map();
         for (const r of (D.dso || [])) {
             if (!keep.has(r.fin)) continue;
-            const o = parMois.get(r.m) || { mt: 0, mj: 0, n: 0 };
-            o.mt += r.mt; o.mj += r.mj; o.n += (r.n || 0); parMois.set(r.m, o);
+            const o = parMois.get(r.m) || { mt: 0, sj: 0, n: 0 };
+            o.mt += r.mt; o.sj += (r.sj || 0); o.n += (r.n || 0); parMois.set(r.m, o);
         }
         const mois = [...parMois.keys()].sort().slice(-18);
-        const base = mois.map(m => parMois.get(m) || { mt: 0, mj: 0, n: 0 });
+        const base = mois.map(m => parMois.get(m) || { mt: 0, sj: 0, n: 0 });
         const nMax = Math.max(...base.map(o => o.n), 1);
         const rayon = n => n ? 2.5 + 5.5 * Math.sqrt(Math.min(1, n / nMax)) : 0;
         U().chart('pil-chart-dso', {
@@ -1234,14 +1234,14 @@
                 backgroundColor: 'rgba(217, 83, 46, 0.10)', fill: true, borderWidth: 2, tension: 0.3,
                 pointRadius: base.map(o => rayon(o.n)), pointHoverRadius: base.map(o => rayon(o.n) + 2),
                 pointBackgroundColor: U().couleurs.accent,
-                data: base.map(o => o.mt ? Math.round(o.mj / o.mt) : null) }] },
+                data: base.map(o => o.n ? Math.round(o.sj / o.n) : null) }] },
             options: {
                 responsive: true, maintainAspectRatio: false,
                 scales: { x: { grid: { display: false } },
                           y: { grid: U().grille, ticks: { callback: v => v + ' j' } } },
                 plugins: { legend: { display: false },
                     tooltip: { callbacks: {
-                        label: c => 'délai moyen pondéré : ' + c.raw + ' jours',
+                        label: c => 'délai moyen : ' + c.raw + ' jours',
                         afterLabel: c => { const o = base[c.dataIndex] || {};
                             return 'sur ' + (o.n || 0).toLocaleString('fr-FR') + ' facture' + ((o.n || 0) > 1 ? 's' : '')
                                  + ' encaissée' + ((o.n || 0) > 1 ? 's' : '') + ' ce mois-là · ' + eur(o.mt || 0); } } } },
@@ -1249,7 +1249,7 @@
         });
         if (el) {
             const maigres = base.filter(o => o.n && o.n <= 2).length;
-            el.textContent = 'Délai moyen entre la date de facture et l’encaissement, pondéré par les montants, '
+            el.textContent = 'Délai moyen entre la date de facture et l’encaissement (moyenne simple : chaque règlement compte pareil), '
                 + 'sur les factures encaissées dans le mois (classées par mois d’encaissement, et non d’échéance). '
                 + 'Le diamètre du point dit combien de factures le composent.'
                 + (maigres ? ' ' + maigres + ' mois ne reposent que sur une ou deux factures : leur délai est celui de ces factures-là, pas une tendance.' : '');
@@ -1639,7 +1639,7 @@
             return t ? c / t : null; };
         const fluxDe = (m, fin) => (D.flux || []).find(r => r.m === m && r.fin === fin);
         const dsoDeMois = (m, fin) => { const r = (D.dso || []).find(x => x.m === m && x.fin === fin);
-            return r && r.mt ? { j: Math.round(r.mj / r.mt), n: r.n, mt: r.mt } : null; };
+            return r && r.n ? { j: Math.round((r.sj || 0) / r.n), n: r.n, mt: r.mt } : null; };
 
         // TROIS LECTURES DU MÊME MOIS, au choix par les pastilles au-dessus du
         // tableau : par type de client (les trois familles du barème de
@@ -1672,9 +1672,9 @@
             for (const r of (D.flux || [])) { if (r.m !== m || g.fins.indexOf(r.fin) < 0) continue;
                 o.fac += r.fac || 0; o.enc += r.enc || 0; o.nFac += r.nFac || 0; o.nEnc += r.nEnc || 0; }
             return o; };
-        const dsoG = (m, g) => { let mt = 0, mj = 0, n = 0;
-            for (const r of (D.dso || [])) { if (r.m !== m || g.fins.indexOf(r.fin) < 0) continue; mt += r.mt; mj += r.mj; n += r.n; }
-            return mt ? { j: Math.round(mj / mt), n } : null; };
+        const dsoG = (m, g) => { let sj = 0, n = 0;
+            for (const r of (D.dso || [])) { if (r.m !== m || g.fins.indexOf(r.fin) < 0) continue; sj += (r.sj || 0); n += r.n; }
+            return n ? { j: Math.round(sj / n), n } : null; };
         // Une ligne sans facturé, sans encaissé et sans encours ne dit rien : elle n'est pas montrée.
         // Ni les lignes sans financeur connu (« à compléter », « À classer ») :
         // elles restent dans le total, et une note dit ce qu'elles pèsent.
@@ -1739,10 +1739,10 @@
                                        : '<span class="pil-acompleter">à compléter</span>') + '</td></tr>';
         }
         const t0 = echuTotal(M), t1 = echuTotal(M1), t2 = echuTotal(N1);
-        const dT = (() => { let mt = 0, mj = 0, n = 0;
+        const dT = (() => { let sj = 0, n = 0;
             for (const r of (D.dso || [])) { if (r.m !== M || !keep.has(r.fin)) continue;
-                mt += r.mt; mj += r.mj; n += r.n; }
-            return mt ? { j: Math.round(mj / mt), n: n } : null; })();
+                sj += (r.sj || 0); n += r.n; }
+            return n ? { j: Math.round(sj / n), n: n } : null; })();
         h += '<tr class="total"><td>Total</td>'
            + '<td class="n">' + lien(eur(tFac), { type: 'flux', nat: 'f', mois: M, fins: actifs, titre: 'Facturé en ' + moisFRLong(M) }) + '</td>'
            + '<td class="n">' + lien(eur(tEnc), { type: 'flux', nat: 'r', mois: M, fins: actifs, titre: 'Encaissé en ' + moisFRLong(M) }) + '</td>'
