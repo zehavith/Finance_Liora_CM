@@ -840,11 +840,25 @@ if(Array.isArray(POINTAGES) && POINTAGES.length){
   const cP=(nouv.entetes||[]).find(h=>R.norm(h)==='n de piece') || 'N° de pièce';
   let poses=0;
   const vides=[];
+  let hors=0;
   for(const p of POINTAGES){
     const compte=String(p.compte||'').trim();
     const lot=String(p.lot||'').trim();
     const pieces=(p.pieces||[]).map(x=>String(x).trim().toUpperCase()).filter(Boolean);
     if(!compte||!lot||!pieces.length){ vides.push(p); continue; }
+    // UN POINTAGE A UNE FIN DE VALIDITÉ, comme il a une date.
+    //
+    // « quand on fait l'arrêté du 30/09 on s'en fiche de ce qu'il y a
+    // aujourd'hui, on regarde ce qu'il y avait le 30/09 », 16/12/2026. La
+    // réciproque tient : un lot qu'une écriture POSTÉRIEURE a défait reste
+    // le bon jusqu'à cette écriture, et plus après. À la CPAM, le virement
+    // du 05/11/2026 a fait sortir l'avoir du lot ; le pointage vaut donc
+    // jusqu'au 04/11/2026 et s'efface ensuite, où le lettrage du jour est
+    // le bon. Sans borne, la balance du jour montrerait de nouveau ouverte
+    // une créance que ce virement a bel et bien réglée.
+    const fin=p.jusqu_au?R.parseDate(p.jusqu_au):null;
+    const leJour=ARRETE_DEMANDE||new Date();
+    if(fin && leJour>fin){ hors++; continue; }
     let n=0;
     for(const r of nouv.rows){
       if(String(r[cC]||'').trim()!==compte) continue;
@@ -856,6 +870,7 @@ if(Array.isArray(POINTAGES) && POINTAGES.length){
   }
   console.log('pointages tenus à la main : '+POINTAGES.length+' lot(s) nommé(s), '
     +poses+' ligne(s) pointée(s)'
+    +(hors?' — '+hors+' lot(s) hors de leur fenêtre de validité à cette date':'')
     +(vides.length?' — ATTENTION : '+vides.length+' lot(s) n’ont retrouvé aucune ligne à cette date : '
       +vides.map(v=>(v.compte||'?')+' lot '+(v.lot||'?')).join(', '):''));
 }
