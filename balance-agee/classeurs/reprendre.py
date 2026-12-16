@@ -59,8 +59,11 @@ def charger(nom, vide):
 # base : ce serait recopier sa propre sortie et la figer. Seule une balance
 # REMISE est un document indépendant, et c'est le seul qui dise ce qui était
 # pointé ce jour-là, puisque l'export comptable ne porte que le lettrage
-# d'aujourd'hui. Les arrêtés publiés servent autrement, par l'apprentissage,
-# qui ne comble que les vides et sait que le plus récent fait foi.
+# d'aujourd'hui. Les arrêtés publiés servent autrement, par l'apprentissage :
+# chaque ligne déjà classée y compte UNE VOIX, par identifiant de tiers et par
+# numéro de compte, et la clé n'enseigne que si toutes ses voix disent la même
+# chose. Au moindre désaccord elle n'enseigne RIEN et part en « désaccords à
+# trancher ». Aucune date ne l'emporte sur une autre.
 wb = openpyxl.load_workbook(CHEMIN, read_only=True, data_only=True)
 if 'Détail ligne à ligne' not in wb.sheetnames:
     sys.exit('ce classeur n’a pas d’onglet « Détail ligne à ligne » : '
