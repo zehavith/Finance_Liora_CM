@@ -794,27 +794,11 @@ if(ARRETE_DEMANDE && LETTRAGE_REMIS){
       if(m && m.length){ pose.set(r, m.shift()); sansDate++; }
       else { inconnues++; }        // absente de son classeur : on ne touche à rien
     }
-    // LES DEUX SENS, option LETTRAGE_DEUX_SENS=1.
-    //
-    // « l'image doit être juste à date », 16/12/2026. Un lettrage défait depuis
-    // compte autant qu'un lettrage posé depuis : chez la CPAM, l'avoir du
-    // 10/08/2026 était pointé dans sa balance avec la facture du même jour, et
-    // il ne touchait donc pas celle de janvier 2025 ; aujourd'hui il est
-    // dépointé et tombe en face d'elle. Le sens unique ne voit pas ce cas.
-    const DEUX_SENS=process.env.LETTRAGE_DEUX_SENS==='1';
-    const lots=new Set(); let refaits=0;
+    const lots=new Set();
     for(const r of retenues){
       if(!pose.has(r)) continue;                 // pas dans son classeur
+      if(pose.get(r)!=='') continue;             // elle l'avait lettrée : on garde le lot du jour
       const avant=String(r[cL]||'').trim();
-      if(pose.get(r)!==''){                      // elle l'avait lettrée
-        // ON NE RÉTABLIT QUE CE QUI A ÉTÉ DÉPOINTÉ, JAMAIS UN LOT RENOMMÉ.
-        // Rétablir aussi les lots dont la LETTRE a changé depuis remuait
-        // 24 508 lignes au 30/06 et portait la provision à 2 908 811,55 €
-        // au lieu de 2 892 611,55 € : une lettre de lot n'est qu'un nom, et
-        // Pennylane les redistribue. Mesuré le 16/12/2026.
-        if(DEUX_SENS && !avant){ r[cL]=pose.get(r); refaits++; }
-        continue;                                // sinon on garde le lot du jour
-      }
       if(!avant) continue;                       // déjà non lettrée
       lots.add(String(r[cC]||'').trim()+'|'+avant);
       r[cL]=''; defaits++;
@@ -822,8 +806,7 @@ if(ARRETE_DEMANDE && LETTRAGE_REMIS){
     console.log('lettrage repris de la balance remise au '+fr(ARRETE_DEMANDE)
       +' ('+ref.source+') : '+(datees+sansDate)+' ligne(s) retrouvée(s) sur '+retenues.length
       +' ('+inconnues+' absente(s), laissée(s) telles quelles) — '+defaits
-      +' ligne(s) rendue(s) non lettrées, sur '+lots.size+' lot(s) posé(s) depuis'
-      +(DEUX_SENS?' — et '+refaits+' ligne(s) repointée(s) comme dans sa balance':''));
+      +' ligne(s) rendue(s) non lettrées, sur '+lots.size+' lot(s) posé(s) depuis');
   }
 }
 if(ARRETE_DEMANDE){
