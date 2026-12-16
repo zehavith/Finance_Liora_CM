@@ -29,9 +29,12 @@ const ONGLETS=['Sommaire','Règles','Balance âgée','Balance âgée par finance
   console.log(trop.length||absents.length
     ? 'ÉCART : en trop '+(trop.join(' · ')||'aucun')+' · manquants '+(absents.join(' · ')||'aucun')
     : 'OK  les cinq onglets, ni plus ni moins');
-  // Le classeur est le livrable du mois : son détail porte TOUTES les
-  // écritures, filtre à l'écran ou non. Ce que le filtre annonce doit donc s'y
-  // retrouver comme sous-ensemble — les lignes sans code de lettrage.
+  // Le classeur est le livrable du mois. Depuis le 16/12/2026 son détail ne
+  // porte plus les lots entièrement pointés et soldés — « dans le détail ligne
+  // à ligne il ne doit y avoir que les lignes prises en compte dans la balance
+  // âgée » — mais il garde TOUTES les lignes non pointées, filtre à l'écran ou
+  // non. Ce que le filtre annonce doit donc s'y retrouver en entier — les
+  // lignes sans code de lettrage.
   const a=XLSX.utils.sheet_to_json(wb.Sheets['Détail ligne à ligne'],{header:1,blankrows:true});
   const iE=a.findIndex(l=>l&&String(l[0]||'')==='Compte - Client');
   const iLet=a[iE].indexOf('Let.');

@@ -217,6 +217,27 @@ arrive en report à nouveau. La chaîne les redate depuis le « Libellé de
 ligne », ce qui garde l'ancienneté juste, mais **aucun arrêté antérieur au
 01/07/2025 n'est calculable** depuis ce fichier.
 
+## Le détail du classeur ne porte que la balance
+
+> « Dans le détail ligne à ligne il ne doit y avoir que les lignes prises en
+> compte dans la balance âgée » — « créance ouverte totalement ou
+> partiellement et paiement non pointé, ou ceux qui pointent partiellement les
+> factures partiellement soldées. » — 16/12/2026
+
+Le grand livre déposé reste complet, et les données servies à la page aussi :
+c'est le classeur téléchargé qui change. Son onglet « Détail ligne à ligne »
+garde toute ligne non pointée, et toute ligne d'un lot de lettrage qui porte
+encore une créance au reste dû non nul. Il ne sort que les lots entièrement
+pointés et soldés, dont la somme est nulle : le total de l'onglet retombe sur
+le reste dû de la balance, au prorata près (quelques centimes). Le sommaire et
+l'onglet des règles comptent ces lignes-là, et elles seules. La sélection à
+l'écran, elle, s'exporte telle quelle. Le code est dans `page-apres.html`,
+`lignesDeLaBalance()`.
+
+Une conséquence à connaître pour `classeurs/reprendre.py` : un classeur remis
+à partir du 16/12/2026 ne porte plus les lots soldés, donc plus leur lettrage
+à cette date. Les classeurs remis avant gardent le détail complet.
+
 ## Publier : plusieurs envois
 
 La page, ses données et les arrêtés pèsent ensemble plus de 80 Mo, pour une

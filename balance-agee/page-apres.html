@@ -881,7 +881,9 @@ function filtresEnCours(){
   return p.length?p.join('  ·  '):'aucun filtre — toute la balance';
 }
 
-function feuilleSommaire(wb,idx,nomDetail){
+function feuilleSommaire(wb,idx,nomDetail,idxDetail){
+  // Ce que l'onglet de détail porte vraiment : voir lignesDeLaBalance().
+  const detail=idxDetail||idx;
   const ws=wb.addWorksheet('Sommaire');
   ws.columns=[{width:4},{width:30},{width:18},{width:62}];
   ws.views=[{showGridLines:false}];
@@ -934,7 +936,9 @@ function feuilleSommaire(wb,idx,nomDetail){
     // lui-même, qui dénombre des FACTURES depuis sa règle du 21/10 : « une
     // créance c'est là où il y a une facture, qu'elle ait des paiements ou pas ».
     ['Créances',T.nb,ENTIER,'Factures restant dues'],
-    ['Écritures',D.lignes.length,ENTIER,'Lignes du grand livre'],
+    (detail!==idx)
+      ? ['Écritures',detail.length,ENTIER,'Lignes des créances restant dues et des paiements non pointés']
+      : ['Écritures',D.lignes.length,ENTIER,'Lignes du grand livre'],
   ]){
     const r=ws.addRow(['',k,v,n]);
     r.getCell(2).font={bold:true};
@@ -963,7 +967,7 @@ function feuilleSommaire(wb,idx,nomDetail){
    // Le nombre de colonnes ANNONCÉ doit être celui de la feuille. Le détail
    // s'arrête à « N° de rapprochement », à sa demande du 16/10/2026 ; le
    // sommaire, lui, continuait d'annoncer les 56 colonnes des données.
-   [nomDetail,idx.length.toLocaleString('fr-FR')+' écritures, '+nbColsDetail()
+   [nomDetail,detail.length.toLocaleString('fr-FR')+' écritures, '+nbColsDetail()
      +' colonnes. Classement, échéance et justification de chaque ligne.'],
   ].forEach(([nom,quoi],i)=>{
     const r=ws.addRow(['',(i+1)+'.  '+nom,'',quoi]);
@@ -975,7 +979,7 @@ function feuilleSommaire(wb,idx,nomDetail){
   });
 }
 
-function feuilleRegles(wb){
+function feuilleRegles(wb,idxDetail){
   const ws=wb.addWorksheet('Règles');
   ws.columns=[{width:26},{width:18},{width:16},{width:30},{width:12},{width:26},{width:44},{width:20}];
   const t=bande(ws,'RÈGLES DE CLASSEMENT ET DE DÉTERMINATION DES ÉCHÉANCES',
@@ -997,9 +1001,23 @@ function feuilleRegles(wb){
     const e=ws.addRow(['Ordre','Nature','Quand','','Alors l’échéance est','',
       'Pourquoi','Écritures datées ainsi']);
     fusionne(e); poserEntete(ws,e);
+    // Quand le détail ne porte que les lignes de la balance, le décompte se
+    // refait sur ces lignes-là : un filtre posé sur « Règle de datation
+    // appliquée » dans le détail doit retomber sur le nombre écrit ici. La
+    // colonne commence par « Rang N » — vérifié le 16/12/2026 : sur les 34 892
+    // lignes de l'arrêté de juin, elle redonne les quatre décomptes de la
+    // construction à l'unité près.
+    const parRangDetail=(()=>{
+      if(!idxDetail||col['Règle de datation appliquée']==null) return null;
+      const m=new Map();
+      for(const i of idxDetail){ const x=/^Rang (\d+)/.exec(V(i,'Règle de datation appliquée'));
+        if(x) m.set(Number(x[1]),(m.get(Number(x[1]))||0)+1); }
+      return m;
+    })();
+    const nbDe=o=>parRangDetail?(parRangDetail.get(Number(o.rang))||0):(o.n||0);
     let y=0;
     for(const o of D.ordreEcheance){
-      const nb=o.n||0;
+      const nb=nbDe(o);
       const l=ws.addRow([o.rang,o.nature||'',o.quand,'',o.alors,'',o.note,nb]);
       fusionne(l);
       l.getCell(1).font={bold:true}; l.getCell(2).font={bold:true,color:{argb:BLEU}};
@@ -1019,7 +1037,7 @@ function feuilleRegles(wb){
     // et sans qu'aucun essai ne l'exerce. Le compte par rang est déjà dans les
     // données servies, un par ligne : c'est lui qu'on additionne.
     const t=ws.addRow(['','','','','','TOTAL','',
-      D.ordreEcheance.reduce((a,o)=>a+(o.n||0),0)]);
+      D.ordreEcheance.reduce((a,o)=>a+nbDe(o),0)]);
     t.getCell(6).font={bold:true}; t.getCell(8).font={bold:true}; t.getCell(8).numFmt='# ##0';
     t.getCell(8).alignment={horizontal:'right'};
     ws.addRow([]);
@@ -1945,14 +1963,54 @@ function feuilleDetail(wb,idx,nom){
                  to:{row:1,column:COLS.length+1+PROV_COLS.length}};
 }
 
+// LE DÉTAIL NE PORTE QUE CE QUE LA BALANCE COMPTE, 16/12/2026.
+//
+// « dans le détail ligne à ligne il ne doit y avoir que les lignes prises en
+// compte dans la balance âgée », puis, le même jour : « créance ouverte
+// totalement ou partiellement et paiement non pointé ou ceux qui pointent
+// partiellement les factures partiellement soldées ».
+//
+// On garde donc :
+//   · toute ligne NON POINTÉE — la facture ouverte comme le paiement en attente ;
+//   · toute ligne d'un lot de lettrage qui porte encore une créance au reste dû
+//     non nul, ou dont le solde n'est pas nul — la facture partiellement
+//     soldée ET les règlements qui la pointent en partie.
+// Il ne sort que les lots entièrement pointés et soldés. Mesuré sur l'arrêté
+// du 30/06/2026 : 18 962 lignes sorties, dont la somme fait 0,00 € ; les
+// 15 930 gardées retombent sur le reste dû de la balance.
+//
+// Le lot se lit sur TOUTES les écritures, pas sur la sélection : un règlement
+// ne cesse pas de pointer sa facture parce qu'un filtre est posé.
+function lignesDeLaBalance(idx){
+  const pointe=i=>{ const v=V(i,'Let.'); return !!v && v!=='(non lettré)'; };
+  const lot=i=>V(i,'N° de compte')+'|'+V(i,'Let.');
+  const rd=new Map();
+  for(const i of I){ const k=V(i,'Clé de la créance');
+    if(k&&!rd.has(k)) rd.set(k,N(i,'Reste dû de la créance')); }
+  const net=new Map(), ouverts=new Set();
+  for(const i of I){
+    if(!pointe(i)) continue;
+    const l=lot(i), k=V(i,'Clé de la créance');
+    net.set(l,(net.get(l)||0)+N(i,'Débit')-N(i,'Crédit'));
+    if(k && Math.abs(rd.get(k))>=0.005) ouverts.add(l);
+  }
+  return idx.filter(i=>!pointe(i) || ouverts.has(lot(i)) || Math.abs(net.get(lot(i))||0)>=0.005);
+}
+// Le nombre de lignes du dernier détail écrit, pour que le message qui suit
+// le téléchargement annonce ce que le classeur porte.
+let DETAIL_ECRIT=0;
+
 async function classeur(idx,nomDetail){
   const nom=nomDetail||'Détail ligne à ligne';
+  // La sélection à l'écran part telle quelle : c'est elle qu'on a demandée.
+  const idxD=(nom==='Détail ligne à ligne')?lignesDeLaBalance(idx):idx;
+  DETAIL_ECRIT=idxD.length;
   const wb=new ExcelJS.Workbook();
   wb.creator='Balance âgée Liora'; wb.created=new Date();
   // Le sommaire annonce combien de paiements l'onglet porte : on les compte
   // avant de l'écrire, puisqu'il passe en premier dans le classeur.
-  feuilleSommaire(wb,idx,nom);
-  feuilleRegles(wb);
+  feuilleSommaire(wb,idx,nom,idxD!==idx?idxD:null);
+  feuilleRegles(wb,idxD!==idx?idxD:null);
   if(CAC()){
     // DEUX ONGLETS, DEUX QUESTIONS, 04/11/2026. La balance âgée ne répond plus
     // qu'à « combien me doit-on, et depuis quand » ; « à provisionner » reprend
@@ -1969,7 +2027,7 @@ async function classeur(idx,nomDetail){
     feuilleBalance(wb,'sous',idx);
     feuilleProvision(wb,idx);
   }
-  feuilleDetail(wb,idx,nom);
+  feuilleDetail(wb,idxD,nom);
   return new Uint8Array(await wb.xlsx.writeBuffer());
 }
 
@@ -2006,7 +2064,7 @@ const envoyer=async(bouton,nom,idx,quoi,nomDetail)=>{
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,0))));
   try{
     await remettre(nom, await classeur(idx,nomDetail));
-    E('dl-note').textContent=idx.length.toLocaleString('fr-FR')+' écritures · '+quoi
+    E('dl-note').textContent=DETAIL_ECRIT.toLocaleString('fr-FR')+' écritures · '+quoi
       +' · 6 onglets, sommaire en tête';
     setTimeout(fermerPop,1600);
   }catch(e){ E('dl-note').textContent='Le classeur n’a pas pu être écrit.'; }
