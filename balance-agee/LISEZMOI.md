@@ -29,6 +29,21 @@ celui d'un autre mois. Tout ce qui est arrivé après n'existe pas encore :
   pointage y porte sa fenêtre de validité (`jusqu_au`), parce qu'il cesse
   d'être vrai le jour où l'écriture qui l'a défait arrive.
 
+### Reprendre une balance remise
+
+Chaque fois qu'une balance est remise aux commissaires, elle se range d'une
+commande, et la chaîne s'en sert ensuite toute seule :
+
+```
+python3 -I classeurs/reprendre.py 2026-11-30 <le classeur remis.xlsx>
+```
+
+Elle en tire trois choses — le **lettrage à cette date**, les **classements**
+et les **dates de formation et de facturation** — et les fusionne avec ce qui
+est déjà rangé, sans rien écraser : un désaccord est signalé, jamais tranché
+tout seul. Sans cette reprise, un lot démonté après cette date-là restera
+invisible sur son arrêté.
+
 Le corollaire vaut aussi dans l'autre sens : un arrêté déjà remis ne se
 réécrit pas. Chaque nouvel arrêté est la continuité des précédents, sur les
 mêmes règles, et rien ne change sans accord.
