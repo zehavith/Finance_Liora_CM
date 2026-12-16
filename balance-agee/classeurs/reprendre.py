@@ -49,10 +49,22 @@ def charger(nom, vide):
         with open(os.path.join(DOSSIER, nom), encoding='utf8') as f: return json.load(f)
     except Exception: return vide
 
+# LA SOURCE EST UN CLASSEUR QU'ELLE A REMIS, JAMAIS UN ARRÊTÉ.
+#
+# « le but c'est que tu aies une base pour réfléchir pour garder la même
+# direction quelle que soit la nouvelle balance âgée demandée, pas que tu les
+# figes sur l'appli ! », 16/12/2026.
+#
+# Reprendre un arrêté que la chaîne a elle-même construit ne serait pas une
+# base : ce serait recopier sa propre sortie et la figer. Seule une balance
+# REMISE est un document indépendant, et c'est le seul qui dise ce qui était
+# pointé ce jour-là, puisque l'export comptable ne porte que le lettrage
+# d'aujourd'hui. Les arrêtés publiés servent autrement, par l'apprentissage,
+# qui ne comble que les vides et sait que le plus récent fait foi.
 wb = openpyxl.load_workbook(CHEMIN, read_only=True, data_only=True)
 if 'Détail ligne à ligne' not in wb.sheetnames:
     sys.exit('ce classeur n’a pas d’onglet « Détail ligne à ligne » : '
-             'ce n’est pas une balance âgée produite par la chaîne.')
+             'ce n’est pas une balance âgée remise.')
 ws = wb['Détail ligne à ligne']
 it = ws.iter_rows(values_only=True)
 hdr = list(next(it))
