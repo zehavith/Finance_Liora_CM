@@ -807,8 +807,12 @@ if(ARRETE_DEMANDE && LETTRAGE_REMIS){
       if(!pose.has(r)) continue;                 // pas dans son classeur
       const avant=String(r[cL]||'').trim();
       if(pose.get(r)!==''){                      // elle l'avait lettrée
-        const sien=pose.get(r);
-        if(DEUX_SENS && sien!==avant){ r[cL]=sien; refaits++; }
+        // ON NE RÉTABLIT QUE CE QUI A ÉTÉ DÉPOINTÉ, JAMAIS UN LOT RENOMMÉ.
+        // Rétablir aussi les lots dont la LETTRE a changé depuis remuait
+        // 24 508 lignes au 30/06 et portait la provision à 2 908 811,55 €
+        // au lieu de 2 892 611,55 € : une lettre de lot n'est qu'un nom, et
+        // Pennylane les redistribue. Mesuré le 16/12/2026.
+        if(DEUX_SENS && !avant){ r[cL]=pose.get(r); refaits++; }
         continue;                                // sinon on garde le lot du jour
       }
       if(!avant) continue;                       // déjà non lettrée
