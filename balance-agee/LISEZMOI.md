@@ -238,6 +238,24 @@ Une conséquence à connaître pour `classeurs/reprendre.py` : un classeur remis
 à partir du 16/12/2026 ne porte plus les lots soldés, donc plus leur lettrage
 à cette date. Les classeurs remis avant gardent le détail complet.
 
+
+## La colonne « Provision réelle » du détail
+
+Sa demande du 16/12/2026 : « ajoute une colonne Provision reel qui ns fait
+tomber sur le montant a provisionner effectif ».
+
+« Provision de la créance » répète la provision sur chaque écriture de la
+créance — la facture et chacun de ses règlements : l'additionner compte la même
+provision plusieurs fois. « Provision réelle », dernière colonne du détail,
+la porte **une seule fois par créance** et vaut 0 sur ses autres écritures. Sa
+somme est le total de « À provisionner ».
+
+Le montant est celui que `provisions()` compte, lu sur la première écriture de
+la créance dans le grand livre ; il se pose sur cette écriture, ou, si une
+sélection l'a écartée, sur la première écriture de la créance qui reste
+(`provisionReelle()` dans `page-apres.html`). Vérifié aux arrêtés du 30/06 et
+du 30/11/2026 et sur la balance du jour : écart nul avec le tableau.
+
 ## Publier : plusieurs envois
 
 La page, ses données et les arrêtés pèsent ensemble plus de 80 Mo, pour une

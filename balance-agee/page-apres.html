@@ -1557,13 +1557,38 @@ const PROV_EUROS=new Set(['Assiette de provision de la créance','Provision de l
 // La largeur de chacune : une clé tient en 34, un montant en 30, la phrase du
 // calcul demande 86.
 const PROV_LARGE={'Clé de la créance':34};
+// « PROVISION RÉELLE », 16/12/2026.
+//
+// Sa demande : « ajoute une colonne Provision reel qui ns fait tomber sur le
+// montant a provisionner effectif ». La colonne « Provision de la créance »
+// répète la provision sur chaque écriture de la créance : on ne peut pas
+// l'additionner. Celle-ci la porte UNE SEULE FOIS par créance et vaut 0 sur
+// les autres écritures — sa somme est le montant de « À provisionner ».
+//
+// Le montant est celui que provisions() compte : la créance se lit sur sa
+// première écriture du grand livre. Il se pose sur cette écriture-là ; si une
+// sélection l'a écartée, sur la première écriture de la créance qui reste.
+const PROV_REELLE='Provision réelle';
+function provisionReelle(idx){
+  const tete=new Map();
+  for(const i of I){ const k=V(i,'Clé de la créance');
+    if(k&&!tete.has(k)) tete.set(k,i); }
+  const dans=new Set(idx), out=new Map(), vues=new Set();
+  for(const i of idx){
+    const k=V(i,'Clé de la créance'); if(!k||vues.has(k)) continue;
+    const t=tete.get(k);
+    if(t!==i && dans.has(t)) continue;
+    vues.add(k); out.set(i,provLigne(t).prov);
+  }
+  return out;
+}
 // LE NOMBRE DE COLONNES ANNONCÉ DOIT ÊTRE CELUI DE LA FEUILLE.
 // Il ne comptait que les colonnes du grand livre : ni « Compte - Client », qui
 // ouvre le tableau, ni les colonnes de provision, qui le ferment. Le sommaire
 // en annonçait donc trois de moins qu'il n'y en avait — quatre depuis que le
 // détail du calcul s'y ajoute.
 const nbColsGL=()=>D.cols.indexOf(COUPE)<0?D.cols.length:D.cols.indexOf(COUPE);
-const nbColsDetail=()=>1+nbColsGL()+PROV_COLS.length;
+const nbColsDetail=()=>1+nbColsGL()+PROV_COLS.length+1;   // + « Provision réelle »
 const NUMERIQUES=new Set([...MONNAIE,'Taux d’attribution TVA','Taux de change',
   'Jours de retard','Délai appliqué (jours)']);
 
@@ -1945,8 +1970,10 @@ function feuilleDetail(wb,idx,nom){
   ws.columns=[{header:'Compte - Client',width:46},
     ...COLS.map(c=>({header:c,width:Math.min(42,Math.max(13,c.length+3))})),
     ...PROV_COLS.map(c=>({header:c,
-      width:PROV_LARGE[c]||(PROV_EUROS.has(c)?30:86)}))];
+      width:PROV_LARGE[c]||(PROV_EUROS.has(c)?30:86)})),
+    {header:PROV_REELLE,width:30}];
   poserEntete(ws,ws.getRow(1));
+  const reelle=provisionReelle(idx);
   // 16 080 lignes : on écrit les valeurs d'un bloc et on ne pose la mise en
   // forme que sur les colonnes, pas sur chaque cellule — sans quoi le
   // navigateur passerait une minute à fabriquer 884 000 objets de style.
@@ -1956,11 +1983,15 @@ function feuilleDetail(wb,idx,nom){
       return (NUMERIQUES.has(c)&&NOMBRE.test(v))?Number(v):v; }),
     // La clé telle que la page la porte : « compte | lettrage | facture ».
     // C'est elle, et elle seule, qui désigne une créance.
-    V(i,'Clé de la créance')||'', p.base, detailProvision(i), p.prov]; }));
+    V(i,'Clé de la créance')||'', p.base, detailProvision(i), p.prov,
+    // Une fois par créance, 0 ailleurs : « quand il n'y a rien il faut mettre
+    // dans le montant 0 € ».
+    reelle.get(i)||0]; }));
   COLS.forEach((c,j)=>{ if(MONNAIE.has(c)) ws.getColumn(j+2).numFmt=EUROS; });
   PROV_COLS.forEach((c,j)=>{ if(PROV_EUROS.has(c)) ws.getColumn(COLS.length+2+j).numFmt=EUROS; });
+  ws.getColumn(COLS.length+2+PROV_COLS.length).numFmt=EUROS;
   ws.autoFilter={from:{row:1,column:1},
-                 to:{row:1,column:COLS.length+1+PROV_COLS.length}};
+                 to:{row:1,column:COLS.length+2+PROV_COLS.length}};
 }
 
 // LE DÉTAIL NE PORTE QUE CE QUE LA BALANCE COMPTE, 16/12/2026.
