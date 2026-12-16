@@ -809,6 +809,57 @@ if(ARRETE_DEMANDE && LETTRAGE_REMIS){
       +' ligne(s) rendue(s) non lettrées, sur '+lots.size+' lot(s) posé(s) depuis');
   }
 }
+
+// ───────── LES POINTAGES TENUS À LA MAIN ─────────
+//
+// « l'image doit être juste à date », « à date avec les infos que l'on avait à
+// ce moment là », 16/12/2026. Un lettrage DÉFAIT depuis un arrêté est le seul
+// anachronisme qu'aucune règle de date ne peut voir : l'export ne garde aucune
+// trace d'un lot démonté. Rétablir d'office tous les lots de la balance remise
+// a été essayé et rejeté le 16/12/2026 : même resserré aux seules lignes
+// aujourd'hui non lettrées, cela portait l'arrêté du 30/06 à 2 908 811,55 €
+// au lieu de 2 892 611,55 €.
+//
+// On nomme donc les pointages un par un, comme on nomme les classements. Le
+// cas d'ouverture : à la CPAM, l'avoir AVR-2608-03255 du 10/08/2026 était
+// pointé dans sa balance du 30/09 avec la facture du même jour. Il est
+// dépointé aujourd'hui, retombe en face du report à nouveau de janvier 2025
+// et le solde — la créance de 2 000 € sort alors de la provision, alors
+// qu'elle y était pour 1 800 € dans la balance remise.
+//
+// CE BLOC PASSE EN DERNIER, après la reprise du lettrage de la balance
+// remise : ce qu'elle pose à la main ne se fait plus réécrire.
+const POINTAGES=(()=>{ try{
+  return JSON.parse(fs.readFileSync('pointages.json','utf8'));
+}catch(e){ return null; } })();
+if(Array.isArray(POINTAGES) && POINTAGES.length){
+  const cL=(nouv.entetes||[]).find(h=>R.norm(h)==='let') || 'Let.';
+  const cC=(nouv.entetes||[]).find(h=>R.norm(h)==='n de compte') || 'N° de compte';
+  const cLib=(nouv.entetes||[]).find(h=>R.norm(h)==='libelle de piece') || 'Libellé de pièce';
+  const cLig=(nouv.entetes||[]).find(h=>R.norm(h)==='libelle de ligne') || 'Libellé de ligne';
+  const cP=(nouv.entetes||[]).find(h=>R.norm(h)==='n de piece') || 'N° de pièce';
+  let poses=0;
+  const vides=[];
+  for(const p of POINTAGES){
+    const compte=String(p.compte||'').trim();
+    const lot=String(p.lot||'').trim();
+    const pieces=(p.pieces||[]).map(x=>String(x).trim().toUpperCase()).filter(Boolean);
+    if(!compte||!lot||!pieces.length){ vides.push(p); continue; }
+    let n=0;
+    for(const r of nouv.rows){
+      if(String(r[cC]||'').trim()!==compte) continue;
+      const texte=(String(r[cLib]||'')+' '+String(r[cLig]||'')+' '+String(r[cP]||'')).toUpperCase();
+      if(!pieces.some(q=>texte.includes(q))) continue;
+      r[cL]=lot; n++; poses++;
+    }
+    if(!n) vides.push(p);
+  }
+  console.log('pointages tenus à la main : '+POINTAGES.length+' lot(s) nommé(s), '
+    +poses+' ligne(s) pointée(s)'
+    +(vides.length?' — ATTENTION : '+vides.length+' lot(s) n’ont retrouvé aucune ligne à cette date : '
+      +vides.map(v=>(v.compte||'?')+' lot '+(v.lot||'?')).join(', '):''));
+}
+
 if(ARRETE_DEMANDE){
   const colonne=(nouv.entetes||[]).find(h=>R.norm(h)==='date') || 'Date';
   const avant=nouv.rows.length;
