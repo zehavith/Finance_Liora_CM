@@ -11,6 +11,28 @@ Ce dossier contient l'outil qui lit vos exports et produit les trois livrables :
 Le moteur métier, lui, est dans `../recouvrement/js/` : c'est le même code que
 l'application. Ce dossier ne fait que l'alimenter et mettre en forme.
 
+## La règle de base
+
+> « On doit toujours, toujours, toujours être l'image à date avec les infos de
+> la date. C'est une règle de base. » — 16/12/2026
+
+Un arrêté au 30 septembre doit montrer ce qu'on voyait le 30 septembre, avec
+les informations dont on disposait ce jour-là — pas l'état d'aujourd'hui, pas
+celui d'un autre mois. Tout ce qui est arrivé après n'existe pas encore :
+
+- une écriture postérieure est écartée ;
+- une facture émise après n'existe pas, donc elle ne peut rien rapprocher ;
+- un lot qui contient une écriture postérieure ne pouvait pas être pointé ce
+  jour-là : ses lignes ressortent non lettrées ;
+- un lot que le classeur remis à la date portait, et qu'une écriture
+  postérieure a défait depuis, se rétablit — c'est `pointages.json`, et chaque
+  pointage y porte sa fenêtre de validité (`jusqu_au`), parce qu'il cesse
+  d'être vrai le jour où l'écriture qui l'a défait arrive.
+
+Le corollaire vaut aussi dans l'autre sens : un arrêté déjà remis ne se
+réécrit pas. Chaque nouvel arrêté est la continuité des précédents, sur les
+mêmes règles, et rien ne change sans accord.
+
 ## Ce qu'il faut poser à côté
 
 Aucune donnée n'est versionnée — ce sont vos fichiers, et certains portent des
