@@ -2569,6 +2569,19 @@ const DEPOTS=[
   {cle:'grand-livre-complet', nom:'Grand livre complet — tous comptes',
    quoi:'Export Pennylane · .xlsx · lu seulement pour les comptes 491, et par le pilotage seul',
    ext:['.xlsx'], va:'depot-provision/grand-livre-complet.xlsx'},
+  // ── LA SIXIÈME CASE : LES BALANCES REMISES ──
+  //
+  // « Le but c'est que tu aies une base pour réfléchir, pour garder la même
+  // direction quelle que soit la nouvelle balance âgée demandée, pas que tu
+  // les figes sur l'appli », 16/12/2026.
+  //
+  // Les classeurs qu'elle a remis aux commissaires se rangent ici, un par
+  // arrêté, chacun sous son propre nom. C'est un RANGEMENT : la construction
+  // ne lit pas ce dossier et aucun chiffre de la page n'en dépend. Un `va`
+  // qui finit par « / » désigne un dossier — le fichier y garde son nom.
+  {cle:'classeur-remis', nom:'Balances âgées remises aux commissaires',
+   quoi:'Classeur remis · .xlsx · un par arrêté · conservé pour référence, sans effet sur les chiffres',
+   ext:['.xlsx'], va:'depot-classeurs/remis/'},
 ];
 // LE MAGASIN DE LA PAGE N'ACCEPTE PAS UN CLASSEUR.
 //
@@ -2600,6 +2613,21 @@ const enBase64=buf=>{
 };
 let ASSETS=null, DEPOSES=new Map();
 
+// UN DÉPÔT S'AJOUTE, IL NE REMPLACE PLUS.
+//
+// « Au lieu de remplacer les docs déposés à chaque fois que j'en ajoute, je
+// les ajoute, comme ça tous les anciens docs sont encore là », 16/12/2026.
+//
+// Le document de la case garde sa forme : en tête, le DERNIER fichier déposé
+// — c'est lui que la reconstruction relève, rien ne change pour elle. Les
+// dépôts d'avant passent dans `historique`, du plus ancien au plus récent,
+// chacun avec son nom, sa taille, sa date et son fichier. Le magasin de
+// fichiers, lui, n'a jamais rien effacé : ce qui manquait, c'était le fil
+// pour les retrouver.
+const AVANT=v=>Array.isArray(v&&v.historique)?v.historique:[];
+const ficheDe=v=>({nom:v.nom||'', octets:v.octets||0, asset:v.asset||'',
+  enveloppe:v.enveloppe||'', quand:v.quand||'', va:v.va||''});
+
 const fTaille=o=>o>=1048576?(o/1048576).toFixed(1).replace('.',',')+' Mo'
   :Math.max(1,Math.round(o/1024))+' ko';
 
@@ -2619,14 +2647,20 @@ async function ouvrirDepots(){
 function dessinerDepots(){
   E('depot-liste').innerHTML=DEPOTS.map(d=>{
     const v=DEPOSES.get(d.cle);
+    const h=AVANT(v);
+    const anciens=h.length
+      ? '<details class="depot-avant"><summary>'+h.length+(h.length>1?' dépôts précédents conservés':' dépôt précédent conservé')+'</summary><ul>'
+        +h.slice().reverse().map(x=>'<li>'+esc(x.nom||'')+' · '+fTaille(x.octets||0)
+          +'<br>déposé le '+esc(x.quand||'')+'</li>').join('')+'</ul></details>'
+      : '';
     const etat=v
       ? '<span class="depot-etat2">'+esc(v.nom||'')+' · '+fTaille(v.octets||0)
-        +'<br>déposé le '+esc(v.quand||'')+'</span>'
+        +'<br>déposé le '+esc(v.quand||'')+anciens+'</span>'
       : '<span class="depot-etat2 vide">rien de déposé</span>';
     return '<div class="depot-case">'
       +'<span class="depot-n"><b>'+esc(d.nom)+'</b><span>'+esc(d.quoi)+'</span></span>'
       +etat
-      +'<label for="dep-'+d.cle+'">'+(v?'Remplacer':'Déposer')+'</label>'
+      +'<label for="dep-'+d.cle+'">'+(v?'Ajouter':'Déposer')+'</label>'
       +'<input type="file" id="dep-'+d.cle+'" accept="'+d.ext.join(',')+'">'
       +'</div>';
   }).join('');
@@ -2655,12 +2689,22 @@ async function deposer(d,input){
       fichier:f.name, octets:f.size, type:f.type||'', base64:enBase64(await f.arrayBuffer())})],
       {type:'application/json'});
     const a=await ASSETS.upload(enveloppe,{type:'application/json'});
+    // La case est relue juste avant d'écrire : l'historique se prolonge à
+    // partir de ce que la base contient, pas de ce que la page avait en
+    // mémoire à son ouverture. Si la relecture échoue, RIEN n'est écrit —
+    // écrire sans elle effacerait le fil des dépôts précédents.
+    const lus=await DB.collection('depots').get();
+    const lu=lus.docs.find(x=>x.id===d.cle);
+    const avant=lu?lu.data():null;
+    const va=d.va.endsWith('/')?d.va+f.name.replace(/[\\/]/g,'_'):d.va;
     const v={slot:d.cle, nom:f.name, octets:f.size, asset:a.id, enveloppe:ENVELOPPE,
              quand:new Date().toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}),
-             va:d.va};
+             va:va,
+             historique:avant&&avant.asset?AVANT(avant).concat([ficheDe(avant)]):AVANT(avant)};
     await DB.collection('depots').doc(d.cle).set(v);
     DEPOSES.set(d.cle,v);
-    dire('« '+f.name+' » est déposé. Il attend la reconstruction de la balance.');
+    dire('« '+f.name+' » est déposé'+(v.historique.length?' ; les dépôts précédents sont conservés.'
+      :'.')+(d.va.endsWith('/')?'':' Il attend la reconstruction de la balance.'));
   }catch(e){
     dire('Le dépôt a échoué : '+((e&&e.message)||'raison inconnue')+'. Rien n’a été enregistré.');
   }

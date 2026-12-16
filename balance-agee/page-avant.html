@@ -250,6 +250,11 @@ input[type=search]{flex:1 1 220px}
 .depot-n span{display:block;font-size:11.5px;color:var(--encre-3);margin-top:2px}
 .depot-etat2{min-width:0;font-size:12px;color:var(--encre-2);overflow-wrap:anywhere}
 .depot-etat2.vide{color:var(--encre-3);font-style:italic}
+/* Les dépôts d'avant : repliés, pour que la case garde sa hauteur. */
+.depot-avant{margin-top:4px}
+.depot-avant summary{cursor:pointer;color:var(--encre-3);font-size:11.5px}
+.depot-avant ul{margin:4px 0 0;padding-left:16px;color:var(--encre-3);font-size:11.5px}
+.depot-avant li{margin-top:3px}
 /* En étroit, le bouton reste en regard du nom et l'état passe dessous, sur
    toute la largeur : jamais de bouton isolé sur sa propre ligne. */
 @media (max-width:640px){

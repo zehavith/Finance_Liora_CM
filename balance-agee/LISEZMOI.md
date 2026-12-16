@@ -131,6 +131,30 @@ requêtes par seconde, la limite que Pennylane impose) et quelques secondes
 ensuite, puisqu'il reprend son cache. `node pennylane.js --recomposer` refait
 les liens sans un seul appel, si la forme de l'adresse doit changer.
 
+## Un dépôt s'ajoute, il ne remplace plus
+
+Depuis le 16/12/2026, déposer un fichier dans une case de la page ne fait plus
+disparaître le précédent. Le document de la case (collection `depots` de la
+base de la page) garde sa forme : en tête, le dernier fichier déposé — c'est
+lui que la reconstruction relève — et, dans `historique`, tous les dépôts
+d'avant, du plus ancien au plus récent, chacun avec son nom, sa taille, sa date
+et l'identifiant de son fichier dans le magasin de la page.
+
+Une sixième case, « Balances âgées remises aux commissaires », reçoit les
+classeurs remis, un par arrêté. C'est un rangement : la construction ne lit
+pas `depot-classeurs/remis/` et aucun chiffre n'en dépend. Les y déposer ne
+fige rien ; ils servent de base pour garder la même ligne d'un arrêté à
+l'autre. Pour en reprendre un dans la mémoire des classeurs, c'est
+`classeurs/reprendre.py`, à la demande et jamais d'office.
+
+Trois documents de la même collection n'ont pas de case à l'écran :
+`base-lettrage`, `base-classement` et `base-dates`. Ce sont les copies de
+`depot-classeurs/*.json`, qui ne survivaient pas à un changement de machine.
+Chacun dit dans `va` où le fichier se repose. Après une reprise par
+`reprendre.py`, la copie est à refaire.
+
+`node essais/casdepot.js` rejoue le tout dans la page avec un faux magasin.
+
 ## Vos décisions de classement
 
 Tout ce que vous complétez dans la page vit dans la base de l'artefact,
