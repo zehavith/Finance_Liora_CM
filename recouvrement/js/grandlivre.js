@@ -2075,7 +2075,17 @@
             // Et il est écrit dans le numéro quand la facture vient de
             // l'ancien grand livre : « s'il y a un n° de facture tu sais
             // c'est quoi », 14/12/2026.
-            const duNumero = dispositifDuNumero(creance.numero);
+            // Une facture sortie du grand livre laisse un solde SANS numéro
+            // à lui : le numéro qu'elle portait est alors dans numeroDocument,
+            // le document que CETTE écriture nomme. Sans cette lecture, le
+            // crédit de 8 995 € qui porte FA-AIF-0000166 repartait en POEI par
+            // le seul montant — contre sa règle : « s'il y a un n° de facture
+            // tu sais c'est quoi », confirmée le 16/12/2026. Douze créances
+            // France Travail étaient dans ce cas, dans les deux sens : six AIF
+            // de 8 080 à 10 990 € rangées en POEI, trois POEI de 6 800 à
+            // 6 982 € rangées en AIF.
+            const duNumero = dispositifDuNumero(creance.numero)
+                          || dispositifDuNumero(creance.numeroDocument);
             if (duNumero === 'POEI' || duNumero === 'AIF') return duNumero;
             const parFacture = dit(creance) || ditDuClient(creance);
             if (parFacture === 'POEI' || parFacture === 'AIF') return parFacture;
@@ -4780,6 +4790,9 @@
         const parMontantSeul = (objet, montant, poser) => {
             if (objet.numero) return false;
             if (aLaMain(objet)) return false;
+            // Le numéro que l'écriture nomme dit le dispositif : le seuil des
+            // 7 000 € ne départage que ce qui ne porte aucune marque.
+            if (AIF_POEI.has(dispositifDuNumero(objet.numeroDocument))) return false;
             if (objet.lettre && objet.lettre !== POOL_NON_LETTRE) return false;
             if (!AIF_POEI.has(objet.financement)) return false;
             if (objet.origineClassement === ORIGINE_MONTANT) return false;
@@ -4884,6 +4897,9 @@
         for (const c of (creances || [])) {
             if (c.numero || c.cle) continue;
             if (aLaMain(c)) continue;
+            // Même raison : un solde dont l'écriture nomme une FA-AIF- ou une
+            // FA-POEI- est classé, il n'y a rien à répartir ni à arbitrer.
+            if (AIF_POEI.has(dispositifDuNumero(c.numeroDocument))) continue;
             // Même règle pour les soldes de compte : lettré, donc classé.
             if (c.lettre && c.lettre !== POOL_NON_LETTRE) continue;
             const cli = cles.client(c);
