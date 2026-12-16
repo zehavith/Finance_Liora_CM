@@ -794,11 +794,23 @@ if(ARRETE_DEMANDE && LETTRAGE_REMIS){
       if(m && m.length){ pose.set(r, m.shift()); sansDate++; }
       else { inconnues++; }        // absente de son classeur : on ne touche à rien
     }
-    const lots=new Set();
+    // LES DEUX SENS, option LETTRAGE_DEUX_SENS=1.
+    //
+    // « l'image doit être juste à date », 16/12/2026. Un lettrage défait depuis
+    // compte autant qu'un lettrage posé depuis : chez la CPAM, l'avoir du
+    // 10/08/2026 était pointé dans sa balance avec la facture du même jour, et
+    // il ne touchait donc pas celle de janvier 2025 ; aujourd'hui il est
+    // dépointé et tombe en face d'elle. Le sens unique ne voit pas ce cas.
+    const DEUX_SENS=process.env.LETTRAGE_DEUX_SENS==='1';
+    const lots=new Set(); let refaits=0;
     for(const r of retenues){
       if(!pose.has(r)) continue;                 // pas dans son classeur
-      if(pose.get(r)!=='') continue;             // elle l'avait lettrée : on garde le lot du jour
       const avant=String(r[cL]||'').trim();
+      if(pose.get(r)!==''){                      // elle l'avait lettrée
+        const sien=pose.get(r);
+        if(DEUX_SENS && sien!==avant){ r[cL]=sien; refaits++; }
+        continue;                                // sinon on garde le lot du jour
+      }
       if(!avant) continue;                       // déjà non lettrée
       lots.add(String(r[cC]||'').trim()+'|'+avant);
       r[cL]=''; defaits++;
@@ -806,7 +818,8 @@ if(ARRETE_DEMANDE && LETTRAGE_REMIS){
     console.log('lettrage repris de la balance remise au '+fr(ARRETE_DEMANDE)
       +' ('+ref.source+') : '+(datees+sansDate)+' ligne(s) retrouvée(s) sur '+retenues.length
       +' ('+inconnues+' absente(s), laissée(s) telles quelles) — '+defaits
-      +' ligne(s) rendue(s) non lettrées, sur '+lots.size+' lot(s) posé(s) depuis');
+      +' ligne(s) rendue(s) non lettrées, sur '+lots.size+' lot(s) posé(s) depuis'
+      +(DEUX_SENS?' — et '+refaits+' ligne(s) repointée(s) comme dans sa balance':''));
   }
 }
 if(ARRETE_DEMANDE){
