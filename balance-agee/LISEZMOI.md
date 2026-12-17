@@ -256,6 +256,32 @@ sélection l'a écartée, sur la première écriture de la créance qui reste
 (`provisionReelle()` dans `page-apres.html`). Vérifié aux arrêtés du 30/06 et
 du 30/11/2026 et sur la balance du jour : écart nul avec le tableau.
 
+## Le chatbot « Une question ? »
+
+Sa demande du 17/12/2026 : « construit moi un chatbot sur l'artfact qui rp à tt
+les aspect de construction et d'analyse ( contente toi dddes données sur
+l'arfact et pas ton analyse ) », avec une bulle « Une question ? » en bas à
+droite.
+
+La bulle n'apparaît que sur l'artefact publié, et seulement si la page peut
+interroger Claude (capacité `sample`). Chaque question part sur le compte Claude
+de la personne qui regarde ; la première lui demande son accord. La page
+n'appelle jamais Claude au chargement.
+
+Le chatbot ne reçoit que la question, une consigne, et ce que huit fonctions de
+la page lui rendent : `synthese`, `provision`, `regles`, `chercher`, `creances`,
+`facture`, `repartition`, `arretes` (`cbOutils()` dans `page-apres.html`). Elles
+lisent les tableaux de l'écran — `synthRows()`, `provisions()`,
+`provisionParFenetre()`, `provLigne()` — et les fichiers des arrêtés ; elles ne
+recalculent rien. La consigne (`cbConsigne()`) lui interdit tout avis et toute
+connaissance extérieure, impose « type de client » et « type de financement »,
+et de nommer les factures derrière chaque nombre.
+
+L'essai se fait sur `essais/index3.html`, qui porte un faux Claude : il exécute
+l'outil qu'on lui désigne et échoue avec le code qu'on lui demande. Une vraie
+réponse de Claude ne se teste que sur l'artefact publié. La publication doit
+redéclarer toutes les capacités de la page, `sample` compris.
+
 ## Publier : plusieurs envois
 
 La page, ses données et les arrêtés pèsent ensemble plus de 80 Mo, pour une

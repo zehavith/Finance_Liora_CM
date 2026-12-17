@@ -177,6 +177,35 @@ const _ec=d=>{try{localStorage.setItem('_faussebase',JSON.stringify([...d]));}ca
 window.claude={ _d:_lu(), use(n){
   if(n==='downloads') return Promise.resolve({save:async()=>{window.__dl=(window.__dl||0)+1;}});
   if(n==='user') return Promise.resolve({can:async()=>true, isOwner:()=>true});
+  // Le chatbot : un faux Claude, pour exercer ici la fenêtre et les outils.
+  // Il n'appelle rien : il exécute l'outil que l'essai lui désigne, rend une
+  // phrase, et échoue avec le code que l'essai lui demande.
+  if(n==='sample'){
+    if(window.__sansSample) return Promise.resolve(null);
+    const f=async(input,opts)=>{
+      opts=opts||{};
+      window.__sample={input:JSON.parse(JSON.stringify(input)), opts:Object.keys(opts),
+        outils:(opts.tools||[]).map(o=>o.name)};
+      const mode=window.__sampleMode||'ok';
+      await new Promise(r=>setTimeout(r,20));
+      if(mode!=='ok'&&mode!=='lent') throw {code:mode, message:mode};
+      let t='';
+      if(opts.tools&&window.__sampleOutil){
+        const o=opts.tools.find(x=>x.name===window.__sampleOutil.name);
+        try{ const r=await o.execute(window.__sampleOutil.input||{},{signal:opts.signal});
+          window.__sampleRetour=r; t='Outil '+o.name+' lu. '; }
+        catch(e){ window.__sampleRetour='Error: '+e.message; t='Outil en erreur. '; }
+      }
+      if(mode==='lent') await new Promise((ok,ko)=>{ const h=setTimeout(ok,60000);
+        if(opts.signal) opts.signal.addEventListener('abort',()=>{ clearTimeout(h);
+          ko({code:'cancelled', message:'cancelled'}); }); });
+      t+='Réponse d’essai.';
+      if(opts.onText) opts.onText({text:t, delta:t});
+      return {text:t, truncated:false, modelTierApplied:'default'};
+    };
+    f.limits=async()=>({maxPromptBytes:262144, ...(window.__sansOutils?{}:{tools:{maxCount:16}})});
+    return Promise.resolve(f);
+  }
   // Le dépôt des fichiers du mois : un faux stockage, pour exercer ici le
   // chemin qui n'existe que chez le lecteur. Rien n'est envoyé nulle part.
   if(n==='comments') return Promise.resolve({

@@ -343,6 +343,63 @@ input[type=search]{flex:1 1 220px}
 .compl button:disabled{opacity:.5;cursor:default}
 .compl button.plat{background:transparent;color:var(--encre-2);border-color:var(--trait-fort)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ───────── le chatbot ─────────
+   « avec une bulle comme ça », 17/12/2026 : une pastille terre cuite en bas à
+   droite, « Une question ? ». Elle reste masquée tant que la page ne sait pas
+   si elle peut interroger Claude — et le reste si elle ne le peut pas. Le
+   blanc sur le corail pur ne se lit pas ; la pastille prend une terre cuite
+   plus soutenue, la même dans les deux thèmes. */
+.cb-bulle{position:fixed;right:20px;bottom:20px;z-index:50;display:inline-flex;align-items:center;
+  gap:9px;font:inherit;font-size:15px;font-weight:500;color:#fff;background:#b95636;border:0;
+  border-radius:999px;padding:12px 20px 12px 16px;cursor:pointer;
+  box-shadow:0 6px 18px rgba(26,26,51,.22)}
+.cb-bulle:hover{background:#a84b2d}
+.cb-bulle:focus-visible,.cb-fenetre button:focus-visible,.cb-saisie textarea:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px}
+.cb-bulle svg{width:20px;height:20px;flex:0 0 auto}
+.cb-fenetre{position:fixed;right:20px;bottom:20px;z-index:55;display:flex;flex-direction:column;
+  width:min(410px,calc(100vw - 32px));height:min(620px,calc(100vh - 40px));
+  height:min(620px,calc(100dvh - 40px));background:var(--carte);color:var(--encre);
+  border:1px solid var(--trait-fort);border-radius:14px;overflow:hidden;
+  box-shadow:0 14px 40px rgba(26,26,51,.28)}
+.cb-tete{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  padding:12px 12px 12px 16px;background:#b95636;color:#fff}
+.cb-tete strong{display:block;font-family:var(--titre);font-size:16px;font-weight:600;line-height:1.3}
+.cb-tete span{display:block;font-size:12px;opacity:.92;line-height:1.35}
+.cb-tete button{font:inherit;font-size:20px;line-height:1;color:#fff;background:transparent;border:0;
+  border-radius:6px;padding:4px 8px;cursor:pointer}
+.cb-tete button:hover{background:rgba(255,255,255,.18)}
+.cb-fil{flex:1 1 auto;overflow-y:auto;padding:14px 14px 6px;display:flex;flex-direction:column;gap:9px;
+  background:var(--carte)}
+.cb-msg{max-width:90%;padding:8px 11px;border-radius:12px;font-size:13.5px;line-height:1.5;
+  white-space:pre-wrap;overflow-wrap:anywhere}
+.cb-msg.moi{align-self:flex-end;background:var(--accent);color:var(--carte);border-bottom-right-radius:4px}
+.cb-msg.lui{align-self:flex-start;background:var(--fond);border:1px solid var(--trait);
+  border-bottom-left-radius:4px}
+.cb-msg.note{align-self:stretch;max-width:none;padding:2px 4px;font-size:12px;color:var(--encre-2);
+  background:transparent}
+.cb-msg.note.alerte{color:var(--alerte)}
+.cb-pistes{display:flex;flex-direction:column;gap:6px;align-items:flex-start;margin-top:2px}
+.cb-pistes button{font:inherit;font-size:12.5px;text-align:left;color:var(--accent);
+  background:var(--accent-doux);border:1px solid var(--trait);border-radius:10px;padding:6px 10px;
+  cursor:pointer}
+.cb-pistes button:hover{border-color:var(--trait-fort)}
+.cb-etat{padding:0 16px 6px;font-size:12px;color:var(--encre-2);min-height:20px}
+.cb-saisie{display:flex;align-items:flex-end;gap:8px;padding:10px 12px 12px;
+  border-top:1px solid var(--trait);background:var(--carte)}
+.cb-saisie textarea{flex:1 1 auto;min-width:0;font:inherit;font-size:14px;line-height:1.4;
+  color:var(--encre);background:var(--fond);border:1px solid var(--trait-fort);border-radius:10px;
+  padding:8px 10px;resize:none;max-height:120px}
+.cb-saisie button{flex:0 0 auto;font:inherit;font-size:13px;font-weight:500;color:#fff;
+  background:#b95636;border:0;border-radius:10px;padding:9px 14px;cursor:pointer}
+.cb-saisie button:disabled{opacity:.5;cursor:default}
+.cb-saisie #cb-stop{color:var(--encre);background:transparent;border:1px solid var(--trait-fort)}
+@media (max-width:520px){
+  .cb-bulle{right:12px;bottom:12px}
+  .cb-fenetre{right:8px;left:8px;bottom:8px;width:auto;height:min(620px,calc(100dvh - 16px))}
+}
+@media print{.cb-bulle,.cb-fenetre{display:none !important}}
 </style>
 
 <div class="enveloppe">
@@ -644,6 +701,28 @@ input[type=search]{flex:1 1 220px}
     <p id="pied-src"></p>
   </div>
 </div>
+
+<!-- Le chatbot : une bulle, puis une fenêtre de discussion. Tout est masqué
+     au départ ; page-apres.html ne montre la bulle que si la page peut
+     interroger Claude. -->
+<button type="button" class="cb-bulle" id="cb-bulle" hidden aria-haspopup="dialog" aria-controls="cb-fenetre">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-8.2L7 21v-3.5H4A1.5 1.5 0 0 1 2.5 16V7A1.5 1.5 0 0 1 4 5.5z"/></svg>
+  <span>Une question ?</span>
+</button>
+<section class="cb-fenetre" id="cb-fenetre" role="dialog" aria-label="Questions sur la balance âgée" hidden>
+  <div class="cb-tete">
+    <div><strong>Une question ?</strong>
+      <span>Les réponses viennent uniquement des données de cette balance.</span></div>
+    <button type="button" id="cb-fermer" aria-label="Fermer">×</button>
+  </div>
+  <div class="cb-fil" id="cb-fil" aria-live="polite"></div>
+  <div class="cb-etat" id="cb-etat"></div>
+  <form class="cb-saisie" id="cb-saisie">
+    <textarea id="cb-q" rows="1" maxlength="2000" placeholder="Votre question…" aria-label="Votre question"></textarea>
+    <button type="submit" id="cb-ok">Envoyer</button>
+    <button type="button" id="cb-stop" hidden>Arrêter</button>
+  </form>
+</section>
 
 <script src="tableur.min.js"></script>
 <script id="donnees" type="application/json">
