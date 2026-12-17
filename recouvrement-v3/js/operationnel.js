@@ -80,8 +80,10 @@
     const AJOUTS_V3 = {
         '1.1.6': 'cours',   // Factures en cours - fin de formation
         '1.1.7': 'cor',     // En cours comptabilité
-        '1.3.2': 'rec',     // Facture en recouvrement
-        '1.3.3': 'rec',     // Facture déposée
+        // « Ds relancer il ne doit pas y avoir entreprise OPCO » : une facture OPCO n'est jamais à relancer,
+        // au plus à rendre payable (service ADV), même dans le groupe « Facture en recouvrement » du tableau OPCO.
+        '1.3.2': 'adv',     // Facture en recouvrement
+        '1.3.3': 'adv',     // Facture déposée
         '1.3.4': 'cor',     // En traitement Comptabilité
         '1.3.9': 'cor',     // Comptabilité : Pennylane non pointé / paiement non remonté
         '2.1.9': 'cor', '2.1.10': 'cor',
@@ -249,6 +251,8 @@
             if (e) return e;
             if (c === 'rec') return 'adv';
         }
+        // ENTREPRISE - OPCO (1.3) : jamais dans « Relancer ». Ce qu'un groupe rangerait à relancer compte en « Rendre payable ».
+        if (c === 'rec' && /^\s*1\.3\b|entreprise\s*-\s*opco/i.test(String(f.board || ''))) return 'adv';
         return (c && c !== 'technique') ? c : null;
     };
 
