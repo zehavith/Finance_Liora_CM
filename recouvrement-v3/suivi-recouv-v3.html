@@ -1708,6 +1708,13 @@
             </p>
             <div id="filiz-vide" class="empty-state"><p>Relevé Pennylane des factures Filiz en cours de chargement…</p></div>
             <div id="filiz-contenu" hidden>
+                <div class="table-toolbar">
+                    <div class="seg" id="seg-filiz-type">
+                        <button class="seg-btn active" data-type="tous">Toutes les factures Filiz</button>
+                        <button class="seg-btn" data-type="Entreprise">Factures entreprise Filiz</button>
+                        <button class="seg-btn" data-type="OPCO">Factures OPCO Filiz</button>
+                    </div>
+                </div>
                 <div class="recup-grid" id="filiz-kpi"></div>
                 <div id="filiz-notes" class="scope-note"></div>
                 <div class="table-toolbar">
@@ -1720,11 +1727,6 @@
                         <button class="seg-btn" data-vue="toutes">Toutes</button>
                     </div>
                     <div class="table-toolbar-right">
-                        <div class="seg seg-sm" id="seg-filiz-type">
-                            <button class="seg-btn active" data-type="tous">Toutes</button>
-                            <button class="seg-btn" data-type="OPCO">OPCO</button>
-                            <button class="seg-btn" data-type="Entreprise">Entreprise</button>
-                        </div>
                         <button class="btn btn-ghost btn-sm" id="btn-filiz-export">Exporter en Excel</button>
                     </div>
                 </div>
