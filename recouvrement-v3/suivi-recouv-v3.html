@@ -159,6 +159,7 @@
             <button class="nav-tab" data-tab="prelevements"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3z M3 11h18 M7 15h3"/></svg>Prélèvements GoCardless</button>
             <span class="v3-nav-titre">Contrôles</span>
             <button class="nav-tab" data-tab="sellsy"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9c-4.5-1-8-4-8-9V6z M8.5 12l2.5 2.5 4.5-5"/></svg>Contrôle Sellsy</button>
+            <button class="nav-tab" data-tab="filiz"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l3 3v15H6z M9 12l2 2 4-4"/></svg>Contrôle Filiz</button>
             <button class="nav-tab" data-tab="quality"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4 M12 17h.01 M10.3 3.9L2.5 17.5a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>Qualité des données</button>
             <button class="nav-tab" data-tab="regles"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h9l4 4v12H6z M14 4v5h5 M9 13h7 M9 17h5 M9 9h2"/></svg>Règles d’application</button>
             <span class="v3-nav-titre">Réglages</span>
@@ -1692,6 +1693,55 @@
         </div>
     </div>
 
+<!-- ══════════ ONGLET : CONTRÔLE FILIZ ══════════ -->
+    <div class="tab-content" id="tab-filiz">
+        <div class="dashboard-content">
+            <div class="section-header">
+                <h2>Contrôle Filiz — Pennylane ↔ Monday</h2>
+                <div class="period-badge" id="filiz-badge"></div>
+            </div>
+            <p class="aide-bloc">
+                Chaque facture d'alternance émise par Filiz (FCT-FILIZ-…) arrive dans Pennylane.
+                Ce contrôle relit chaque jour toutes ces factures dans Pennylane et dit
+                <strong>lesquelles restent à payer sans être suivies dans Monday</strong>, et
+                où Pennylane et Monday ne sont pas d'accord sur le paiement.
+            </p>
+            <div id="filiz-vide" class="empty-state"><p>Relevé Pennylane des factures Filiz en cours de chargement…</p></div>
+            <div id="filiz-contenu" hidden>
+                <div class="recup-grid" id="filiz-kpi"></div>
+                <div id="filiz-notes" class="scope-note"></div>
+                <div class="table-toolbar">
+                    <div class="seg" id="seg-filiz-vue">
+                        <button class="seg-btn active" data-vue="absentes">Absentes de Monday</button>
+                        <button class="seg-btn" data-vue="retard">En retard</button>
+                        <button class="seg-btn" data-vue="plPayee">Payées Pennylane, pas Monday</button>
+                        <button class="seg-btn" data-vue="mondayPayee">Payées Monday, pas Pennylane</button>
+                        <button class="seg-btn" data-vue="annulees">Annulées encore suivies</button>
+                        <button class="seg-btn" data-vue="toutes">Toutes</button>
+                    </div>
+                    <div class="table-toolbar-right">
+                        <div class="seg seg-sm" id="seg-filiz-type">
+                            <button class="seg-btn active" data-type="tous">Toutes</button>
+                            <button class="seg-btn" data-type="OPCO">OPCO</button>
+                            <button class="seg-btn" data-type="Entreprise">Entreprise</button>
+                        </div>
+                        <button class="btn btn-ghost btn-sm" id="btn-filiz-export">Exporter en Excel</button>
+                    </div>
+                </div>
+                <div class="chart-card chart-wide">
+                    <div class="chart-header"><h3>Par statut Pennylane</h3></div>
+                    <div class="table-wrap" id="filiz-repartition"></div>
+                </div>
+                <div class="chart-card chart-wide">
+                    <div class="chart-header"><h3 id="filiz-titre-table">Absentes de Monday</h3></div>
+                    <p class="aide-bloc" id="filiz-aide-table"></p>
+                    <div class="table-wrap table-wrap-tall" id="filiz-table"></div>
+                    <div class="pagination" id="filiz-pagination"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
         <div class="tab-content" id="tab-quality">
         <div class="dashboard-content">
             <div class="section-header">
@@ -2042,6 +2092,7 @@
 <script src="js/prelevements.js"></script>
     <script src="js/grandlivre.js"></script>
     <script src="js/sellsy.js"></script>
+    <script src="js/filiz.js"></script>
     <script src="js/zoho.js"></script>
 <script src="js/api.js"></script>
 <script src="js/ui.js"></script>

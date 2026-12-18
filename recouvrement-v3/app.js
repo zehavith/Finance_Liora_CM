@@ -1463,6 +1463,7 @@
             case 'factures':     rendreFactures(data); break;
             case 'prelevements': rendrePrelevements(); break;
             case 'sellsy':       rendreSellsy(); break;
+            case 'filiz':        if (window.LioraFiliz) window.LioraFiliz.rendre(); break;
             case 'quality':      rendreQualite(data); break;
             case 'donnees':      rendreDonnees(); break;
         }
@@ -13773,7 +13774,7 @@
         // barre commune filtre des factures Monday qui ne le concernent pas,
         // et la laisser visible ferait croire qu'elle agit sur ses chiffres.
         $('#filters-wrap').classList.toggle('hidden',
-            nom === 'donnees' || nom === 'prelevements' || nom === 'sellsy'
+            nom === 'donnees' || nom === 'prelevements' || nom === 'sellsy' || nom === 'filiz'
             || nom === 'pilotage');
         // Le relevé comptable se lit à la première ouverture, et une seule
         // fois : il pèse quelques centaines de kilo-octets et ne change qu'au

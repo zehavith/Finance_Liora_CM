@@ -140,6 +140,11 @@
             quoi: 'Les factures émises dans Sellsy et absentes de Monday : celles que personne ne suit.',
             source: 'Source : l’export de facturation Sellsy, à déposer dans cet onglet.',
         },
+        filiz: {
+            titre: 'Contrôle Filiz',
+            quoi: 'Les factures Filiz encore à payer et absentes de Monday, et les écarts de paiement entre Pennylane et Monday.',
+            source: 'Source : Pennylane, relu chaque jour (factures FCT-FILIZ depuis le 1er janvier 2024).',
+        },
         quality: {
             titre: 'Qualité des données',
             quoi: 'Ce qui manque dans Monday et fausse les calculs : dates absentes, montants vides, doublons.',
