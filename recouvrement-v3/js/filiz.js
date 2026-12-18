@@ -58,7 +58,8 @@
             const type = x.opco ? 'OPCO' : 'Entreprise';
             // Règles de retard : entreprise = date de facture + 30 j ; OPCO = échéance Pennylane.
             const limite = type === 'Entreprise' ? ajouterJours(x.date, 30) : (x.echeance || ajouterJours(x.date, 60));
-            const famille = familleStatut(x.st);
+            // Une facture annulée par un avoir Filiz est annulée, même si Pennylane la dit payée (lettrée avec l'avoir) ou en retard.
+            const famille = x.avoir ? 'annulee' : familleStatut(x.st);
             return {
                 numero, cle: cle(numero), type, payeur: x.client || '',
                 statut: x.st, famille,
@@ -66,6 +67,7 @@
                 reste: x.reste == null ? null : +x.reste,
                 dateFacture: x.date || null, limite,
                 enRetard: famille === 'a-payer' && !!limite && limite < aujourd,
+                avoir: x.avoir || null, lien: x.lien || null,
             };
         });
     }
@@ -118,6 +120,8 @@
             aide: 'Pennylane les dit payées, Monday les garde dans un tableau des non payées : à passer dans les payées.' },
         mondayPayee: { lib: 'Payées Monday, pas Pennylane', f: r => r.ecartMondayPayee,
             aide: 'Monday les range dans les payées, Pennylane attend encore le paiement : règlement non lettré, ou déplacement à tort.' },
+        avoirs: { lib: 'Factures annulées', f: r => r.famille === 'annulee',
+            aide: 'Factures annulées par un avoir Filiz (AV-FILIZ-…) ou annulées dans Pennylane. Pennylane ne relie pas l’avoir à sa facture : le rapprochement se fait sur le numéro cité dans l’avoir, sinon sur le même client et le même montant. Les rapprochements « à confirmer » ont le même montant mais un nom de client différent.' },
         annulees: { lib: 'Annulées Pennylane, suivies Monday', f: r => r.ecartAnnulee,
             aide: 'Annulées ou archivées dans Pennylane, mais encore dans un tableau des non payées de Monday.' },
         retard: { lib: 'En retard', f: r => r.enRetard,
@@ -151,6 +155,7 @@
         const ap = T.filter(r => r.famille === 'a-payer');
         const abs = T.filter(r => r.absente);
         const ret = T.filter(r => r.enRetard);
+        const av = T.filter(r => r.famille === 'annulee');
         const pp = T.filter(r => r.ecartPlPayee), mp = T.filter(r => r.ecartMondayPayee), an = T.filter(r => r.ecartAnnulee);
         const opco = T.filter(r => r.type === 'OPCO').length, ent = T.filter(r => r.type === 'Entreprise').length;
         const couv = ap.length ? (ap.length - abs.length) / ap.length * 100 : null;
@@ -164,6 +169,8 @@
                 detail: `${U.nombre(ap.length - abs.length)} sur ${U.nombre(ap.length)}`, sub: `${U.nombre(abs.length)} absentes · ${U.euros(somme(abs, 'reste'))}`, vue: 'absentes' }),
             tuile({ couleur: U.couleurs.payeRetard, valeur: U.nombre(pp.length + mp.length), label: 'Paiement : Pennylane ≠ Monday',
                 detail: `${U.nombre(pp.length)} payées Pennylane · ${U.nombre(mp.length)} payées Monday`, sub: 'l’un dit payée, l’autre non', vue: pp.length >= mp.length ? 'plPayee' : 'mondayPayee' }),
+            tuile({ couleur: U.couleurs.inconnu, valeur: U.nombre(av.length), label: 'Factures annulées',
+                detail: U.euros(somme(av, 'montant')) + ' facturés', sub: `${U.nombre(av.filter(r => r.avoir).length)} par un avoir Filiz`, vue: 'avoirs' }),
             tuile({ couleur: U.couleurs.accent, valeur: U.nombre(an.length), label: 'Annulées encore suivies',
                 detail: U.euros(somme(an, 'montant')) + ' facturés', sub: 'annulées ou archivées dans Pennylane', vue: 'annulees' }),
         ].join('');
@@ -180,7 +187,8 @@
 
         $('#filiz-notes').innerHTML = `Pennylane : relevé du ${U.dateFR(new Date(etat.releve))}, factures FCT-FILIZ émises depuis le 1er janvier 2024, actualisé chaque jour. `
             + 'OPCO ou entreprise : d’après le client facturé dans Pennylane. Monday : le dépôt du jour. '
-            + 'Une facture est rapprochée sur son numéro, ponctuation et casse ignorées.';
+            + 'Une facture est rapprochée sur son numéro, ponctuation et casse ignorées. '
+            + (etat.avoirsSeuls ? `${U.nombre(etat.avoirsSeuls)} avoirs Filiz ne correspondent à aucune facture Filiz (client ou montant différents, ou facture hors Filiz).` : '');
 
         // Boutons de vue et de type
         $$('#seg-filiz-vue .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.vue === etat.vue));
@@ -200,6 +208,7 @@
             { key: 'montant', label: 'Montant', align: 'right', format: v => U.euros(v, true) },
             { key: 'reste', label: 'Reste dû', align: 'right', format: v => U.euros(v, true) },
             { key: 'statut', label: 'Pennylane', format: v => U.escapeHtml(ETATS_PL[v] || v || '—') },
+            { key: 'avoir', label: 'N° d’avoir', format: (v, r) => v ? U.escapeHtml(v) + (r.lien && /confirmer/.test(r.lien) ? ' <span class="pill pill-warn">à confirmer</span>' : '') : '—' },
             { key: 'monday', label: 'Monday', format: v => v ? U.escapeHtml(v) : '<span class="pill pill-danger">absente</span>' },
         ];
         const debut = (etat.page - 1) * PAR_PAGE;
@@ -232,6 +241,7 @@
             'Facture': r.numero, 'Facturée à': r.type, 'OPCO / entreprise': r.payeur,
             'Date facture': r.dateFacture || '', 'Échéance': r.limite || '', 'En retard': r.enRetard ? 'oui' : '',
             'Montant': r.montant, 'Reste dû': r.reste, 'Pennylane': ETATS_PL[r.statut] || r.statut,
+            'N° d’avoir': r.avoir || '', 'Rapprochement avoir': r.lien || '',
             'Monday': r.monday || 'absente', 'Payée dans Monday': r.mondayPayee == null ? '' : (r.mondayPayee ? 'oui' : 'non'),
         }));
         const wb = global.XLSX.utils.book_new();
@@ -252,6 +262,7 @@
                 const j = await r.json();
                 etat.lignes = lireReleve(j);
                 etat.releve = j.releve;
+                etat.avoirsSeuls = Object.values(j.avoirs || {}).filter(a => !a.facture).length;
             } catch (e) {
                 etat.erreur = 'Le relevé Pennylane des factures Filiz n’est pas disponible (' + (e && e.message || e) + ').';
                 etat.charge = false;

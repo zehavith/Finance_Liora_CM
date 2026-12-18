@@ -16,7 +16,19 @@ Sortie :
     { "releve": "AAAA-MM-JJTHH:MM", "source": "...",
       "factures": { "FCT-FILIZ-…": { "st": statut Pennylane, "montant": …,
                     "reste": …, "date": "AAAA-MM-JJ", "echeance": "AAAA-MM-JJ",
-                    "client": nom du client, "opco": true/false } } }
+                    "client": nom du client, "opco": true/false,
+                    "avoir": "AV-FILIZ-…" si un avoir l'annule } },
+      "avoirs": { "AV-FILIZ-…": { "montant": …, "date": …, "client": …,
+                    "facture": "FCT-FILIZ-…" ou null } } }
+
+Avoirs. « regarde bien si c facture sont annulées, si oui fait une vignette
+facture annulé, une des colonnes sera le num d'av », 18/12/2026.
+Pennylane ne relie pas l'avoir Filiz à sa facture (champ credited_invoice
+vide) et le PDF de l'avoir ne cite pas le numéro de facture. L'avoir est donc
+rapproché d'une facture du MÊME client (nom ramené aux lettres et chiffres) et
+du MÊME montant au centime, émise au plus tard le jour de l'avoir : la plus
+récente non payée d'abord, puis la plus récente tout court. Une facture ne
+reçoit qu'un avoir. Un avoir sans facture correspondante reste listé seul.
 """
 import json
 import os
@@ -63,6 +75,55 @@ def client_de(label, numero):
     return s.strip()
 
 
+def cle_client(nom):
+    return re.sub(r'[^A-Z0-9]', '', (nom or '').upper())
+
+
+REF = re.compile(r'\b(FCT-FILIZ-[A-Z]+-\d{4}-\d+|FACT-\d{4}-\d+)\b', re.I)
+
+
+def rapprocher_avoirs(factures, avoirs):
+    """Trois degrés, du plus sûr au moins sûr ; le degré est noté dans « lien »."""
+    prises = set()
+
+    def lier(an, n, lien):
+        prises.add(n)
+        avoirs[an]['facture'] = n
+        avoirs[an]['lien'] = lien
+        factures[n]['avoir'] = an
+        factures[n]['lien'] = lien
+
+    # 1. L'avoir cite la facture dans son libellé.
+    for an, a in avoirs.items():
+        m = REF.search(a.get('libelle') or '')
+        if not m:
+            continue
+        ref = m.group(1).upper()
+        if ref in factures and ref not in prises:
+            lier(an, ref, 'cité dans l’avoir')
+        else:
+            # L'avoir cite une facture hors Filiz (Sellsy…) : on ne le rapproche de rien d'autre.
+            a['facture'] = None
+            a['cite'] = ref
+            a['lien'] = 'cite ' + ref
+    # 2. Même client, même montant.
+    # 3. Même montant seul, quand une seule facture non payée et non annulée correspond.
+    for degre in (2, 3):
+        for an, a in sorted(avoirs.items(), key=lambda x: x[1]['date'] or ''):
+            if a['facture'] or a.get('cite') or a['montant'] is None:
+                continue
+            cands = [(n, f) for n, f in factures.items()
+                     if n not in prises and f['montant'] is not None
+                     and abs(f['montant'] + a['montant']) < 0.005
+                     and (f['date'] or '') <= (a['date'] or '9999')
+                     and (cle_client(f['client']) == cle_client(a['client']) if degre == 2
+                          else f['st'] not in ('paid', 'cancelled', 'archived'))]
+            if not cands or (degre == 3 and len(cands) != 1):
+                continue
+            cands.sort(key=lambda x: (x[1]['st'] != 'paid', x[1]['date'] or ''), reverse=True)
+            lier(an, cands[0][0], 'même client, même montant' if degre == 2 else 'même montant, client différent : à confirmer')
+
+
 def main():
     if len(sys.argv) != 2:
         print(__doc__)
@@ -73,12 +134,24 @@ def main():
         return 2
     filtre = json.dumps([{'field': 'date', 'operator': 'gteq', 'value': DEPUIS}])
     url = API + '?limit=100&filter=' + urllib.parse.quote(filtre)
-    factures, lues, curseur = {}, 0, None
+    factures, avoirs, lues, curseur = {}, {}, 0, None
     while True:
         d = lire(url + ('&cursor=' + urllib.parse.quote(curseur) if curseur else ''), jeton)
         for i in d.get('items', []):
             lues += 1
             n = (i.get('invoice_number') or '').strip()
+            montant = nombre(i.get('amount'))
+            # Un avoir Filiz porte un numéro AV-FILIZ-…, ou parfois un numéro FCT-FILIZ-… avec un montant négatif.
+            if n.upper().startswith('AV-FILIZ') or (n.upper().startswith('FCT-FILIZ') and montant is not None and montant < 0):
+                libelle = i.get('label') or ''
+                avoirs[n] = {
+                    'montant': montant,
+                    'date': i.get('date'),
+                    'client': REF.sub('', client_de(libelle, n)).strip(' -–'),
+                    'libelle': libelle,
+                    'facture': None,
+                }
+                continue
             if not n.upper().startswith('FCT-FILIZ'):
                 continue
             client = client_de(i.get('label'), n)
@@ -94,15 +167,19 @@ def main():
         if not d.get('has_more'):
             break
         curseur = d.get('next_cursor')
+    rapprocher_avoirs(factures, avoirs)
     sortie = {
         'releve': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M'),
         'source': 'Pennylane — factures clients FCT-FILIZ-… émises depuis le ' + DEPUIS,
         'factures': dict(sorted(factures.items())),
+        'avoirs': dict(sorted(avoirs.items())),
     }
     with open(sys.argv[1], 'w', encoding='utf-8') as f:
         json.dump(sortie, f, ensure_ascii=False, separators=(',', ':'))
     payees = sum(1 for x in factures.values() if x['st'] == 'paid')
-    print(f'{len(factures)} factures Filiz relues dans Pennylane (sur {lues} factures depuis le {DEPUIS}) ; {payees} payées.')
+    lies = sum(1 for a in avoirs.values() if a['facture'])
+    print(f'{len(factures)} factures Filiz relues dans Pennylane (sur {lues} factures depuis le {DEPUIS}) ; {payees} payées ; '
+          f'{len(avoirs)} avoirs, dont {lies} rapprochés d’une facture.')
     return 0
 
 
