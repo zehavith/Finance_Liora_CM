@@ -17,6 +17,29 @@ simulations.
 | **Simulation** | Scénarios de trésorerie ajustables à partir des moyennes historiques |
 | **Fichiers** | Import, historique des fichiers, état du stockage, récapitulatif des règles, configuration de la clé API |
 
+## Version artefact claude.ai (Pennylane + IA)
+
+Le même code tourne aussi comme **artefact claude.ai**. `platform.js` détecte
+l'environnement et branche ce qui en dépend :
+
+| Fonction | En local (double-clic) | Dans l'artefact |
+|---|---|---|
+| Transactions | Import de fichier CSV / Excel | **Lecture directe de Pennylane** (connecteur de la personne connectée) + import de fichier |
+| Actualisation | Manuelle | **Automatique une fois par jour**, à l'ouverture de la page (lecture des 10 derniers jours) |
+| IA | Clé API Claude | IA intégrée, sans clé — **classement automatique en masse** avec seuil de confiance |
+| Reconnaissance B2B | Annuaire officiel (recherche-entreprises.api.gouv.fr) | Par l'IA (les sites externes ne sont pas joignables depuis un artefact) |
+| Règles et réglages | IndexedDB du navigateur | IndexedDB + sauvegarde durable privée (suit la personne d'un poste à l'autre) |
+| Exports | Téléchargement direct, impression PDF | Téléchargements confirmés par la plateforme, PDF généré dans la page |
+
+Nouveautés communes aux deux versions : **comparaison de périodes** (M-1, M-2,
+M-3, N-1, N-2, N-3) sur les indicateurs et par catégorie, dialogues de
+confirmation intégrés à la page.
+
+Fichiers publiés dans l'artefact : `index.html`, `styles.css`, `app.js`,
+`platform.js`, `vendor/`, `Liora_Logo_Orange_alpha.png`. Capacités déclarées :
+connecteur Pennylane (`get_context`, `list_transactions`, lecture seule), IA,
+téléchargements, base privée par utilisateur.
+
 ## Stack technique
 
 - **HTML + CSS + JavaScript pur** (vanilla), sans framework ni build.

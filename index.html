@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Suivi Cash Liora</title>
+    <meta name="claude:search" content="Suivi Cash Liora est le tableau de bord de trésorerie de Liora. Il lit les transactions bancaires dans Pennylane, les classe par catégorie (règles et IA) et affiche encaissements, décaissements, solde net, projections et simulations. Il sert à suivre le cash, comparer les périodes (M-1 à M-3, N-1 à N-3) et reclasser les opérations non catégorisées.">
+    <meta name="color-scheme" content="dark">
     <link rel="icon" type="image/png" href="Liora_Logo_Orange_alpha.png">
     <link rel="apple-touch-icon" href="Liora_Logo_Orange_alpha.png">
     <!-- Police Inter et librairies intégrées en local (fonctionnement 100% hors-ligne) -->
@@ -28,6 +30,7 @@
             <div class="hero-content">
                 <h1 class="hero-title">Analysez vos flux de <span class="gradient-text">trésorerie</span></h1>
                 <p class="hero-subtitle">Importez votre extraction bancaire ou comptable et obtenez une analyse professionnelle complète en quelques secondes.</p>
+                <div class="pl-panel pl-panel-hero" hidden></div>
                 <div class="upload-zone" id="upload-zone">
                     <div class="upload-icon">
                         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -97,6 +100,10 @@
                 <button class="nav-tab" data-tab="fichiers">Fichiers</button>
             </div>
             <div class="nav-actions">
+                <button class="btn btn-ghost btn-pl-sync" id="btn-pl-sync" hidden title="Synchroniser les transactions avec Pennylane">
+                    <span class="pl-dot pl-dot-idle"></span>
+                    <span id="btn-pl-sync-label">Pennylane</span>
+                </button>
                 <button class="btn btn-ghost" id="btn-export-xlsx">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
                     Exporter Excel
@@ -131,6 +138,7 @@
                 <h2>Vue d'ensemble</h2>
                 <div class="period-badge" id="period-badge"></div>
             </div>
+            <div class="compare-bar" id="compare-bar"></div>
             <div class="kpi-grid kpi-grid-grouped">
                 <!-- Left: Encaissements -->
                 <div class="kpi-group kpi-group-enc">
@@ -217,6 +225,7 @@
                     </div>
                 </div>
             </div>
+            <div class="chart-card compare-card" id="compare-card" hidden></div>
 
             <!-- Trésorerie & runway -->
             <div class="charts-grid">
@@ -424,6 +433,22 @@
                     <div class="date-filter-months" id="dq-filter-months"></div>
                     <button class="btn btn-ghost btn-sm" id="dq-select-all">Tout</button>
                     <button class="btn btn-ghost btn-sm" id="dq-select-none">Aucun</button>
+                </div>
+                <div class="ai-auto-panel">
+                    <div class="ai-auto-main">
+                        <button class="btn btn-primary ai-auto-run" disabled>Classer automatiquement (IA)</button>
+                        <label class="ai-auto-field">Seuil de confiance
+                            <input type="number" id="ai-threshold" min="50" max="99" step="1" value="85"> %
+                        </label>
+                        <label class="ai-auto-field">
+                            <input type="checkbox" id="ai-after-sync" checked>
+                            Relancer après chaque synchro ou import
+                        </label>
+                        <button class="btn btn-ghost btn-sm ai-auto-undo" hidden>Retirer les règles IA</button>
+                    </div>
+                    <p class="ai-auto-text">L'IA classe d'office les opérations dont elle est sûre (au-dessus du seuil) et crée la règle correspondante ; les autres restent ci-dessous avec sa proposition, à valider.</p>
+                    <p class="ai-auto-text" id="ai-auto-hint"></p>
+                    <p class="ai-auto-status" role="status"></p>
                 </div>
             </div>
 
@@ -647,8 +672,11 @@
         <div class="dashboard-content">
             <div class="ft-header">
                 <h2>Gestion des fichiers & paramètres</h2>
-                <p class="ft-subtitle">Importez vos données, gérez l'historique des fichiers et configurez votre clé API.</p>
+                <p class="ft-subtitle">Synchronisez Pennylane, importez vos données, gérez l'historique et les paramètres.</p>
             </div>
+
+            <!-- Pennylane (artefact claude.ai uniquement) -->
+            <div class="ft-section pl-panel" hidden></div>
 
             <!-- Import section -->
             <div class="ft-section">
@@ -739,8 +767,8 @@
                 </div>
             </div>
 
-            <!-- API Key section -->
-            <div class="ft-section">
+            <!-- API Key section (version locale uniquement : l'artefact utilise l'IA intégrée) -->
+            <div class="ft-section" data-only="local">
                 <h3>Clé API Claude (IA)</h3>
                 <p class="ft-subtitle">Utilisée pour les suggestions de catégorisation automatique dans l'onglet Data Quality.</p>
                 <div class="ft-api-row">
@@ -754,6 +782,7 @@
 
     </div>
 
+    <script src="platform.js"></script>
     <script src="app.js"></script>
 </body>
 </html>
