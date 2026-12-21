@@ -229,13 +229,13 @@ def programmer_relances(ech):
     return relances, noms
 
 
-def rattraper(appliquer):
+def rattraper(appliquer, dossier):
     """Factures Filiz du Tampon (tous groupes, service Tampon / ADV / ADV - En cours) à régler, non bloquées, reliées à une fiche avec e-mail,
     dont l'envoi initial n'a jamais été lancé : on lance l'envoi et on pose les dates de pré-relance.
     Celles déjà échues ne sont que signalées."""
     cols = ['statut_1_mkn3se0j', 'statut_mkm8c2h0', 'color_mkpmsexk', 'statut_1_mkn8krc2', 'lookup_mknhegga',
             'dup__of_date_d__ch_ance_mkn3fzxy', 'date_d__ch_ance_mkm8ztv9', 'client_mkm8m2yt',
-            'montant_d_____ttc_mkm8k6qz', 'texte_mkn4z6t6']
+            'montant_d_____ttc_mkm8k6qz', 'texte_mkn4z6t6', 'fichier_mkn3bsvq']
     faits, echus, curseur = [], [], None
     while True:
         page = ('items_page(limit:200,query_params:{rules:[{column_id:"name",compare_value:["FCT-FILIZ"],'
@@ -262,6 +262,17 @@ def rattraper(appliquer):
             if ech <= AUJ:
                 echus.append(f'{libelle} : jamais envoyée, échue le {fr(ech)} : à passer en recouvrement (« Passe en recouvrement » dans la Problématique pré-échéance)')
                 continue
+            if not c['fichier_mkn3bsvq']:  # l'e-mail joint la colonne fichier : sans PDF, pas d'envoi
+                p = pennylane_facture(it['name'])
+                if not p or not p.get('public_file_url'):
+                    echus.append(f'{libelle} : PDF introuvable dans Pennylane, envoi non lancé')
+                    continue
+                if appliquer:
+                    chemin = os.path.join(dossier, it['name'] + '.pdf')
+                    with urllib.request.urlopen(p['public_file_url'], timeout=60) as r, open(chemin, 'wb') as f:
+                        f.write(r.read())
+                    televerser(it['id'], 'fichier_mkn3bsvq', chemin)
+                    time.sleep(5)
             relances, noms = programmer_relances(ech)
             relances['statut_1_mkn8krc2'] = {'label': 'Programmé'}
             relances['texte_mkn4z6t6'] = (c['texte_mkn4z6t6'] + f' — [{fr(AUJ)}] Envoi initial jamais lancé : lancé, '
@@ -413,7 +424,7 @@ def main():
             erreurs.append(f'{num} : {type(e).__name__} {str(e)[:160]}')
 
     try:
-        rattrapees, jamais_envoyees = rattraper(appliquer) if not seul else ([], [])
+        rattrapees, jamais_envoyees = rattraper(appliquer, tmp) if not seul else ([], [])
     except Exception as e:
         rattrapees, jamais_envoyees = [], []
         erreurs.append(f'rattrapage : {type(e).__name__} {str(e)[:160]}')
