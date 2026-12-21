@@ -17,7 +17,7 @@ Règles (validées par le service recouvrement) :
   tableau 1.9, PDF joint, puis envoi initial « Programmé » et pré-relances J-20 / J-5 / J
   (seulement les dates encore à venir).
   Fiche absente, ambiguë ou sans e-mail : « Bloquer les relances » + commentaire, aucun envoi.
-- Rattrapage : une facture Filiz du Tampon (1.0.1) à régler, non bloquée, reliée à une fiche avec
+- Rattrapage : une facture Filiz du Tampon (service Tampon ou ADV, hors recouvrement) à régler, non bloquée, reliée à une fiche avec
   e-mail, sans envoi initial (par exemple débloquée après coup) reçoit l'envoi initial et ses
   dates de pré-relance ; déjà échue, elle est seulement signalée.
 - OPCO (y compris « incomplète » dans Pennylane) : ligne dans « 1.3. Entreprise - OPCO », groupe 1.3.2 (en recouvrement),
@@ -224,14 +224,16 @@ def programmer_relances(ech):
             relances[statut] = {'label': 'Programmée'}
             relances[date] = {'date': jour.isoformat()}
             noms.append(f'{libelle} ({jour.strftime("%d/%m")})')
+        else:  # date passée : pas de « Programmée » sans date
+            relances[statut] = {}
     return relances, noms
 
 
 def rattraper(appliquer):
-    """Factures Filiz du Tampon (1.0.1) à régler, non bloquées, reliées à une fiche avec e-mail,
+    """Factures Filiz du Tampon (tous groupes, service Tampon / ADV / ADV - En cours) à régler, non bloquées, reliées à une fiche avec e-mail,
     dont l'envoi initial n'a jamais été lancé : on lance l'envoi et on pose les dates de pré-relance.
     Celles déjà échues ne sont que signalées."""
-    cols = ['statut_mkm8c2h0', 'color_mkpmsexk', 'statut_1_mkn8krc2', 'lookup_mknhegga',
+    cols = ['statut_1_mkn3se0j', 'statut_mkm8c2h0', 'color_mkpmsexk', 'statut_1_mkn8krc2', 'lookup_mknhegga',
             'dup__of_date_d__ch_ance_mkn3fzxy', 'date_d__ch_ance_mkm8ztv9', 'client_mkm8m2yt',
             'montant_d_____ttc_mkm8k6qz', 'texte_mkn4z6t6']
     faits, echus, curseur = [], [], None
@@ -247,11 +249,10 @@ def rattraper(appliquer):
                        '{id text ... on MirrorValue{display_value}}}}}}' % (TAMPON, page, gql(cols)))
             bloc = d['boards'][0]['items_page']
         for it in bloc['items']:
-            if it['group']['id'] != GROUPE_TAMPON:
-                continue
             c = {x['id']: (x.get('display_value') or x.get('text') or '').strip() for x in it['column_values']}
             if (c['statut_mkm8c2h0'] != 'À régler' or c['color_mkpmsexk'] or c['statut_1_mkn8krc2']
-                    or '@' not in c['lookup_mknhegga']):
+                    or '@' not in c['lookup_mknhegga']
+                    or c['statut_1_mkn3se0j'] not in ('', 'Tampon', 'ADV', 'ADV - En cours')):
                 continue
             e = c['dup__of_date_d__ch_ance_mkn3fzxy'] or c['date_d__ch_ance_mkm8ztv9']
             if not e:
