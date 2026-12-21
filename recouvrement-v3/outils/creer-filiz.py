@@ -259,7 +259,7 @@ def rattraper(appliquer):
             ech = dt.date.fromisoformat(e)
             libelle = f"{it['name']} ({c['client_mkm8m2yt']}, {euros(float(c['montant_d_____ttc_mkm8k6qz'] or 0))})"
             if ech <= AUJ:
-                echus.append(f'{libelle} : jamais envoyée, échue le {fr(ech)}, à passer en recouvrement')
+                echus.append(f'{libelle} : jamais envoyée, échue le {fr(ech)} : à passer en recouvrement (« Passe en recouvrement » dans la Problématique pré-échéance)')
                 continue
             relances, noms = programmer_relances(ech)
             relances['statut_1_mkn8krc2'] = {'label': 'Programmé'}
