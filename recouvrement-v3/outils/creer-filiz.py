@@ -17,7 +17,8 @@ Règles (validées par le service recouvrement) :
   tableau 1.9, PDF joint, puis envoi initial « Programmé » et pré-relances J-20 / J-5 / J
   (seulement les dates encore à venir).
   Fiche absente, ambiguë ou sans e-mail : « Bloquer les relances » + commentaire, aucun envoi.
-- OPCO : ligne dans « 1.3. Entreprise - OPCO », groupe 1.3.5, sans relance.
+- OPCO (y compris « incomplète » dans Pennylane) : ligne dans « 1.3. Entreprise - OPCO », groupe 1.3.5,
+  sans relance ; échéance = fin d'échéance + 60 j, sinon fin de formation + 60 j.
 
 Jetons lus dans l'environnement : MONDAY_TOKEN, PENNYLANE_TOKEN (jamais affichés).
 """
@@ -39,7 +40,7 @@ PL = 'https://app.pennylane.com/api/external/v2'
 TABLEAUX = [1842356810, 1818713092, 1817877566, 1840539926, 5099882263,
             1909949610, 1912012437, 1912012068, 1912012597]
 TAMPON, OPCO, FICHES = 1818713092, 5099882263, 1780012587
-GROUPE_TAMPON, GROUPE_OPCO = 'topics', 'group_mm5g9b48'
+GROUPE_TAMPON, GROUPE_OPCO, NOM_GROUPE_OPCO = 'topics', 'group_mm5g9b48', '1.3.5'
 EXCLUS = {'paid', 'cancelled', 'archived', 'draft', 'incomplete'}
 AUJ = dt.date.today()
 
@@ -121,6 +122,9 @@ def lire_pdf(url, dossier, num):
     m = re.search(r'Titre professionnel\s*:\s*(.+)', texte)
     if m and 'formation' not in info:
         info['formation'] = re.sub(r'\s{3,}.*$', '', m.group(1).strip())
+    m = re.search(r'Échéance\s*:\s*(\d{2})/(\d{2})/(\d{4})', texte)
+    if m:
+        info['echeance_pdf'] = dt.date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
     m = re.search(r'N° de dossier\s*:\s*(.+)', texte)
     if m:
         info['dossier'] = re.sub(r'\s{3,}.*$', '', m.group(1).strip())
@@ -221,10 +225,11 @@ def main():
     for num, x in F.items():
         if seul and num != seul:
             continue
-        if x.get('st') in EXCLUS or x.get('avoir'):
+        exclus = EXCLUS - {'incomplete'} if x.get('opco') else EXCLUS
+        if x.get('st') in exclus or x.get('avoir'):
             continue
         m = float(x.get('montant') or 0)
-        if m <= 0 or abs(m - 450) < 0.005 or float(x.get('reste') or 0) <= 0:
+        if m <= 0 or abs(m - 450) < 0.005 or (float(x.get('reste') or 0) <= 0 and x.get('st') != 'incomplete'):
             continue
         cand.append(num)
     deja = presentes(cand) if cand else set()
@@ -242,7 +247,7 @@ def main():
             if not p or not p.get('public_file_url'):
                 erreurs.append(f'{num} : PDF introuvable dans Pennylane')
                 continue
-            if p.get('status') in EXCLUS:
+            if p.get('status') in (EXCLUS - {'incomplete'} if x.get('opco') else EXCLUS):
                 continue
             info = lire_pdf(p['public_file_url'], tmp, num)
             dfac = dt.date.fromisoformat(x['date'])
@@ -262,8 +267,18 @@ def main():
             lien = {'url': p['public_file_url'], 'text': num}
 
             if x.get('opco'):
+                base = info.get('echeance_pdf') or info.get('fin') or dfac
+                ech_o = base + dt.timedelta(days=60)
+                origine = ('fin d’échéance' if info.get('echeance_pdf') else
+                           'fin de formation' if info.get('fin') else 'date de facture')
+                retard = ech_o <= AUJ
+                commun = (f'[Ajout du {fr(AUJ)}] Facture Filiz OPCO absente de Monday, créée d’après Pennylane '
+                          f'({x.get("st")}), montant {euros(montant)}, aucun avoir. Échéance OPCO = {origine} + 60 j '
+                          f'= {fr(ech_o)}.')
                 v = {'text_mm5zdcq8': client, 'color_mm5z2xyf': {'label': 'Alternance'},
-                     'color_mm5ztpke': {'label': 'En cours'}, 'color_mm5zj9z0': {'label': 'À régler'},
+                     'color_mm5ztpke': {'label': 'En cours'},
+                     'color_mm5zj9z0': {'label': 'Retard' if retard else 'À régler'},
+                     'date_mm5z35np': {'date': ech_o.isoformat()},
                      'color_mm5ze87v': {'label': 'Actif'}, 'numeric_mm5zh1a4': str(montant),
                      'date_mm5zvtmk': {'date': x['date']}, 'text_mm5zkafe': p['public_file_url'],
                      'text_mm5znk78': commun + ' OPCO : aucune relance automatique.'}
@@ -280,7 +295,8 @@ def main():
                 if appliquer:
                     item = creer(OPCO, GROUPE_OPCO, num, v)
                     televerser(item, 'file_mm5zmyvd', info['pdf'])
-                crees.append(f'{num} ({client}, {euros(reste)}) : OPCO, groupe 1.3.5, sans relance')
+                crees.append(f'{num} ({client}, {euros(montant)}) : OPCO, groupe {NOM_GROUPE_OPCO}, '
+                             f'{"en retard" if retard else "à régler"} (échéance {fr(ech_o)}), sans relance')
                 continue
 
             fiche, mail_ou_raison = trouver_fiche(client)
