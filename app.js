@@ -5139,11 +5139,12 @@ Réponds UNIQUEMENT par un tableau JSON, un objet par nom, dans le même ordre :
 
     // ══════════════════════════════════════════════
     //  PENNYLANE : LECTURE DIRECTE DES TRANSACTIONS BANCAIRES
-    //  Première synchro : tout depuis la date de début. Ensuite : seulement les 10 derniers jours
-    //  (les opérations récentes peuvent encore changer d'état), une fois par jour à l'ouverture.
+    //  Première synchro (ou « Tout relire ») : tout depuis la date de début.
+    //  Ensuite, chaque matin à l'ouverture : seulement les opérations de la veille (et du jour).
+    //  Si la page n'a pas été ouverte depuis plusieurs jours, la lecture repart du jour de la
+    //  dernière synchro, pour ne laisser aucun trou.
     // ══════════════════════════════════════════════
 
-    const PL_OVERLAP_DAYS = 10;
     const PL_PAGE = 100;
     const PL_MAX_PAGES = 600;
 
@@ -5318,9 +5319,10 @@ Réponds UNIQUEMENT par un tableau JSON, un objet par nom, dans le même ordre :
         let start = plSettings.startDate || defaultPlStart();
         const incremental = !o.full && plState.scope === scope && /^\d{4}-\d{2}-\d{2}$/.test(plState.lastSyncEnd || '');
         if (incremental) {
-            const d = parseDate(plState.lastSyncEnd);
-            d.setDate(d.getDate() - PL_OVERLAP_DAYS);
-            const from = isoDay(d);
+            const yesterday = new Date();
+            yesterday.setDate(yesterday.getDate() - 1);
+            const veille = isoDay(yesterday);
+            const from = plState.lastSyncEnd < veille ? plState.lastSyncEnd : veille;
             if (from > start) start = from;
         }
         const hadData = rawData.length > 0;
@@ -5524,7 +5526,7 @@ Réponds UNIQUEMENT par un tableau JSON, un objet par nom, dans le même ordre :
                 const autoCb = el('input');
                 autoCb.type = 'checkbox';
                 autoCb.checked = plSettings.auto;
-                autoLab.append(autoCb, el('span', '', 'Actualiser automatiquement chaque jour, à l\'ouverture de la page'));
+                autoLab.append(autoCb, el('span', '', 'Actualiser automatiquement chaque matin, à l\'ouverture de la page (opérations de la veille)'));
                 host.append(autoLab);
 
                 const row = el('div', 'pl-actions');
@@ -5573,7 +5575,7 @@ Réponds UNIQUEMENT par un tableau JSON, un objet par nom, dans le même ordre :
             sync.disabled = _plBusy;
             sync.addEventListener('click', () => plSync({}));
             const full = el('button', 'btn btn-ghost btn-sm', 'Tout relire');
-            full.title = 'Relit tout l\'historique depuis la date de début';
+            full.title = 'Relit tout l\'historique depuis la date de début (rattrape aussi les opérations anciennes modifiées ou arrivées en retard)';
             full.disabled = _plBusy;
             full.addEventListener('click', () => plSync({ full: true }));
             const edit = el('button', 'btn btn-ghost btn-sm', 'Modifier');
@@ -5586,7 +5588,7 @@ Réponds UNIQUEMENT par un tableau JSON, un objet par nom, dans le même ordre :
             autoCb.type = 'checkbox';
             autoCb.checked = plSettings.auto;
             autoCb.addEventListener('change', async () => { plSettings.auto = autoCb.checked; await savePlSettings(); });
-            autoLab.append(autoCb, el('span', '', 'Actualiser automatiquement chaque jour, à l\'ouverture de la page'));
+            autoLab.append(autoCb, el('span', '', 'Actualiser automatiquement chaque matin, à l\'ouverture de la page (opérations de la veille)'));
             host.append(autoLab);
         });
     }

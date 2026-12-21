@@ -25,7 +25,7 @@ l'environnement et branche ce qui en dépend :
 | Fonction | En local (double-clic) | Dans l'artefact |
 |---|---|---|
 | Transactions | Import de fichier CSV / Excel | **Lecture directe de Pennylane** (connecteur de la personne connectée) + import de fichier |
-| Actualisation | Manuelle | **Automatique une fois par jour**, à l'ouverture de la page (lecture des 10 derniers jours) |
+| Actualisation | Manuelle | **Automatique une fois par jour**, à la première ouverture du jour (lecture des opérations de la veille ; « Tout relire » pour l'historique complet) |
 | IA | Clé API Claude | IA intégrée, sans clé — **classement automatique en masse** avec seuil de confiance |
 | Reconnaissance B2B | Annuaire officiel (recherche-entreprises.api.gouv.fr) | Par l'IA (les sites externes ne sont pas joignables depuis un artefact) |
 | Règles et réglages | IndexedDB du navigateur | IndexedDB + sauvegarde durable privée (suit la personne d'un poste à l'autre) |
