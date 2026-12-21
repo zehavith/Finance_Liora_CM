@@ -510,6 +510,43 @@
     };
 
     // ══════════════════════════════════════════════
+    //  ANNUAIRE DES ENTREPRISES (Registre national des entreprises, connecteur claude.ai)
+    // ══════════════════════════════════════════════
+
+    const REG_SERVER = 'Contract-Factory — Sociétés & SIREN';
+    const REG_UNUSABLE = new Set(['needs_reauth', 'server_not_connected', 'selection_required', 'server_not_found',
+        'not_in_manifest', 'consent_required', 'approval_required', 'blocked_by_policy', 'not_granted',
+        'capability_disabled', 'capability_removed', 'held_export', 'user_changed']);
+    const registry = {
+        // Recherche par dénomination. Résout { total, results: [{ siren, denomination, forme_juridique, actif, … }] }
+        async search(name) {
+            const mcp = await use('mcp');
+            if (!mcp) throw { code: 'capability_disabled', message: 'Connecteurs indisponibles' };
+            const input = { query: String(name).slice(0, 120) };
+            try {
+                return payloadOf(await mcp.callTool(REG_SERVER, 'search_company', input));
+            } catch (e) {
+                if (e && e.retryable === true) {
+                    await sleep(Math.min(Number(e.retryAfterMs) || 1500, 20000) + Math.random() * 600);
+                    return payloadOf(await mcp.callTool(REG_SERVER, 'search_company', input));
+                }
+                throw e;
+            }
+        },
+        // true : le connecteur ne répondra pas davantage (non connecté, non autorisé…) — inutile d'insister
+        unusable(e) { return !!(e && REG_UNUSABLE.has(e.code)); },
+        errorMessage(e) {
+            const code = e && e.code;
+            if (code === 'server_not_connected' || code === 'selection_required' || code === 'server_not_found' || code === 'needs_reauth') {
+                return 'L\'annuaire des entreprises n\'est pas connecté : ajoute le connecteur « ' + REG_SERVER + ' » dans claude.ai (Paramètres → Connecteurs).';
+            }
+            if (code === 'rate_limited' || code === 'server_unavailable') return 'L\'annuaire des entreprises ne répond plus pour l\'instant — relance dans quelques minutes pour continuer.';
+            if (REG_UNUSABLE.has(code)) return 'L\'accès à l\'annuaire des entreprises n\'a pas été autorisé pour cette page.';
+            return 'L\'annuaire des entreprises a renvoyé une erreur' + (e && e.message ? ' : ' + e.message : '.');
+        },
+    };
+
+    // ══════════════════════════════════════════════
     //  IA (Claude intégré à l'artefact — aucune clé API)
     // ══════════════════════════════════════════════
 
@@ -534,7 +571,7 @@
 
     window.LioraPlatform = {
         inArtifact, use, useWithin, kv, confirm: confirmDialog, saveFile, exportPdf, buildPdf, ensureXlsx,
-        pennylane, ai, hot, sleep,
+        pennylane, registry, ai, hot, sleep,
         _pageBreaks: pageBreaks,
     };
 

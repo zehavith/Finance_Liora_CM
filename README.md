@@ -27,7 +27,7 @@ l'environnement et branche ce qui en dépend :
 | Transactions | Import de fichier CSV / Excel | **Lecture directe de Pennylane** (connecteur de la personne connectée) + import de fichier |
 | Actualisation | Manuelle | **Automatique une fois par jour**, à la première ouverture du jour (lecture des opérations de la veille ; « Tout relire » pour l'historique complet) |
 | IA | Clé API Claude | IA intégrée, sans clé — **classement automatique en masse** avec seuil de confiance |
-| Reconnaissance B2B | Annuaire officiel (recherche-entreprises.api.gouv.fr) | Par l'IA (les sites externes ne sont pas joignables depuis un artefact) |
+| Reconnaissance B2B | Annuaire officiel (recherche-entreprises.api.gouv.fr) | Registre national des entreprises via le connecteur « Contract-Factory — Sociétés & SIREN » ; l'IA en secours si le connecteur n'est pas connecté |
 | Règles et réglages | IndexedDB du navigateur | IndexedDB + sauvegarde durable privée (suit la personne d'un poste à l'autre) |
 | Exports | Téléchargement direct, impression PDF | Téléchargements confirmés par la plateforme, PDF généré dans la page |
 
@@ -37,7 +37,8 @@ confirmation intégrés à la page.
 
 Fichiers publiés dans l'artefact : `index.html`, `styles.css`, `app.js`,
 `platform.js`, `vendor/`, `Liora_Logo_Orange_alpha.png`. Capacités déclarées :
-connecteur Pennylane (`get_context`, `list_transactions`, lecture seule), IA,
+connecteur Pennylane (`get_context`, `list_transactions`, lecture seule),
+connecteur Contract-Factory — Sociétés & SIREN (`search_company`), IA,
 téléchargements, base privée par utilisateur.
 
 ## Stack technique

@@ -3620,11 +3620,88 @@
             const key = b2bCacheKey(name);
             if (!seen.has(key)) seen.set(key, name);
         }
-        return [...seen.values()].filter(name => !(b2bCacheKey(name) in b2bRegistryCache));
+        // Dans l'artefact, une reconnaissance faite par l'IA est revérifiée dès que l'annuaire répond
+        return [...seen.values()].filter(name => {
+            const hit = b2bRegistryCache[b2bCacheKey(name)];
+            return !hit || (P.inArtifact && hit.src === 'ia');
+        });
     }
 
+    // ── Annuaire officiel dans l'artefact : Registre national des entreprises, via le connecteur
+    //    « Contract-Factory — Sociétés & SIREN » (outil search_company). Réponse observée :
+    //    { total, results: [{ siren, denomination, forme_juridique, actif, … }] } ; total 0 si rien.
+    const LEGAL_FORM_WORDS = new Set(['SAS', 'SASU', 'SARL', 'EURL', 'SA', 'SNC', 'SCI', 'SCA', 'SCS', 'STE', 'SOCIETE', 'ETS', 'GROUPE']);
+    function registryFormIsCommercial(forme) {
+        const f = normUpper(forme);
+        if (!f || /ENTREPRENEUR INDIVIDUEL|ENTREPRISE INDIVIDUELLE|ASSOCIATION|CIVILE|GROUPEMENT/.test(f)) return false;
+        return /SOCIETE/.test(f) || /^(SAS|SASU|SARL|EURL|SA|SNC|SCA|SCS|SELARL|SELAS)\b/.test(f);
+    }
+    // Choisit la fiche qui correspond au nom cherché (la recherche remonte aussi des fiches
+    // qui ne citent le nom que dans leur activité : elles sont écartées).
+    function pickRegistryMatch(name, results) {
+        const list = (Array.isArray(results) ? results : []).filter(r => r && typeof r.denomination === 'string' && r.denomination.trim());
+        const tokens = normUpper(name).split(' ').filter(t => t.length >= 3 && !LEGAL_FORM_WORDS.has(t));
+        if (tokens.length) {
+            const full = list.filter(r => {
+                const d = ' ' + normUpper(r.denomination) + ' ';
+                return tokens.every(t => d.includes(' ' + t + ' '));
+            });
+            if (full.length) return full.find(r => r.actif !== false) || full[0];
+        }
+        // Sinon : même règle que l'annuaire en version locale, sur la première fiche seulement
+        return list.length && registryNameMatches(name, list[0].denomination) ? list[0] : null;
+    }
+    function registryEntryFrom(name, payload) {
+        if (!payload || !Array.isArray(payload.results)) return null; // réponse illisible : non mise en cache
+        const top = pickRegistryMatch(name, payload.results);
+        if (!top) return { found: false, isCompany: false, src: 'rne' };
+        const nom = String(top.denomination).slice(0, 160);
+        const forme = String(top.forme_juridique || '').slice(0, 120);
+        const siren = /^\d{9}$/.test(String(top.siren || '')) ? String(top.siren) : '';
+        if (!registryFormIsCommercial(forme)) return { found: true, isCompany: false, nom, nature: forme, src: 'rne' };
+        return { found: true, isCompany: true, siren, nom, nature: forme, src: 'rne' };
+    }
+    const REGISTRY_MAX_PER_RUN = 400;
+    // Renvoie { errored, remaining, message } — remaining : noms non traités parce que le connecteur est inutilisable
+    async function queryNamesViaRegistry(names, onProgress) {
+        let errored = false, toolErrors = 0, message = '';
+        const todo = names.slice(0, REGISTRY_MAX_PER_RUN);
+        let remaining = [];
+        for (let i = 0; i < todo.length; i++) {
+            const name = todo[i];
+            if (onProgress) onProgress(i + 1, todo.length);
+            try {
+                const entry = registryEntryFrom(name, await P.registry.search(name));
+                if (entry) b2bRegistryCache[b2bCacheKey(name)] = entry; else errored = true;
+                toolErrors = 0;
+            } catch (e) {
+                if (P.registry.unusable(e)) { remaining = todo.slice(i); message = P.registry.errorMessage(e); break; }
+                errored = true;
+                if ((e && e.code === 'rate_limited') || ++toolErrors >= 3) { message = P.registry.errorMessage(e); break; }
+            }
+            await P.sleep(150);
+        }
+        await saveB2BCache();
+        return { errored, remaining, message };
+    }
+
+    let _b2bViaAi = false; // dernière reconnaissance faite par l'IA (annuaire non connecté)
     async function queryNamesIntoCache(names, onProgress) {
-        if (P.inArtifact) return queryNamesIntoCacheAI(names, onProgress);
+        _b2bViaAi = false;
+        if (P.inArtifact) {
+            const r = await queryNamesViaRegistry(names, onProgress);
+            if (!r.remaining.length) {
+                if (r.message) showSaveToast(r.message, true);
+                return r.errored;
+            }
+            // Connecteur de l'annuaire inutilisable : l'IA prend le relais pour les noms jamais analysés
+            const forAi = r.remaining.filter(name => !(b2bCacheKey(name) in b2bRegistryCache));
+            if (!aiAvailable() || !forAi.length) { showSaveToast(r.message, true); return true; }
+            _b2bViaAi = true;
+            showSaveToast(r.message + ' L\'IA prend le relais.', true);
+            await P.sleep(1200);
+            return (await queryNamesIntoCacheAI(forAi, onProgress)) || r.errored;
+        }
         let done = 0, errored = false;
         for (const name of names) {
             if (onProgress) onProgress(++done, names.length);
@@ -3650,7 +3727,7 @@
         const parts = [];
         if (addB2B > 0) parts.push(addB2B + ' en B2B');
         if (addPerso > 0) parts.push(addPerso + ' en financement personnel');
-        const msg = parts.length ? (P.inArtifact ? 'Reconnaissance IA : ' : 'Reclassé via l\'annuaire : ') + parts.join(' et ') : 'Aucune nouvelle reconnaissance';
+        const msg = parts.length ? (_b2bViaAi ? 'Reconnu par l\'IA (annuaire non connecté) : ' : 'Reclassé via l\'annuaire : ') + parts.join(' et ') : 'Aucune nouvelle reconnaissance';
         showSaveToast(msg + (errored ? ' (certaines requêtes ont échoué)' : ''), errored);
     }
 
@@ -3661,7 +3738,7 @@
         if (btn) btn.disabled = true;
         let errored = false;
         try {
-            errored = await queryNamesIntoCache(toQuery, (d, t) => { if (btn) btn.textContent = (P.inArtifact ? 'Analyse… ' : 'Annuaire… ') + d + '/' + t; });
+            errored = await queryNamesIntoCache(toQuery, (d, t) => { if (btn) btn.textContent = 'Annuaire… ' + d + '/' + t; });
         } finally {
             if (btn) { btn.disabled = false; btn.textContent = origLabel; }
         }
@@ -3674,7 +3751,7 @@
     // Détection AUTOMATIQUE à l'import (option) : B2B UNIQUEMENT — n'active pas le personnel.
     async function autoDetectB2BOnImport() {
         const toQuery = collectRegistryCandidates();
-        if (toQuery.length) showSaveToast(P.inArtifact ? 'Reconnaissance B2B en cours…' : 'Reconnaissance B2B (annuaire) en cours…', false);
+        if (toQuery.length) showSaveToast('Reconnaissance B2B (annuaire) en cours…', false);
         const errored = await queryNamesIntoCache(toQuery, null);
         await finalizeRegistry(errored);
     }
@@ -5396,7 +5473,7 @@ Réponds UNIQUEMENT par un tableau JSON, un objet par nom, dans le même ordre :
         }
     }
 
-    function aiOrRegistryAvailable() { return P.inArtifact ? aiAvailable() : true; }
+    function aiOrRegistryAvailable() { return P.inArtifact ? (_plOk === true || aiAvailable()) : true; }
 
     // Synchro automatique : une fois par jour, à l'ouverture puis tant que la page reste ouverte
     function plAutoCheck() {
@@ -5604,8 +5681,7 @@ Réponds UNIQUEMENT par un tableau JSON, un objet par nom, dans le même ordre :
         if (P.inArtifact) {
             const b2b = document.getElementById('dq-b2b-autres');
             if (b2b) {
-                b2b.textContent = 'Reconnaître les entreprises (IA)';
-                b2b.title = 'Classe les encaissements inconnus : société reconnue → B2B ; particulier → Financement personnel. Dans l\'artefact, la reconnaissance est faite par l\'IA (l\'annuaire officiel n\'y est pas joignable).';
+                b2b.title = 'Classe les encaissements inconnus via le Registre national des entreprises (connecteur « Contract-Factory — Sociétés & SIREN ») : société immatriculée → B2B ; aucune entité trouvée → Financement personnel. Si le connecteur n\'est pas connecté, l\'IA prend le relais.';
             }
         }
         const navSync = document.getElementById('btn-pl-sync');
