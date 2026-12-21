@@ -22,6 +22,7 @@
     const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
     const etat = {
         lignes: [],          // factures Filiz du relevé Pennylane
+        avoirsSeulsLignes: [], nbAvoirs: 0,
         releve: null,        // date du relevé
         vue: 'absentes',
         type: 'tous',
@@ -47,7 +48,7 @@
         return 'a-payer';          // late, upcoming, partially_paid, incomplete
     }
     const LIB_FAMILLE = { payee: 'Payée', 'a-payer': 'À payer', annulee: 'Annulée', archivee: 'Archivée', 'non-emise': 'Brouillon' };
-    const ETATS_PL = { paid: 'Payée', late: 'En retard', upcoming: 'À échoir', partially_paid: 'Partiellement payée', cancelled: 'Annulée', archived: 'Archivée', incomplete: 'Incomplète', draft: 'Brouillon' };
+    const ETATS_PL = { avoir: 'Avoir', paid: 'Payée', late: 'En retard', upcoming: 'À échoir', partially_paid: 'Partiellement payée', cancelled: 'Annulée', archived: 'Archivée', incomplete: 'Incomplète', draft: 'Brouillon' };
 
     const ajouterJours = (iso, n) => { if (!iso) return null; const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
@@ -99,11 +100,22 @@
             });
             // À suivre dans Monday : ce qui reste à payer. Les payées anciennes n'y sont pas toutes, c'est normal.
             r.absente = l.famille === 'a-payer' && !m;
+            // Comme au contrôle Sellsy : toute facture émise, payée ou non, que Monday ne connaît pas.
+            r.absenteToutes = !m && (l.famille === 'payee' || l.famille === 'a-payer');
+            r.justif = r.absenteToutes ? motifJustifie(l) : null;
             r.ecartPlPayee = !!m && l.famille === 'payee' && !r.mondayPayee;
             r.ecartMondayPayee = !!m && r.mondayPayee && l.famille === 'a-payer';
             r.ecartAnnulee = !!m && !r.mondayPayee && (l.famille === 'annulee' || l.famille === 'archivee');
             return r;
         });
+    }
+    // Mêmes justifications qu'au contrôle Sellsy : montant ou reste dû nul ou
+    // symbolique, frais d'alternance de 450 € (non suivis dans Monday).
+    function motifJustifie(l) {
+        if (l.montant != null && Math.abs(l.montant) <= 1) return 'montant nul ou symbolique';
+        if (Math.abs((l.montant || 0) - 450) < 0.01) return 'frais d’alternance de 450 € — non suivis dans Monday';
+        if (l.famille === 'a-payer' && l.reste != null && l.reste <= 1) return 'reste dû nul ou symbolique';
+        return null;
     }
     function estPayeeMonday(f) {
         return !!(f.paye || f.role === 'payees' || /^\s*0\.1\b/.test(String(f.board || '')));
@@ -126,6 +138,14 @@
             aide: 'Annulées ou archivées dans Pennylane, mais encore dans un tableau des non payées de Monday.' },
         retard: { lib: 'En retard', f: r => r.enRetard,
             aide: 'À payer et en retard : entreprise = date de facture + 30 jours ; OPCO = échéance Pennylane.' },
+        absPayee: { lib: 'Absentes — Payée', f: r => r.absenteToutes && !r.justif && r.famille === 'payee',
+            aide: 'Factures Filiz payées dans Pennylane que Monday ne connaît pas. Rien à encaisser : seulement un trou dans le suivi.' },
+        absImpayee: { lib: 'Absentes — Impayée', f: r => r.absenteToutes && !r.justif && r.famille === 'a-payer',
+            aide: 'Factures Filiz encore à payer dans Pennylane que Monday ne connaît pas, hors absences justifiées : personne ne les relance.' },
+        absJustif: { lib: 'Absentes — Justifié', f: r => r.absenteToutes && !!r.justif,
+            aide: 'Absentes de Monday pour une raison connue : montant ou reste dû nul ou symbolique, frais d’alternance de 450 €.' },
+        avoirsSeuls: { lib: 'Avoirs — non rapprochés', f: r => r.avoirSeul, avoirs: true,
+            aide: 'Avoirs Filiz (AV-FILIZ-…) qu’aucune facture Filiz ne vient compléter : ni le numéro cité, ni le même client au même montant.' },
         toutes: { lib: 'Toutes', f: () => true, aide: 'Toutes les factures Filiz relues dans Pennylane depuis le 1er janvier 2024.' },
     };
 
@@ -157,6 +177,9 @@
         const ret = T.filter(r => r.enRetard);
         const av = T.filter(r => r.famille === 'annulee');
         const pp = T.filter(r => r.ecartPlPayee), mp = T.filter(r => r.ecartMondayPayee), an = T.filter(r => r.ecartAnnulee);
+        const absT = T.filter(r => r.absenteToutes);
+        const aP = T.filter(VUES.absPayee.f), aI = T.filter(VUES.absImpayee.f), aJ = T.filter(VUES.absJustif.f);
+        const avS = etat.avoirsSeulsLignes.filter(r => etat.type === 'tous' || r.typeClient === etat.type);
         const opco = T.filter(r => r.type === 'OPCO').length, ent = T.filter(r => r.type === 'Entreprise').length;
         const couv = ap.length ? (ap.length - abs.length) / ap.length * 100 : null;
 
@@ -174,7 +197,23 @@
             tuile({ couleur: U.couleurs.accent, valeur: U.nombre(an.length), label: 'Annulées encore suivies',
                 detail: U.euros(somme(an, 'montant')) + ' facturés', sub: 'annulées ou archivées dans Pennylane', vue: 'annulees' }),
         ].join('');
-        $$('#filiz-kpi [data-filiz-vue]').forEach(el => el.addEventListener('click', () => { etat.vue = el.dataset.filizVue; etat.page = 1; rendre(); }));
+        // Les quatre vignettes du contrôle Sellsy, appliquées à Filiz.
+        const pc = n => U.pourcent(absT.length ? n / absT.length * 100 : null, 0) + ' des absentes';
+        const motifs = new Map(); aJ.forEach(r => motifs.set(r.justif, (motifs.get(r.justif) || 0) + 1));
+        const zAbs = $('#filiz-absentes');
+        if (zAbs) {
+            zAbs.innerHTML = [
+                tuile({ couleur: U.couleurs.paye, valeur: U.nombre(aP.length), label: 'Absentes — Payée',
+                    detail: U.euros(somme(aP, 'montant')) + ' facturés', sub: pc(aP.length), vue: 'absPayee' }),
+                tuile({ couleur: U.couleurs.retard, valeur: U.nombre(aI.length), label: 'Absentes — Impayée',
+                    detail: U.euros(somme(aI, 'montant')) + ' facturés', sub: pc(aI.length) + ' · ' + U.euros(somme(aI, 'reste')) + ' à encaisser', vue: 'absImpayee' }),
+                tuile({ couleur: U.couleurs.inconnu, valeur: U.nombre(aJ.length), label: 'Absentes — Justifié',
+                    detail: U.euros(somme(aJ, 'montant')) + ' facturés', sub: pc(aJ.length) + (motifs.size ? ' · ' + [...motifs].map(([m, n]) => U.nombre(n) + ' ' + m).join(' · ') : ''), vue: 'absJustif' }),
+                tuile({ couleur: U.couleurs.payeRetard, valeur: U.nombre(avS.length), label: 'Avoirs — non rapprochés',
+                    detail: U.euros(Math.abs(somme(avS, 'montant'))) + ' d’avoirs', sub: `${U.pourcent(etat.nbAvoirs ? avS.length / etat.nbAvoirs * 100 : null, 0)} des ${U.nombre(etat.nbAvoirs)} avoirs Filiz · aucune facture d’origine trouvée`, vue: 'avoirsSeuls' }),
+            ].join('');
+        }
+        $$('#filiz-kpi [data-filiz-vue], #filiz-absentes [data-filiz-vue]').forEach(el => el.addEventListener('click', () => { etat.vue = el.dataset.filizVue; etat.page = 1; rendre(); }));
 
         // Répartition par statut Pennylane et présence dans Monday
         let h = '<table class="data-table"><thead><tr><th>Statut Pennylane</th><th class="ta-r">Factures</th><th class="ta-r">Dans Monday</th><th class="ta-r">Absentes</th><th class="ta-r">Montant</th><th class="ta-r">Reste dû</th></tr></thead><tbody>';
@@ -194,7 +233,7 @@
         $$('#seg-filiz-vue .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.vue === etat.vue));
         $$('#seg-filiz-type .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.type === etat.type));
         const V = VUES[etat.vue] || VUES.absentes;
-        const lot = trier(T.filter(V.f));
+        const lot = trier(V.avoirs ? avS : T.filter(V.f));
         etat.lot = lot;
         $('#filiz-titre-table').textContent = V.lib + ' — ' + U.nombre(lot.length) + ' factures · ' + U.euros(somme(lot, 'montant'));
         $('#filiz-aide-table').textContent = V.aide;
@@ -263,6 +302,16 @@
                 etat.lignes = lireReleve(j);
                 etat.releve = j.releve;
                 etat.avoirsSeuls = Object.values(j.avoirs || {}).filter(a => !a.facture).length;
+                etat.nbAvoirs = Object.keys(j.avoirs || {}).length;
+                // OPCO ou entreprise : d'après les factures Filiz du même client.
+                const clientsOpco = new Set(Object.values(j.factures || {}).filter(x => x.opco).map(x => cle(x.client)));
+                // Un avoir seul se lit comme une ligne de la table : numéro, client, date, montant.
+                etat.avoirsSeulsLignes = Object.entries(j.avoirs || {}).filter(([, a]) => !a.facture).map(([n, a]) => ({
+                    numero: n, cle: cle(n), type: 'Avoir', typeClient: clientsOpco.has(cle(a.client)) ? 'OPCO' : 'Entreprise',
+                    payeur: a.client || '', dateFacture: a.date || null, limite: null,
+                    montant: a.montant == null ? null : +a.montant, reste: null, statut: 'avoir', famille: 'avoir',
+                    avoir: n, lien: null, monday: 'avoir sans facture Filiz', mondayPayee: null, avoirSeul: true,
+                }));
             } catch (e) {
                 etat.erreur = 'Le relevé Pennylane des factures Filiz n’est pas disponible (' + (e && e.message || e) + ').';
                 etat.charge = false;
