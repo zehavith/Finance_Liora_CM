@@ -1097,8 +1097,9 @@
             });
         } else {
             const reader = new FileReader();
-            reader.onload = (e) => {
+            reader.onload = async (e) => {
                 try {
+                    await P.ensureXlsx();
                     const workbook = XLSX.read(e.target.result, { type: 'array' });
                     const sheet = workbook.Sheets[workbook.SheetNames[0]];
                     const json = XLSX.utils.sheet_to_json(sheet, { defval: '' });
@@ -2730,6 +2731,7 @@
                 Titulaire: r.titulaire || '',
                 'Justifié': r.justifie || '',
             }));
+            await P.ensureXlsx();
             const wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Transactions');
 

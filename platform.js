@@ -348,6 +348,15 @@
         return _scripts[src];
     }
 
+    // SheetJS (lecture / écriture Excel), chargé à la première utilisation : copie locale hors-ligne,
+    // CDN dans l'artefact (le fichier contient des octets de contrôle que la publication refuse).
+    function ensureXlsx() {
+        if (window.XLSX) return Promise.resolve();
+        return loadScript(inArtifact
+            ? 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
+            : 'vendor/xlsx.full.min.js');
+    }
+
     // Découpe la capture aux frontières de blocs pour éviter de trancher un graphique.
     function pageBreaks(blockBottoms, totalH, pageH) {
         const cuts = [];
@@ -524,7 +533,7 @@
     const hot = (window.claude && window.claude.hot) || null;
 
     window.LioraPlatform = {
-        inArtifact, use, useWithin, kv, confirm: confirmDialog, saveFile, exportPdf, buildPdf,
+        inArtifact, use, useWithin, kv, confirm: confirmDialog, saveFile, exportPdf, buildPdf, ensureXlsx,
         pennylane, ai, hot, sleep,
         _pageBreaks: pageBreaks,
     };
