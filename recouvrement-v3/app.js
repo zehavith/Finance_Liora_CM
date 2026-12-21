@@ -412,6 +412,7 @@
         setInterval(majIndicateurActualisation, 60000);
 
         await chargerDonneesDuJour();
+        await chargerSellsyPublie();
     }
 
     /**
@@ -10750,6 +10751,42 @@
      * La fusion ne remplace jamais : le premier fichier qui renseigne un champ
      * le garde, les suivants ne comblent que les vides.
      */
+    /**
+     * LE RELEVÉ SELLSY DU MATIN, DÉPOSÉ À CÔTÉ DE LA PAGE.
+     *
+     * Chaque matin, la relève lit toute la facturation Sellsy par son API et
+     * dépose donnees/sellsy.json. Il entre par la même porte qu'un export
+     * déposé à la main, et seulement s'il est plus récent que le dernier
+     * import : un export déposé après la relève garde la main jusqu'à la
+     * suivante. Les factures Zoho (« FA-… ») d'un import précédent sont
+     * gardées : le relevé Sellsy ne les porte pas.
+     */
+    async function chargerSellsyPublie() {
+        let pub;
+        try {
+            const r = await fetch('donnees/sellsy.json', { cache: 'no-store' });
+            if (!r.ok) return;
+            pub = await r.json();
+        } catch { return; }
+        if (!pub || !Array.isArray(pub.rows) || !pub.rows.length || !pub.releve) return;
+        const avant = state.sellsy;
+        if (avant && avant.date && new Date(avant.date) >= new Date(pub.releve)) return;
+        const zoho = ((avant && avant.lignes) || []).filter(l => /zoho/i.test(l.source || ''));
+        const jour = new Date(pub.releve).toLocaleDateString('fr-FR');
+        await importerSellsy([{ name: 'Sellsy (relevé du ' + jour + ')', rows: pub.rows }]);
+        if (zoho.length && state.sellsy && state.sellsy !== avant) {
+            const vues = new Set(state.sellsy.lignes.map(l => l.cle));
+            const gardees = zoho.filter(l => !vues.has(l.cle));
+            if (gardees.length) {
+                state.sellsy.lignes.push(...gardees);
+                state.sellsy.fichiers = [...(state.sellsy.fichiers || []),
+                    'Zoho : ' + U.nombre(gardees.length) + ' factures gardées de l’import précédent'];
+                await sauverSellsy();
+                recalculer({ conserverPeriode: true });
+            }
+        }
+    }
+
     async function importerSellsy(files) {
         const liste = Array.isArray(files) ? files : [files];
         if (!liste.length) return;
