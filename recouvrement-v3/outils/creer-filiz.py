@@ -17,7 +17,10 @@ Règles (validées par le service recouvrement) :
   tableau 1.9, PDF joint, puis envoi initial « Programmé » et pré-relances J-20 / J-5 / J
   (seulement les dates encore à venir).
   Fiche absente, ambiguë ou sans e-mail : « Bloquer les relances » + commentaire, aucun envoi.
-- OPCO (y compris « incomplète » dans Pennylane) : ligne dans « 1.3. Entreprise - OPCO », groupe 1.3.5,
+- Rattrapage : une facture Filiz du Tampon (1.0.1) à régler, non bloquée, reliée à une fiche avec
+  e-mail, sans envoi initial (par exemple débloquée après coup) reçoit l'envoi initial et ses
+  dates de pré-relance ; déjà échue, elle est seulement signalée.
+- OPCO (y compris « incomplète » dans Pennylane) : ligne dans « 1.3. Entreprise - OPCO », groupe 1.3.2 (en recouvrement),
   sans relance ; échéance = fin d'échéance + 60 j, sinon fin de formation + 60 j.
 
 Jetons lus dans l'environnement : MONDAY_TOKEN, PENNYLANE_TOKEN (jamais affichés).
@@ -40,7 +43,7 @@ PL = 'https://app.pennylane.com/api/external/v2'
 TABLEAUX = [1842356810, 1818713092, 1817877566, 1840539926, 5099882263,
             1909949610, 1912012437, 1912012068, 1912012597]
 TAMPON, OPCO, FICHES = 1818713092, 5099882263, 1780012587
-GROUPE_TAMPON, GROUPE_OPCO, NOM_GROUPE_OPCO = 'topics', 'group_mm5g9b48', '1.3.5'
+GROUPE_TAMPON, GROUPE_OPCO, NOM_GROUPE_OPCO = 'topics', 'group_mm5zhgjw', '1.3.2'
 EXCLUS = {'paid', 'cancelled', 'archived', 'draft', 'incomplete'}
 AUJ = dt.date.today()
 
@@ -210,6 +213,68 @@ def modifier(board, item, valeurs):
            % (board, item, gql(json.dumps(valeurs, ensure_ascii=False))))
 
 
+def programmer_relances(ech):
+    """Statuts « Programmée » + dates des pré-relances encore à venir (J-20, J-5, J)."""
+    relances, noms = {}, []
+    for statut, date, ecart, libelle in (('statut_1_mkn45xj6', 'date_mkn4r6aj', 20, 'J-20'),
+                                          ('statut_1_mkn4tedn', 'date_mkn4csq4', 5, 'J-5'),
+                                          ('statut_1_mkn4vsdx', 'date_mkn414k5', 0, 'J')):
+        jour = ech - dt.timedelta(days=ecart)
+        if jour > AUJ:
+            relances[statut] = {'label': 'Programmée'}
+            relances[date] = {'date': jour.isoformat()}
+            noms.append(f'{libelle} ({jour.strftime("%d/%m")})')
+    return relances, noms
+
+
+def rattraper(appliquer):
+    """Factures Filiz du Tampon (1.0.1) à régler, non bloquées, reliées à une fiche avec e-mail,
+    dont l'envoi initial n'a jamais été lancé : on lance l'envoi et on pose les dates de pré-relance.
+    Celles déjà échues ne sont que signalées."""
+    cols = ['statut_mkm8c2h0', 'color_mkpmsexk', 'statut_1_mkn8krc2', 'lookup_mknhegga',
+            'dup__of_date_d__ch_ance_mkn3fzxy', 'date_d__ch_ance_mkm8ztv9', 'client_mkm8m2yt',
+            'montant_d_____ttc_mkm8k6qz', 'texte_mkn4z6t6']
+    faits, echus, curseur = [], [], None
+    while True:
+        page = ('items_page(limit:200,query_params:{rules:[{column_id:"name",compare_value:["FCT-FILIZ"],'
+                'operator:contains_text}]})' if not curseur else None)
+        if curseur:
+            d = monday('{next_items_page(limit:200,cursor:%s){cursor items{id name group{id} column_values(ids:%s)'
+                       '{id text ... on MirrorValue{display_value}}}}}' % (gql(curseur), gql(cols)))
+            bloc = d['next_items_page']
+        else:
+            d = monday('{boards(ids:%d){%s{cursor items{id name group{id} column_values(ids:%s)'
+                       '{id text ... on MirrorValue{display_value}}}}}}' % (TAMPON, page, gql(cols)))
+            bloc = d['boards'][0]['items_page']
+        for it in bloc['items']:
+            if it['group']['id'] != GROUPE_TAMPON:
+                continue
+            c = {x['id']: (x.get('display_value') or x.get('text') or '').strip() for x in it['column_values']}
+            if (c['statut_mkm8c2h0'] != 'À régler' or c['color_mkpmsexk'] or c['statut_1_mkn8krc2']
+                    or '@' not in c['lookup_mknhegga']):
+                continue
+            e = c['dup__of_date_d__ch_ance_mkn3fzxy'] or c['date_d__ch_ance_mkm8ztv9']
+            if not e:
+                continue
+            ech = dt.date.fromisoformat(e)
+            libelle = f"{it['name']} ({c['client_mkm8m2yt']}, {euros(float(c['montant_d_____ttc_mkm8k6qz'] or 0))})"
+            if ech <= AUJ:
+                echus.append(f'{libelle} : jamais envoyée, échue le {fr(ech)}, à passer en recouvrement')
+                continue
+            relances, noms = programmer_relances(ech)
+            relances['statut_1_mkn8krc2'] = {'label': 'Programmé'}
+            relances['texte_mkn4z6t6'] = (c['texte_mkn4z6t6'] + f' — [{fr(AUJ)}] Envoi initial jamais lancé : lancé, '
+                                          + ('pré-relances ' + ', '.join(noms) if noms else 'pré-relances déjà passées')
+                                          + ' programmées.').lstrip(' —')
+            if appliquer:
+                modifier(TAMPON, it['id'], relances)
+            faits.append(f'{libelle} : envoi initial lancé' + (', pré-relances ' + ', '.join(noms) if noms else ''))
+        curseur = bloc.get('cursor')
+        if not curseur:
+            break
+    return faits, echus
+
+
 def main():
     args = sys.argv[1:]
     if not args:
@@ -279,6 +344,7 @@ def main():
                      'color_mm5ztpke': {'label': 'En cours'},
                      'color_mm5zj9z0': {'label': 'Retard' if retard else 'À régler'},
                      'date_mm5z35np': {'date': ech_o.isoformat()},
+                     'date_mm5z3287': {'date': AUJ.isoformat()},
                      'color_mm5ze87v': {'label': 'Actif'}, 'numeric_mm5zh1a4': str(montant),
                      'date_mm5zvtmk': {'date': x['date']}, 'text_mm5zkafe': p['public_file_url'],
                      'text_mm5znk78': commun + ' OPCO : aucune relance automatique.'}
@@ -321,16 +387,7 @@ def main():
             if info.get('fin'):
                 v['fin_de_service_mkm89gv'] = v['date_mm4837me'] = {'date': info['fin'].isoformat()}
 
-            relances = {}
-            noms = []
-            for statut, date, ecart, libelle in (('statut_1_mkn45xj6', 'date_mkn4r6aj', 20, 'J-20'),
-                                                  ('statut_1_mkn4tedn', 'date_mkn4csq4', 5, 'J-5'),
-                                                  ('statut_1_mkn4vsdx', 'date_mkn414k5', 0, 'J')):
-                jour = ech - dt.timedelta(days=ecart)
-                if jour > AUJ:
-                    relances[statut] = {'label': 'Programmée'}
-                    relances[date] = {'date': jour.isoformat()}
-                    noms.append(f'{libelle} ({jour.strftime("%d/%m")})')
+            relances, noms = programmer_relances(ech)
 
             if fiche:
                 v['connecter_les_tableaux_mkn3p1k4'] = {'item_ids': [int(fiche)]}
@@ -354,11 +411,19 @@ def main():
         except Exception as e:  # une facture en échec n'arrête pas les autres
             erreurs.append(f'{num} : {type(e).__name__} {str(e)[:160]}')
 
+    try:
+        rattrapees, jamais_envoyees = rattraper(appliquer) if not seul else ([], [])
+    except Exception as e:
+        rattrapees, jamais_envoyees = [], []
+        erreurs.append(f'rattrapage : {type(e).__name__} {str(e)[:160]}')
+
     mode = 'Créées' if appliquer else 'À créer (simulation)'
     print(f'{len(cand)} facture(s) Filiz à payer absentes de Monday.')
     for titre, liste in ((mode, crees), ('Créées avec relances bloquées' if appliquer else
                          'À créer avec relances bloquées (simulation)', bloquees),
-                         ('Échues, non créées', echues), ('Erreurs', erreurs)):
+                         ('Échues, non créées', echues),
+                         ('Envoi initial rattrapé' if appliquer else 'Envoi initial à rattraper (simulation)', rattrapees),
+                         ('Jamais envoyées et déjà échues', jamais_envoyees), ('Erreurs', erreurs)):
         if liste:
             print(f'\n{titre} ({len(liste)}) :')
             for l in liste:
