@@ -24,7 +24,8 @@
     const STORAGE_AI_KEY = 'liora_ai_settings';
     const STORAGE_AI_SEEN_KEY = 'liora_ai_seen';      // propositions IA sous le seuil (ce navigateur)
     const AI_BATCH = 30;
-    let plSettings = { companyId: null, companyName: '', accountIds: null, startDate: '', auto: true };
+    let plSettings = { companyId: null, companyName: '', accountIds: null, startDate: '', auto: true, balanceAuto: true, balanceDay: '' };
+    let _balanceError = '';
     let plState = {};
     let aiSettings = { threshold: 85, afterSync: true };
     let aiSeen = {};
@@ -2316,6 +2317,49 @@
     async function loadCashBalance() {
         try { cashBalance = Number(await idbGet('liora_cash_balance')) || 0; } catch { cashBalance = 0; }
     }
+    // Trésorerie reprise de Pennylane : solde comptable des comptes de banque (512) à la date du jour.
+    // Une saisie manuelle dans la case arrête la reprise automatique jusqu'à ce qu'on la relance.
+    function balanceFromPennylane() { return P.inArtifact && !!plSettings.companyId; }
+    async function plRefreshBalance() {
+        if (!balanceFromPennylane() || plSettings.balanceAuto === false) return false;
+        const today = isoDay(new Date());
+        try {
+            let sum = 0, seen = 0, page = 1;
+            while (page <= 5) {
+                const res = await P.pennylane.accounts({ company_id: plSettings.companyId, number_prefix: '512', period_end: today, page });
+                const list = res && Array.isArray(res.accounts) ? res.accounts : null;
+                if (!list) throw { code: 'tool_error', message: 'réponse inattendue de Pennylane' };
+                list.forEach(a => {
+                    const v = Number(a && a.total_balance);
+                    if (a && String(a.number || '').startsWith('512') && Number.isFinite(v)) { sum += v; seen++; }
+                });
+                if (list.length < 100) break;
+                page++;
+            }
+            if (!seen) throw { code: 'tool_error', message: 'aucun compte de banque (512) trouvé' };
+            cashBalance = Math.round(sum);
+            plSettings.balanceDay = today;
+            _balanceError = '';
+            try { await idbSet('liora_cash_balance', cashBalance); } catch { /* ignore */ }
+            await savePlSettings();
+            return true;
+        } catch (e) {
+            _balanceError = P.pennylane.errorMessage(e).replace(/^Synchronisation Pennylane impossible/, 'Lecture du solde impossible');
+            return false;
+        }
+    }
+    function runwaySourceHtml() {
+        if (!balanceFromPennylane()) return '';
+        if (plSettings.balanceAuto === false) {
+            return `<span class="runway-src">Saisie manuelle.</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="runway-auto">Reprendre le solde Pennylane</button>`;
+        }
+        const err = _balanceError ? `<span class="runway-src runway-src-warn">${escapeHtml(_balanceError)}</span>` : '';
+        const src = plSettings.balanceDay
+            ? `<span class="runway-src">Solde comptable Pennylane des comptes de banque (512) au ${fmtDay(plSettings.balanceDay)}. À rapprocher de tes relevés.</span>`
+            : `<span class="runway-src">Sera repris de Pennylane (comptes de banque 512) à la prochaine synchronisation.</span>`;
+        return src + err;
+    }
     function renderRunway() {
         const el = document.getElementById('runway-body');
         if (!el) return;
@@ -2353,7 +2397,8 @@
             <div class="runway-grid">
                 <div class="runway-input-group">
                     <label for="runway-balance">Trésorerie actuelle (€)</label>
-                    <input type="number" id="runway-balance" class="sim-input" value="${cashBalance}" step="1000">
+                    <input type="number" id="runway-balance" class="sim-input" value="${cashBalance}" step="any">
+                    ${runwaySourceHtml()}
                 </div>
                 <div class="runway-metric ${avgNet >= 0 ? 'runway-ok' : 'runway-danger'}">
                     <span class="runway-label">Flux net moyen</span>
@@ -2366,6 +2411,16 @@
         if (inp) inp.addEventListener('change', async () => {
             cashBalance = Number(inp.value) || 0;
             try { await idbSet('liora_cash_balance', cashBalance); } catch { /* ignore */ }
+            if (balanceFromPennylane() && plSettings.balanceAuto !== false) { plSettings.balanceAuto = false; await savePlSettings(); }
+            renderRunway();
+        });
+        const autoBtn = document.getElementById('runway-auto');
+        if (autoBtn) autoBtn.addEventListener('click', async () => {
+            autoBtn.disabled = true;
+            autoBtn.textContent = 'Lecture de Pennylane…';
+            plSettings.balanceAuto = true;
+            await savePlSettings();
+            await plRefreshBalance();
             renderRunway();
         });
     }
@@ -5324,6 +5379,8 @@ Réponds UNIQUEMENT par un tableau JSON, un objet par nom, dans le même ordre :
                     accountIds: Array.isArray(v.accountIds) ? v.accountIds.map(Number).filter(Boolean) : null,
                     startDate: /^\d{4}-\d{2}-\d{2}$/.test(v.startDate || '') ? v.startDate : defaultPlStart(),
                     auto: v.auto !== false,
+                    balanceAuto: v.balanceAuto !== false,
+                    balanceDay: /^\d{4}-\d{2}-\d{2}$/.test(v.balanceDay || '') ? v.balanceDay : '',
                 };
             }
         } catch { /* ignore */ }
@@ -5526,6 +5583,8 @@ Réponds UNIQUEMENT par un tableau JSON, un objet par nom, dans le même ordre :
             });
             if (_plSetupAccountNames) { plState.accountNames = _plSetupAccountNames; _plSetupAccountNames = null; }
             await savePlState();
+            setPlStatus('Lecture du solde de trésorerie…', 'busy');
+            await plRefreshBalance();
             _plBusy = false;
             plDot('ok');
             const bits = [];
@@ -5706,6 +5765,8 @@ Réponds UNIQUEMENT par un tableau JSON, un objet par nom, dans le même ordre :
                         accountIds: all ? null : ids,
                         startDate: /^\d{4}-\d{2}-\d{2}$/.test(date.value) ? date.value : defaultPlStart(),
                         auto: autoCb.checked,
+                        balanceAuto: plSettings.balanceAuto !== false,
+                        balanceDay: _plSetup.companyId === plSettings.companyId ? (plSettings.balanceDay || '') : '',
                     };
                     _plSetupAccountNames = all ? null : _plSetup.accounts.filter(a => ids.includes(a.id)).map(a => a.name);
                     if (all) plState.accountNames = undefined;

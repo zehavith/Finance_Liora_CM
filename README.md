@@ -44,7 +44,7 @@ confirmation intégrés à la page.
 
 Fichiers publiés dans l'artefact : `index.html`, `styles.css`, `app.js`,
 `platform.js`, `vendor/`, `Liora_Logo_Orange_alpha.png`. Capacités déclarées :
-connecteur Pennylane (`get_context`, `list_transactions`, lecture seule),
+connecteur Pennylane (`get_context`, `list_transactions`, `list_accounts`, lecture seule),
 connecteur Contract-Factory — Sociétés & SIREN (`search_company`), IA,
 téléchargements, base privée par utilisateur.
 

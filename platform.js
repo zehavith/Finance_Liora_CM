@@ -506,6 +506,8 @@
         // Sans companyId : sociétés accessibles. Avec : société, exercices, comptes bancaires.
         context(companyId) { return plCall('get_context', companyId ? { company_id: companyId } : {}); },
         transactions(input) { return plCall('list_transactions', input); },
+        // Comptes du plan comptable avec leur solde à une date (total_balance)
+        accounts(input) { return plCall('list_accounts', input); },
         errorMessage: plErrorMessage,
     };
 

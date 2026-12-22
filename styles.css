@@ -1563,6 +1563,9 @@ body::before {
 .runway-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; align-items: stretch; }
 .runway-input-group { display: flex; flex-direction: column; gap: 0.4rem; justify-content: center; }
 .runway-input-group label { font-size: 0.82rem; color: var(--text-secondary); }
+.runway-src { font-size: 0.75rem; line-height: 1.4; color: var(--text-secondary); }
+.runway-src-warn { color: var(--amber); }
+.runway-input-group .btn { align-self: flex-start; }
 .runway-metric {
     padding: 1rem 1.2rem; border-radius: var(--radius-lg); background: var(--bg-input);
     border-left: 4px solid var(--border-color); display: flex; flex-direction: column; gap: 0.25rem;
