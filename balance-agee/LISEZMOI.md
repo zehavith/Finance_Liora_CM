@@ -60,6 +60,7 @@ noms et des adresses de vos clients. Avant de lancer la construction :
 | `depot-sellsy/sellsy.csv` | export Sellsy, toutes les factures |
 | `depot-sellsy/avoirs.csv` | export Sellsy, les avoirs |
 | `depot-ech/echeances.xlsx` | les dossiers d'alternance Filiz, onglet « Échéances » |
+| `depot-zoho/*.xlsx`, `*.csv` | les exports de factures Zoho — facultatif, voir plus bas |
 | `Reference-septembre.xlsx` | votre arrêté de septembre : il sert de référence en cas de désaccord, et porte les onglets « BdD Zoho - Toutes les factures », « BdD Zoho -Avoir Zoho » et « BdD Filiz - Facture Alternance » |
 | `complements.json` | vos décisions de classement, voir ci-dessous |
 | `mandats.json` | les mandats GoCardless, voir ci-dessous |
@@ -312,7 +313,47 @@ Vérifié le 22/12/2026 contre les exports déposés le 14/12 :
    créance reste « À classer », contre vingt et une).
 
 Ce qui reste à déposer à la main : le fichier des échéances de l'alternance
-(export du financeur), qui n'est ni dans Pennylane ni dans Sellsy.
+(export du financeur), qui n'est ni dans Pennylane ni dans Sellsy, et les
+factures Zoho, une fois pour toutes (ci-dessous).
+
+## Les factures Zoho, déposées sur la page
+
+Zoho n'émet plus de factures, mais les siennes vivent encore au grand livre
+sous des numéros « FA-… », « DV-… ». La page a une case **« Facturation Zoho —
+factures »** : on y dépose les exports Zoho, en `.xlsx` ou en `.csv`, tels que
+Zoho les rend.
+
+- **Plusieurs fichiers se complètent.** Zoho plafonne un export à 10 000
+  lignes. Chaque fichier déposé garde son nom et a son propre document dans la
+  base (`depots/zoho-factures--<nom>`) : la relève, qui prend chaque document
+  de la collection et l'écrit à son `va`, les emporte tous dans `depot-zoho/`.
+  `construire.js` lit tous les fichiers de ce dossier.
+- **Ils ne font que dater.** Seules les dates sont reprises — début et fin de
+  formation, date de facture. Le type de client du fichier ne l'est pas :
+  mesuré le 22/12/2026, il déplaçait 1 279 écritures déjà classées (Zoho dit
+  « B2C » d'une facture CPF) et une créance classée par ses classeurs
+  retombait « À classer ».
+- **Ils ne font que combler.** Ils sont lus après Sellsy : une facture que
+  Sellsy décrit garde ses dates.
+- **Rien de déposé, rien ne change** : vérifié, l'arrêté du 30/11 refait avec
+  ce code et sans fichier Zoho est identique au publié, cellule pour cellule.
+- Une colonne entièrement vide est ignorée (l'export détaillé de Zoho porte
+  « Date d’émission », vide, à côté de « Invoice Date »).
+
+Ce que ses trois exports du 22/12/2026 changeraient s'ils étaient déposés
+(10 731 factures distinctes, du 12/10/2018 au 01/12/2023, dont 10 045 datées),
+mesuré sur des arrêtés refaits à part — rien n'est publié :
+
+1. environ 1 260 écritures anciennes, presque toutes soldées, reçoivent leurs
+   dates de formation à la place d'une date de repli ; le reste dû ne bouge pas ;
+2. trois créances non soldées changent de tranche : deux factures CPF au
+   solde créditeur (`FA-770-00245`, `FA-770-00255`) passent au-delà de 720
+   jours, et `FA-550-3957` passe de 45 à 1 056 jours de retard ;
+3. le montant à provisionner en est déplacé : c'est à elle d'en décider avant
+   tout dépôt.
+
+Ses exports s'arrêtent au 01/12/2023 : les factures Zoho émises ensuite, jusqu'au
+passage à Sellsy, n'y sont pas.
 
 ## Le détail du classeur ne porte que la balance
 

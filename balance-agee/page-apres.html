@@ -2625,11 +2625,13 @@ let DISPOS=[];
 // facturations et tourne deux minutes hors du navigateur. Le dépôt est donc
 // une boîte aux lettres, et le bloc le dit au lieu de le laisser croire.
 //
-// LES QUATRE PREMIÈRES CASES sont exactement les quatre fichiers que la
-// construction ouvre chaque mois — même nom de feuille, même séparateur. La
-// CINQUIÈME, le grand livre complet, n'entre pas dans la balance : elle sert
-// au seul relevé du pilotage, pour y lire les comptes 491. L'ancienne balance
-// de référence, elle, ne bouge pas d'un mois sur l'autre et ne se dépose pas.
+// LES QUATRE CASES DU MOIS — grand livre, factures et avoirs Sellsy, dossiers
+// Filiz — sont exactement les quatre fichiers que la construction ouvre
+// chaque mois : même nom de feuille, même séparateur. LES FACTURES ZOHO se
+// déposent une fois : Zoho n'émet plus. LE GRAND LIVRE COMPLET n'entre pas
+// dans la balance : il sert au seul relevé du pilotage, pour y lire les
+// comptes 491. L'ancienne balance de référence, elle, ne bouge pas d'un mois
+// sur l'autre et ne se dépose pas.
 const DEPOTS=[
   {cle:'grand-livre', nom:'Grand livre clients',
    quoi:'Export Pennylane · .xlsx · onglet « Grand livre - Clients »',
@@ -2640,6 +2642,25 @@ const DEPOTS=[
   {cle:'sellsy-avoirs', nom:'Facturation Sellsy — avoirs',
    quoi:'Export Sellsy · .csv · séparateur point-virgule',
    ext:['.csv'], va:'depot-sellsy/avoirs.csv'},
+  // ── LES FACTURES ZOHO ──
+  //
+  // « Ajoute l'import des factures zoho sur l'appli », 22/12/2026.
+  //
+  // Zoho n'émet plus de factures, mais les siennes vivent encore au grand
+  // livre sous des numéros « FA-… ». Leur export se dépose ici, en .xlsx ou
+  // en .csv, tel que Zoho le rend. La construction le lit après Sellsy, et
+  // pour les seules dates de formation : il comble ce que Sellsy ne date
+  // pas, il ne classe rien.
+  //
+  // PLUSIEURS FICHIERS, CÔTE À CÔTE. Zoho plafonne un export à 10 000
+  // lignes : le 22/12/2026 elle en a remis trois, qui se complètent. Chaque
+  // fichier a donc SON document dans la base — « zoho-factures--<nom> » — et
+  // garde son nom dans le dossier : la relève, qui prend chaque document de
+  // la collection, les emporte tous sans rien savoir de cette case. Redéposer
+  // un fichier du même nom le remplace, et l'ancien reste dans son historique.
+  {cle:'zoho-factures', nom:'Facturation Zoho — factures',
+   quoi:'Export Zoho · .xlsx ou .csv · un ou plusieurs fichiers, ils se complètent · lus pour les dates de formation des anciennes factures « FA-… »',
+   ext:['.xlsx','.csv'], va:'depot-zoho/', plusieurs:true},
   {cle:'filiz', nom:'Dossiers Filiz — échéances',
    quoi:'Export du financeur · .xlsx · onglet « Échéances »',
    ext:['.xlsx'], va:'depot-ech/echeances.xlsx'},
@@ -2672,7 +2693,7 @@ const DEPOTS=[
   // qui finit par « / » désigne un dossier — le fichier y garde son nom.
   {cle:'classeur-remis', nom:'Balances âgées remises aux commissaires',
    quoi:'Classeur remis · .xlsx · un par arrêté · conservé pour référence, sans effet sur les chiffres',
-   ext:['.xlsx'], va:'depot-classeurs/remis/'},
+   ext:['.xlsx'], va:'depot-classeurs/remis/', rangement:true},
 ];
 // LE MAGASIN DE LA PAGE N'ACCEPTE PAS UN CLASSEUR.
 //
@@ -2737,6 +2758,21 @@ async function ouvrirDepots(){
 
 function dessinerDepots(){
   E('depot-liste').innerHTML=DEPOTS.map(d=>{
+    // Une case à plusieurs fichiers les montre tous, dans l'ordre de leur nom.
+    if(d.plusieurs){
+      const fs=[...DEPOSES].filter(([id])=>id.startsWith(d.cle+'--')).map(([,x])=>x)
+        .sort((a,b)=>String(a.nom||'').localeCompare(String(b.nom||''),'fr'));
+      const etat=fs.length
+        ? '<span class="depot-etat2">'+fs.map(x=>esc(x.nom||'')+' · '+fTaille(x.octets||0)
+            +'<br>déposé le '+esc(x.quand||'')).join('<br>')+'</span>'
+        : '<span class="depot-etat2 vide">rien de déposé</span>';
+      return '<div class="depot-case">'
+        +'<span class="depot-n"><b>'+esc(d.nom)+'</b><span>'+esc(d.quoi)+'</span></span>'
+        +etat
+        +'<label for="dep-'+d.cle+'">'+(fs.length?'Ajouter':'Déposer')+'</label>'
+        +'<input type="file" id="dep-'+d.cle+'" accept="'+d.ext.join(',')+'">'
+        +'</div>';
+    }
     const v=DEPOSES.get(d.cle);
     const h=AVANT(v);
     const anciens=h.length
@@ -2784,18 +2820,24 @@ async function deposer(d,input){
     // partir de ce que la base contient, pas de ce que la page avait en
     // mémoire à son ouverture. Si la relecture échoue, RIEN n'est écrit —
     // écrire sans elle effacerait le fil des dépôts précédents.
+    // Le document de la case — ou, pour une case à plusieurs fichiers, celui
+    // du fichier : son nom, ramené à des lettres, des chiffres et des tirets.
+    const id=d.plusieurs
+      ? d.cle+'--'+(f.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+          .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80)||'fichier')
+      : d.cle;
     const lus=await DB.collection('depots').get();
-    const lu=lus.docs.find(x=>x.id===d.cle);
+    const lu=lus.docs.find(x=>x.id===id);
     const avant=lu?lu.data():null;
     const va=d.va.endsWith('/')?d.va+f.name.replace(/[\\/]/g,'_'):d.va;
     const v={slot:d.cle, nom:f.name, octets:f.size, asset:a.id, enveloppe:ENVELOPPE,
              quand:new Date().toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}),
              va:va,
              historique:avant&&avant.asset?AVANT(avant).concat([ficheDe(avant)]):AVANT(avant)};
-    await DB.collection('depots').doc(d.cle).set(v);
-    DEPOSES.set(d.cle,v);
+    await DB.collection('depots').doc(id).set(v);
+    DEPOSES.set(id,v);
     dire('« '+f.name+' » est déposé'+(v.historique.length?' ; les dépôts précédents sont conservés.'
-      :'.')+(d.va.endsWith('/')?'':' Il attend la reconstruction de la balance.'));
+      :'.')+(d.rangement?'':' Il attend la reconstruction de la balance.'));
   }catch(e){
     dire('Le dépôt a échoué : '+((e&&e.message)||'raison inconnue')+'. Rien n’a été enregistré.');
   }

@@ -38,9 +38,19 @@ const dit = (ok, quoi) => { if(!ok) rouges++; console.log((ok ? 'OK    ' : 'ÉCH
   };
   const etiquette = cle => p.textContent('label[for="dep-'+cle+'"]');
 
-  dit(await p.locator('#depot-liste .depot-case').count() === 6, 'six cases, dont celle des balances remises');
+  dit(await p.locator('#depot-liste .depot-case').count() === 7, 'sept cases, dont celles des factures Zoho et des balances remises');
   dit((await etiquette('grand-livre')) === 'Ajouter', 'case déjà remplie : le bouton dit « Ajouter »');
   dit((await etiquette('filiz')) === 'Déposer', 'case vide : le bouton dit « Déposer »');
+
+  // ── la case Zoho : plusieurs fichiers côte à côte, chacun son document ──
+  await deposer('zoho-factures', 'Factures (6).xlsx', 2000);
+  await deposer('zoho-factures', 'Facture (15).xlsx', 3000);
+  const zoho = await p.evaluate(async () => { const db = await claude.use('db'); const q = await db.collection('depots').get();
+    return q.docs.filter(x => x.id.startsWith('zoho-factures')).map(x => x.id + ' → ' + x.data().va).sort(); });
+  dit(zoho.length === 2 && zoho[0] === 'zoho-factures--facture-15-xlsx → depot-zoho/Facture (15).xlsx'
+    && zoho[1] === 'zoho-factures--factures-6-xlsx → depot-zoho/Factures (6).xlsx',
+    'factures Zoho : deux fichiers, deux documents, chacun sous son nom dans depot-zoho/');
+  dit((await etiquette('zoho-factures')) === 'Ajouter', 'factures Zoho : le bouton dit « Ajouter »');
 
   let m = await deposer('grand-livre', 'livre-decembre.xlsx', 1200);
   let d = (await base())['depots/grand-livre'];

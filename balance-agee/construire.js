@@ -358,16 +358,106 @@ const csv=f=>ctx.Papa.parse(fs.readFileSync(f,'utf8'),{header:true,skipEmptyLine
 // ont pas, et sortent « à compléter », ce qui est précisément la règle. Une
 // balance qui le dit vaut mieux qu'une construction qui ne part pas.
 const AVEC_ANC=fs.existsSync(ANC);
-if(!AVEC_ANC) console.log('AVERTISSEMENT : '+ANC+" est absent — déposez-le sur la page, case"
-  +" « Ancien classeur — Zoho et Filiz ». Mesuré le 14/12/2026, son absence laisse"
+if(!AVEC_ANC) console.log('AVERTISSEMENT : '+ANC+" est absent — ce classeur n'a pas de case sur la"
+  +" page ; seules ses factures Zoho se déposent, case « Facturation Zoho — factures ». Mesuré le 14/12/2026, son absence laisse"
   +" 149 créances d'alternance sans dates de contrat (72 non soldées, 168 471,36 €,"
   +" 0,75 % de l'encours, mesuré sur l'export du financeur du 14/12), qui sortiront"
   +" « à compléter », et prive FACT-2411-06951"
   +" de sa facturation. Le reste est couvert par les exports du jour.");
 const zo=AVEC_ANC?feuille(ANC,'BdD Zoho - Toutes les factures ',0):{rows:[]};
+// LES FACTURES ZOHO DÉPOSÉES SUR LA PAGE.
+//
+// « Ajoute l'import des factures zoho sur l'appli », 22/12/2026.
+//
+// Zoho n'émet plus de factures, mais les siennes vivent encore au grand
+// livre sous des numéros « FA-… », et l'ancien classeur qui les portait n'a
+// pas de case : il repartait avec chaque conteneur. La page a désormais une
+// case « Facturation Zoho — factures », et les fichiers qu'on y dépose
+// arrivent ici, dans depot-zoho/ — des .xlsx ou des .csv, tels que Zoho les
+// exporte. PLUSIEURS FICHIERS SE COMPLÈTENT : Zoho plafonne un export à
+// 10 000 lignes, et elle en a remis trois le 22/12/2026 — la liste des
+// factures jusqu'au 25/10/2023, et deux exports détaillés de 2023. Tous les
+// fichiers du dossier sont lus, dans l'ordre de leur nom. Dans un classeur à
+// plusieurs onglets, c'est l'onglet des factures qui est lu, sinon le
+// premier.
+//
+// CE FICHIER NE FAIT QUE COMBLER, ET IL NE DATE QUE. Il est lu APRÈS l'export
+// Sellsy et après l'ancien classeur : une facture que l'un des deux décrit
+// déjà garde la description qu'elle avait. Et il n'apporte que des DATES —
+// début et fin de formation, date de facture. Son type de client n'est pas
+// repris.
+//
+// Mesuré le 22/12/2026 avec son export Zoho du 02/09 (9 958 factures), sur
+// les arrêtés du 30/06 et du 30/11 refaits à part :
+//   — type de client repris : 1 279 écritures changent de type (des factures
+//     « FA-771 » de la Caisse des Dépôts passent de CPF à Financement
+//     personnel, parce que Zoho les dit « B2C »), une créance classée par
+//     ses classeurs retombe « À classer », et le montant à provisionner du
+//     30/06 bouge. Ce qu'elle a déjà rangé fait foi : ce n'est pas repris.
+//   — dates seules : le 30/06 est identique au publié, cellule pour cellule ;
+//     au 30/11 une seule écriture change, une facture qui n'avait aucune
+//     date et que Zoho date.
+//
+// Rien de déposé : rien ne change, la construction est celle d'avant.
+const ZOHO_DEPOSES=fs.existsSync('depot-zoho')
+  ? fs.readdirSync('depot-zoho').filter(n=>/\.(xlsx|csv)$/i.test(n) && !/^[~.]/.test(n)).sort().map(n=>'depot-zoho/'+n)
+  : [];
+// UNE COLONNE VIDE N'EST PAS UNE COLONNE. L'export détaillé de Zoho porte
+// 141 colonnes, dont « Date d’émission », toujours vide, à côté de
+// « Invoice Date », toujours remplie : lue telle quelle, la première prenait
+// la place de la date de facture et aucune facture n'était datée. Les
+// colonnes sans aucune valeur sont donc retirées avant la lecture.
+const sansColonnesVides=rows=>{
+  if(!rows.length) return rows;
+  const pleines=Object.keys(rows[0]).filter(c=>rows.some(r=>r[c]!=null && String(r[c]).trim()!==''));
+  return rows.map(r=>{ const o={}; for(const c of pleines) o[c]=r[c]; return o; });
+};
+function lireZohoDepose(f){ return sansColonnesVides(lireZohoBrut(f)); }
+function lireZohoBrut(f){
+  if(/\.csv$/i.test(f)){
+    // Un .csv enregistré par un tableur n'est pas toujours en UTF-8 : lu de
+    // travers, « Début de formation » ne se reconnaîtrait plus, en silence.
+    const octets=fs.readFileSync(f);
+    let t=octets.toString('utf8'); if(t.includes('\uFFFD')) t=octets.toString('latin1');
+    return ctx.Papa.parse(t.replace(/^\uFEFF/,''),{header:true,skipEmptyLines:true}).data;
+  }
+  // Les classeurs de Zoho annoncent des tailles à zéro dans leur archive : la
+  // lecture s'en accommode mais le dit quarante fois. On la laisse lire en
+  // silence — le compte des factures lues, lui, est affiché juste après.
+  const dire=console.error; console.error=()=>{};
+  try{
+    const noms=X.read(new Uint8Array(fs.readFileSync(f)),{type:'array',bookSheets:true}).SheetNames;
+    const nom=noms.find(n=>/zoho/i.test(n) && /factures/i.test(n) && !/avoir/i.test(n))||noms[0];
+    return feuille(f,nom,0).rows;
+  } finally { console.error=dire; }
+}
+const zoDepose=ZOHO_DEPOSES.length?{lignes:[]}:null;
+for(const f of ZOHO_DEPOSES){
+  const l=SE.lireExport(lireZohoDepose(f)).lignes||[];
+  console.log('   '+f+' : '+l.length+' factures lues');
+  if(!l.length) console.log('AVERTISSEMENT : '+f+' ne se lit pas — aucune colonne de numéro de facture'
+    +' reconnue dans sa première ligne. Il est ignoré.');
+  zoDepose.lignes=zoDepose.lignes.concat(l);
+}
+if(zoDepose){
+  // Les dates, et rien qui classe : ni type de client, ni mention d'alternance,
+  // ni champ de financement, ni colonne libre.
+  zoDepose.lignes=(zoDepose.lignes||[]).map(x=>Object.assign({},x,
+    {typeClient:'', alternance:false, alternanceTexte:'', financementPersonnalise:'', champs:{}}));
+  const l=zoDepose.lignes;
+  const distinctes=new Set(l.map(x=>x.cle));
+  console.log('factures Zoho déposées ('+ZOHO_DEPOSES.length+' fichier'+(ZOHO_DEPOSES.length>1?'s':'')+') : '
+    +distinctes.size+' factures distinctes · '
+    +new Set(l.filter(x=>x.dateDebutService||x.dateFinService).map(x=>x.cle)).size+' avec leurs dates de formation'
+    +' · le type de client des fichiers n’est pas repris');
+  if(l.length && !l.some(x=>x.dateDebutService||x.dateFinService)) console.log('AVERTISSEMENT : les fichiers Zoho'
+    +' déposés ne portent aucune date de formation reconnue (colonnes « Début de formation » / « Fin de'
+    +' formation ») — ils ne dateront aucune facture.');
+}
 const sellsy=(SE.lireExport(csv('depot-sellsy/sellsy.csv')).lignes||[])
   .concat(SE.lireExport(csv('depot-sellsy/avoirs.csv')).lignes||[])
-  .concat(SE.lireExport(zo.rows).lignes||[]);
+  .concat(SE.lireExport(zo.rows).lignes||[])
+  .concat(zoDepose?(zoDepose.lignes||[]):[]);
 console.log('facturation : '+sellsy.length+' lignes (factures + avoirs + Zoho)');
 // Les dossiers du financeur, dans leur export du 13/10/2026 : 4 662 lignes
 // contre 3 006 au classeur, et 518 numéros de facture de plus. Ce sont les
