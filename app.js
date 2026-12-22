@@ -1232,12 +1232,12 @@
         return r.date.getFullYear() + '-' + String(r.date.getMonth() + 1).padStart(2, '0');
     }
 
-    // Tous les filtres actifs, sauf la période : monthOk(clé 'AAAA-MM') décide du mois.
-    function rowPassesFilters(r, monthOk) {
+    // Tous les filtres actifs, sauf la période : periodOk(ligne) décide de la date.
+    function rowPassesFilters(r, periodOk) {
             if (crossFilter.excludeInterco && r.categorie === 'Interco') return false;
             if (crossFilter.categorie && r.categorie !== crossFilter.categorie) return false;
             if (crossFilter.sens && r.sens !== crossFilter.sens) return false;
-            if (!monthOk(getMonthKey(r))) return false;
+            if (!periodOk(r)) return false;
             if (crossFilter.financeur && r.typeFinanceur !== crossFilter.financeur) return false;
             if (crossFilter.paiement && r.modePaiement !== crossFilter.paiement) return false;
             if (crossFilter.equipe) {
@@ -1256,10 +1256,123 @@
             return true;
     }
 
+    // ══════════════════════════════════════════════
+    //  PÉRIODE — liste déroulante + « Situation arrêtée au »
+    //  Les périodes « en cours » se calculent par rapport à la date d'arrêté (aujourd'hui par
+    //  défaut) ; les opérations postérieures à cette date ne sont jamais comptées.
+    //  L'exercice court du 1er juillet au 30 juin.
+    // ══════════════════════════════════════════════
+
+    const PERIOD_PRESETS = ['tout', 'exercice', 'exercice-1', 'mois', 'mois-1', 'trimestre', 'annee', 'annee-1', 'douze', 'libre'];
+    const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+    const periodState = { preset: 'tout', from: '', to: '', arrete: '' }; // arrete vide = aujourd'hui
+
+    function arreteDay() { return periodState.arrete || isoDay(new Date()); }
+    function fmtDay(iso) { const [y, m, d] = iso.split('-'); return d + '/' + m + '/' + y; }
+    function rowDay(r) { return r.date && !isNaN(r.date.getTime()) ? isoDay(r.date) : null; }
+    // Bornes (jours AAAA-MM-JJ) : from peut être null (pas de début) ; to est plafonné à la date d'arrêté.
+    function periodBounds() {
+        const cap = arreteDay();
+        const [a, mo] = cap.split('-').map(Number);
+        const m = mo - 1;
+        const first = (y, mth) => isoDay(new Date(y, mth, 1));
+        const last = (y, mth) => isoDay(new Date(y, mth + 1, 0));
+        const ex = m >= 6 ? a : a - 1;
+        let from = null, rawTo = null;
+        switch (periodState.preset) {
+            case 'exercice': from = first(ex, 6); rawTo = last(ex + 1, 5); break;
+            case 'exercice-1': from = first(ex - 1, 6); rawTo = last(ex, 5); break;
+            case 'mois': from = first(a, m); rawTo = last(a, m); break;
+            case 'mois-1': from = first(a, m - 1); rawTo = last(a, m - 1); break;
+            case 'trimestre': { const t = Math.floor(m / 3) * 3; from = first(a, t); rawTo = last(a, t + 2); break; }
+            case 'annee': from = first(a, 0); rawTo = last(a, 11); break;
+            case 'annee-1': from = first(a - 1, 0); rawTo = last(a - 1, 11); break;
+            case 'douze': from = first(a, m - 11); rawTo = last(a, m); break;
+            case 'libre':
+                from = periodState.from || null; rawTo = periodState.to || null;
+                if (from && rawTo && from > rawTo) { const x = from; from = rawTo; rawTo = x; }
+                break;
+        }
+        return { from, rawTo, to: !rawTo || rawTo > cap ? cap : rawTo, cap, open: !from && !rawTo };
+    }
+    function dayInBounds(r, b) {
+        const d = rowDay(r);
+        if (!d) return b.open; // opération sans date : visible seulement sur « Toute la période »
+        return (!b.from || d >= b.from) && d <= b.to;
+    }
+
     function computeFilteredData() {
-        filteredData = rawData.filter(r => rowPassesFilters(r, mk =>
-            (!crossFilter.month || mk === crossFilter.month) &&
-            (!crossFilter.months || crossFilter.months.has(mk))));
+        const b = periodBounds();
+        filteredData = rawData.filter(r => rowPassesFilters(r, row =>
+            (!crossFilter.month || getMonthKey(row) === crossFilter.month) && dayInBounds(row, b)));
+    }
+
+    function syncPeriodBar() {
+        const sel = document.getElementById('period-select');
+        if (!sel) return;
+        if (sel.value !== periodState.preset) sel.value = periodState.preset;
+        sel.classList.toggle('is-active', periodState.preset !== 'tout');
+        const custom = document.getElementById('period-custom');
+        if (custom) custom.hidden = periodState.preset !== 'libre';
+        const du = document.getElementById('period-from'), au = document.getElementById('period-to');
+        if (du && du.value !== periodState.from) du.value = periodState.from;
+        if (au && au.value !== periodState.to) au.value = periodState.to;
+        const arr = document.getElementById('period-arrete');
+        if (arr) {
+            if (arr.value !== arreteDay()) arr.value = arreteDay();
+            arr.classList.toggle('is-active', !!periodState.arrete);
+        }
+        const search = document.getElementById('dash-search');
+        if (search && document.activeElement !== search && search.value.toLowerCase() !== (crossFilter.search || '')) search.value = crossFilter.search || '';
+    }
+    function renderPeriodNote() {
+        const note = document.getElementById('period-note');
+        if (!note) return;
+        const b = periodBounds();
+        const after = rawData.reduce((n, r) => {
+            const d = rowDay(r);
+            return n + (d && d > b.cap && (!b.from || d >= b.from) && (!b.rawTo || d <= b.rawTo) ? 1 : 0);
+        }, 0);
+        const parts = [];
+        if (rawData.length && !filteredData.length) parts.push('Aucune opération ne correspond à cette période et à ces filtres.');
+        if (after) parts.push(after.toLocaleString('fr-FR') + (after > 1 ? ' opérations postérieures' : ' opération postérieure') + ' au ' + fmtDay(b.cap) + (after > 1 ? ' non comptées.' : ' non comptée.'));
+        note.textContent = parts.join(' ');
+    }
+    function wirePeriodBar() {
+        const sel = document.getElementById('period-select');
+        if (!sel || sel.dataset.ready) return;
+        sel.dataset.ready = '1';
+        const du = document.getElementById('period-from'), au = document.getElementById('period-to');
+        const arr = document.getElementById('period-arrete');
+        const apply = () => { syncPeriodBar(); refreshDashboard(); };
+        sel.addEventListener('change', () => {
+            periodState.preset = PERIOD_PRESETS.includes(sel.value) ? sel.value : 'tout';
+            apply();
+        });
+        const onCustom = () => {
+            periodState.from = ISO_DAY_RE.test(du.value) ? du.value : '';
+            periodState.to = ISO_DAY_RE.test(au.value) ? au.value : '';
+            if (periodState.preset === 'libre') refreshDashboard();
+        };
+        du.addEventListener('change', onCustom);
+        au.addEventListener('change', onCustom);
+        arr.addEventListener('change', () => {
+            // Champ vidé ou date du jour : la situation suit de nouveau la date du jour
+            periodState.arrete = ISO_DAY_RE.test(arr.value) && arr.value !== isoDay(new Date()) ? arr.value : '';
+            apply();
+        });
+        const cmp = document.getElementById('compare-select');
+        if (cmp) cmp.addEventListener('change', () => {
+            compareMode = COMPARE_MODES.includes(cmp.value) ? cmp.value : null;
+            renderKPIs();
+        });
+        const search = document.getElementById('dash-search');
+        if (search) search.addEventListener('input', debounce(() => {
+            crossFilter.search = search.value.trim().toLowerCase();
+            const tableSearch = document.getElementById('search-input');
+            if (tableSearch) tableSearch.value = search.value;
+            refreshDashboard();
+        }, 300));
     }
 
     // ══════════════════════════════════════════════
@@ -1280,10 +1393,25 @@
         const [y, m] = mk.split('-');
         return new Date(+y, +m - 1).toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' });
     }
+    // Décale un jour de N mois ; une fin de mois reste une fin de mois (31/03 → 28/02).
+    function shiftDay(day, months) {
+        const [y, m, d] = day.split('-').map(Number);
+        const lastOrig = new Date(y, m, 0).getDate();
+        const t = new Date(y, m - 1 - months, 1);
+        const lastT = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+        return isoDay(new Date(t.getFullYear(), t.getMonth(), d >= lastOrig ? lastT : Math.min(d, lastT)));
+    }
+    function isMonthEdge(day, end) {
+        const [y, m, d] = day.split('-').map(Number);
+        return end ? d === new Date(y, m, 0).getDate() : d === 1;
+    }
+    // Mois de l'historique couverts par la période choisie
     function referenceMonths() {
-        let list = crossFilter.months ? [...crossFilter.months] : [...allMonthKeys];
+        const b = periodBounds();
+        const fromMk = b.from ? b.from.slice(0, 7) : null, toMk = b.to.slice(0, 7);
+        let list = allMonthKeys.filter(mk => (!fromMk || mk >= fromMk) && mk <= toMk);
         if (crossFilter.month) list = list.filter(m => m === crossFilter.month);
-        return list.sort();
+        return list;
     }
     function computeComparison() {
         if (!compareMode) return null;
@@ -1294,11 +1422,23 @@
         const months = ref.map(mk => shiftMonthKey(mk, shift));
         const set = new Set(months);
         const known = new Set(allMonthKeys);
+        // Mêmes bornes de jours, décalées : un mois arrêté au 22 se compare à un mois arrêté au 22
+        const b = periodBounds();
+        const cFrom = b.from ? shiftDay(b.from, shift) : null;
+        const cTo = shiftDay(b.to, shift);
+        const firstMk = months[0], lastMk = months[months.length - 1];
+        const fromCut = cFrom && cFrom.slice(0, 7) === firstMk && !isMonthEdge(cFrom, false) ? cFrom : null;
+        const toCut = cTo.slice(0, 7) === lastMk && !isMonthEdge(cTo, true) ? cTo : null;
         return {
             label: compareMode,
             months,
             missing: months.filter(m => !known.has(m)).length,
-            rows: rawData.filter(r => rowPassesFilters(r, mk => set.has(mk))),
+            fromCut, toCut,
+            rows: rawData.filter(r => rowPassesFilters(r, row => {
+                if (!set.has(getMonthKey(row))) return false;
+                const d = rowDay(row);
+                return (!cFrom || d >= cFrom) && d <= cTo;
+            })),
         };
     }
     function kpiStats(data) {
@@ -1330,43 +1470,10 @@
     }
 
     function renderCompareBar() {
-        const bar = document.getElementById('compare-bar');
-        if (!bar) return;
-        if (!bar.dataset.ready) {
-            bar.dataset.ready = '1';
-            const label = document.createElement('label');
-            label.className = 'compare-label';
-            label.htmlFor = 'compare-select';
-            label.textContent = 'Comparer à :';
-            bar.appendChild(label);
-            const select = document.createElement('select');
-            select.id = 'compare-select';
-            select.className = 'compare-select';
-            const groups = [
-                ['', [['', 'Aucune comparaison']]],
-                ['Mois précédents', COMPARE_MODES.filter(m => m[0] === 'M').map(m => [m, `${m} — même période, ${m.slice(2)} mois plus tôt`])],
-                ['Années précédentes', COMPARE_MODES.filter(m => m[0] === 'N').map(m => [m, `${m} — même période, ${m.slice(2)} an${m.slice(2) === '1' ? '' : 's'} plus tôt`])],
-            ];
-            groups.forEach(([title, options]) => {
-                const parent = title ? document.createElement('optgroup') : select;
-                if (title) { parent.label = title; select.appendChild(parent); }
-                options.forEach(([value, text]) => {
-                    const opt = document.createElement('option');
-                    opt.value = value;
-                    opt.textContent = text;
-                    parent.appendChild(opt);
-                });
-            });
-            select.addEventListener('change', () => { compareMode = select.value || null; renderKPIs(); });
-            bar.appendChild(select);
-            const note = document.createElement('span');
-            note.className = 'compare-note';
-            note.id = 'compare-note';
-            bar.appendChild(note);
-        }
         const select = document.getElementById('compare-select');
-        if (select && select.value !== (compareMode || '')) select.value = compareMode || '';
-        if (select) select.classList.toggle('is-active', !!compareMode);
+        if (!select) return;
+        if (select.value !== (compareMode || '')) select.value = compareMode || '';
+        select.classList.toggle('is-active', !!compareMode);
     }
 
     function setKpiDelta(valueId, parts, prevText, label) {
@@ -1396,7 +1503,7 @@
         const ids = ['kpi-inflows', 'kpi-avg-inflows', 'kpi-net', 'kpi-count', 'kpi-outflows', 'kpi-avg-outflows'];
         if (!cmp) {
             ids.forEach(id => setKpiDelta(id, null));
-            if (note) note.textContent = compareMode ? 'Sélectionne au moins un mois pour comparer.' : '';
+            if (note) { note.textContent = compareMode ? 'Aucun mois de l\'historique dans cette période : rien à comparer.' : ''; note.classList.remove('is-warn'); }
             if (card) card.hidden = true;
             return;
         }
@@ -1411,7 +1518,9 @@
         setKpiDelta('kpi-avg-outflows', deltaParts(cur.avgOut, prev.avgOut, false), formatCurrency(-prev.avgOut), L);
 
         const first = cmp.months[0], last = cmp.months[cmp.months.length - 1];
-        const span = first === last ? monthKeyLabel(first) : monthKeyLabel(first) + ' → ' + monthKeyLabel(last);
+        let span = first === last ? monthKeyLabel(first) : monthKeyLabel(first) + ' → ' + monthKeyLabel(last);
+        if (cmp.fromCut) span += ', à partir du ' + fmtDay(cmp.fromCut);
+        if (cmp.toCut) span += (cmp.fromCut ? ' et' : ',') + ' arrêtée au ' + fmtDay(cmp.toCut);
         if (note) {
             note.textContent = `Période comparée : ${span}` + (cmp.missing
                 ? ` — ${cmp.missing} mois sur ${cmp.months.length} hors de l'historique chargé, écarts à lire avec prudence`
@@ -1580,64 +1689,9 @@
         });
         allMonthKeys = [...monthSet].sort();
 
-        renderDateFilterButtons();
+        wirePeriodBar();
+        syncPeriodBar();
     }
-
-    function renderDateFilterButtons() {
-        const container = $('#date-filter-months');
-        if (!container) return;
-        container.innerHTML = '';
-
-        allMonthKeys.forEach(mk => {
-            const [y, m] = mk.split('-');
-            const label = new Date(+y, +m - 1).toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' });
-            const btn = document.createElement('button');
-            btn.className = 'date-month-btn';
-            btn.dataset.month = mk;
-            btn.textContent = label;
-
-            // Active state: selected if months is null (all) or includes this month
-            if (!crossFilter.months || crossFilter.months.has(mk)) {
-                btn.classList.add('active');
-            }
-
-            btn.addEventListener('click', () => toggleDateMonth(mk));
-            container.appendChild(btn);
-        });
-    }
-
-    function toggleDateMonth(mk) {
-        // If currently null (all selected), switch to "all except this one"
-        if (!crossFilter.months) {
-            crossFilter.months = new Set(allMonthKeys);
-            crossFilter.months.delete(mk);
-        } else if (crossFilter.months.has(mk)) {
-            crossFilter.months.delete(mk);
-        } else {
-            crossFilter.months.add(mk);
-        }
-
-        // If all selected again, set back to null
-        if (crossFilter.months.size === allMonthKeys.length) {
-            crossFilter.months = null;
-        }
-        // If none selected, keep empty set (will show no data)
-
-        renderDateFilterButtons();
-        refreshDashboard();
-    }
-
-    $('#date-select-all').addEventListener('click', () => {
-        crossFilter.months = null;
-        renderDateFilterButtons();
-        refreshDashboard();
-    });
-
-    $('#date-select-none').addEventListener('click', () => {
-        crossFilter.months = new Set();
-        renderDateFilterButtons();
-        refreshDashboard();
-    });
 
     function updateIntercoButtonState() {
         const btn = $('#btn-exclude-interco');
@@ -1664,6 +1718,7 @@
     function refreshDashboard() {
         computeFilteredData();
         currentPage = 1;
+        renderPeriodNote();
         renderFilterChips();
         renderKPIs();
         renderRunway();
@@ -1754,6 +1809,8 @@
             $('#period-badge').textContent =
                 minDate.toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' }) + ' → ' +
                 maxDate.toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' });
+        } else {
+            $('#period-badge').textContent = 'Aucune opération';
         }
     }
 
@@ -2512,7 +2569,12 @@
         typeSelect.addEventListener('change', () => { crossFilter.typeDropdown = typeSelect.value; refreshDashboard(); });
         teamSelect.addEventListener('change', () => { crossFilter.teamDropdown = teamSelect.value; refreshDashboard(); });
         catSelect.addEventListener('change', () => { crossFilter.catDropdown = catSelect.value; refreshDashboard(); });
-        $('#search-input').addEventListener('input', debounce(() => { crossFilter.search = $('#search-input').value.toLowerCase(); refreshDashboard(); }, 300));
+        $('#search-input').addEventListener('input', debounce(() => {
+            crossFilter.search = $('#search-input').value.trim().toLowerCase();
+            const top = document.getElementById('dash-search');
+            if (top) top.value = $('#search-input').value;
+            refreshDashboard();
+        }, 300));
     }
 
     function renderTable() {
@@ -5719,7 +5781,13 @@ Réponds UNIQUEMENT par un tableau JSON, un objet par nom, dans le même ordre :
         if (!_hotData || !_booted) return;
         const d = _hotData;
         _hotData = null;
-        if (COMPARE_MODES.includes(d.compare)) { compareMode = d.compare; if (rawData.length) renderKPIs(); }
+        if (COMPARE_MODES.includes(d.compare)) compareMode = d.compare;
+        const p = d.period;
+        if (p && PERIOD_PRESETS.includes(p.preset)) {
+            periodState.preset = p.preset;
+            ['from', 'to', 'arrete'].forEach(k => { periodState[k] = typeof p[k] === 'string' && ISO_DAY_RE.test(p[k]) ? p[k] : ''; });
+        }
+        if (rawData.length) { syncPeriodBar(); refreshDashboard(); }
         if (typeof d.tab === 'string' && rawData.length && d.tab !== currentTabName()) activateTab(d.tab);
     }
 
@@ -5727,7 +5795,7 @@ Réponds UNIQUEMENT par un tableau JSON, un objet par nom, dans le même ordre :
         applyPlatformUi();
         renderPlPanel();
         try {
-            if (P.hot && typeof P.hot.snapshot === 'function') P.hot.snapshot(() => ({ tab: currentTabName(), compare: compareMode }));
+            if (P.hot && typeof P.hot.snapshot === 'function') P.hot.snapshot(() => ({ tab: currentTabName(), compare: compareMode, period: { ...periodState } }));
             if (P.hot && typeof P.hot.ready === 'function') P.hot.ready(d => { _hotData = d || null; applyHot(); });
             else if (P.hot && P.hot.data) _hotData = P.hot.data;
         } catch { /* ignore */ }

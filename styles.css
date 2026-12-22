@@ -2809,37 +2809,44 @@ body::before {
     flex-wrap: wrap;
     margin: -0.25rem 0 1.25rem;
 }
-.compare-label {
-    font-size: 0.85rem;
-    font-weight: 500;
+/* ── Barre de filtres : Période · Situation arrêtée au · Comparaison · Recherche ── */
+.date-filter-bar.filter-row {
+    align-items: flex-end;
+    gap: 0.85rem 1.15rem;
+    padding: 0.85rem 1rem;
+}
+.fb-block { display: flex; flex-direction: column; gap: 0.32rem; min-width: 0; }
+.fb-label {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
     color: var(--text-secondary);
-}
-.compare-select {
-    background: #131836;
-    color: var(--text-primary);
-    border: 1px solid var(--border-hover);
-    border-radius: var(--radius-sm);
-    padding: 0.4rem 0.65rem;
-    font-family: inherit;
-    font-size: 0.84rem;
-    cursor: pointer;
-    max-width: 100%;
-}
-.compare-select.is-active {
-    border-color: var(--accent);
-    color: var(--accent);
     font-weight: 600;
 }
-.compare-select option,
-.compare-select optgroup {
+.fb-inline { display: inline-flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.fb-control {
+    font: inherit;
+    font-size: 0.85rem;
+    padding: 0 0.6rem;
+    height: 2.25rem;
+    box-sizing: border-box;
+    border: 1px solid var(--border-hover);
+    border-radius: 8px;
     background: #131836;
     color: var(--text-primary);
-    font-weight: 400;
+    max-width: 100%;
 }
-.compare-select:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-}
+select.fb-control { cursor: pointer; }
+.fb-control.is-active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.fb-control option,
+.fb-control optgroup { background: #131836; color: var(--text-primary); font-weight: 400; }
+.fb-control::placeholder { color: var(--text-muted); }
+.fb-control:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fb-search { flex: 1 1 12rem; max-width: 22rem; }
+.fb-search .fb-control { width: 100%; }
+.fb-end { margin-left: auto; }
+.fb-end .btn { height: 2.25rem; box-sizing: border-box; }
+.compare-bar:empty, .compare-note:empty { display: none; }
 .compare-note { font-size: 0.8rem; color: var(--text-secondary); }
 .compare-note.is-warn { color: var(--amber); }
 .kpi-delta {

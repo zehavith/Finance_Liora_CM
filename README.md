@@ -31,6 +31,13 @@ l'environnement et branche ce qui en dépend :
 | Règles et réglages | IndexedDB du navigateur | IndexedDB + sauvegarde durable privée (suit la personne d'un poste à l'autre) |
 | Exports | Téléchargement direct, impression PDF | Téléchargements confirmés par la plateforme, PDF généré dans la page |
 
+Barre de filtres du tableau de bord (les deux versions) : **Période** en liste
+déroulante (toute la période, exercice courant ou précédent — du 1er juillet au
+30 juin —, mois, trimestre, année, douze derniers mois, dates personnalisées),
+**Situation arrêtée au** (les opérations postérieures ne sont pas comptées et
+les périodes « en cours » se calculent par rapport à cette date), **Comparaison**
+et **Recherche**.
+
 Nouveautés communes aux deux versions : **comparaison de périodes** (M-1, M-2,
 M-3, N-1, N-2, N-3) sur les indicateurs et par catégorie, dialogues de
 confirmation intégrés à la page.
