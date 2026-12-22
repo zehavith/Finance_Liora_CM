@@ -413,6 +413,42 @@
 
         await chargerDonneesDuJour();
         await chargerSellsyPublie();
+        await chargerGrandLivrePublie();
+    }
+
+    /**
+     * LE GRAND LIVRE CLIENTS, RELU CHAQUE JOUR DANS PENNYLANE.
+     *
+     * « actualise la balance agé avec pennylane de manière automatique ds
+     * l'onglet », 22/12/2026. La tâche du matin relit les comptes 411 et
+     * dépose donnees/grand-livre.json : les mêmes colonnes qu'un export du
+     * grand livre, qui entrent par la même porte qu'un fichier déposé. Un
+     * import fait à la main après le relevé n'est pas écrasé.
+     */
+    async function chargerGrandLivrePublie() {
+        let fiche, pub;
+        try {
+            const r = await fetch('donnees/grand-livre-releve.json', { cache: 'no-store' });
+            if (!r.ok) return;
+            fiche = await r.json();
+        } catch { return; }
+        if (!fiche || !fiche.releve) return;
+        const avant = state.glLecture;
+        if (avant && avant.releve === fiche.releve) return;
+        if (avant && !avant.releve && avant.charge && new Date(avant.charge) >= new Date(fiche.releve)) return;
+        try {
+            const r = await fetch('donnees/grand-livre.json', { cache: 'no-store' });
+            if (!r.ok) return;
+            pub = await r.json();
+        } catch { return; }
+        if (!pub || !Array.isArray(pub.rows) || !pub.rows.length || !pub.releve) return;
+        const jour = new Date(pub.releve).toLocaleDateString('fr-FR');
+        await importerGrandLivre({ name: 'Pennylane (relevé du ' + jour + ')', rows: pub.rows });
+        if (state.glLecture && state.glLecture !== avant) {
+            state.glLecture.releve = pub.releve;
+            try { await S.set('rec_gl_lecture', state.glLecture); } catch { /* ignore */ }
+            if (state.ui && state.ui.agingSource === 'gl') rendreAgingSource();
+        }
     }
 
     /**
