@@ -506,8 +506,11 @@
         // Sans companyId : sociétés accessibles. Avec : société, exercices, comptes bancaires.
         context(companyId) { return plCall('get_context', companyId ? { company_id: companyId } : {}); },
         transactions(input) { return plCall('list_transactions', input); },
-        // Comptes du plan comptable avec leur solde à une date (total_balance)
-        accounts(input) { return plCall('list_accounts', input); },
+        // Comptes bancaires visibles avec leur solde ({ accounts: [{ id, name, visible, connection, balance, last_sync_error }] }).
+        // Lecture seule : c'est la seule opération que la page demande à cet outil.
+        bankAccounts(companyId) {
+            return plCall('run_operations', { operation_id: 'getCompanyAccounts', path_params: { company_id: companyId }, query_params: { only_visible_accounts: true } });
+        },
         errorMessage: plErrorMessage,
     };
 
