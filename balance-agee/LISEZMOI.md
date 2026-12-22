@@ -265,8 +265,54 @@ Ce dernier point est la limite à connaître : Pennylane rend le lettrage
 ne doit donc pas être refait depuis un grand livre plus récent — la relève ne
 le fait pas : un arrêté dont le fichier existe n'est jamais reconstruit.
 
-Ce qui reste à déposer à la main : l'export Sellsy (factures et avoirs) et le
-fichier des échéances, qui ne sont pas dans Pennylane.
+## La facturation, demandée directement à Sellsy
+
+`facturation-sellsy.js` lit dans Sellsy toutes les factures et tous les
+avoirs, et les écrit au format exact des deux exports déposés à la main
+(`sellsy.csv`, 22 colonnes ; `avoirs.csv`, 14 colonnes). Il ne porte aucune
+règle de calcul : il change la provenance de la facturation, pas la balance.
+
+```
+node facturation-sellsy.js              # lit Sellsy, écrit dans depot-sellsy/direct/
+node facturation-sellsy.js --deposer    # remplace les deux dépôts (les précédents sont gardés)
+```
+
+L'accès passe par l'identifiant Sellsy posé sur l'environnement : il n'est
+ni dans le dépôt de code ni dans le script, et le script ne fait que lire.
+
+Ce qu'il faut savoir :
+
+- **Les brouillons restent dehors**, comme dans les exports.
+- **« Rapprochement bancaire » sort vide** : Sellsy ne rend pas cette colonne
+  par cette voie. La construction de la balance ne la lit pas.
+- **La facture parente d'un avoir** se demande avoir par avoir (un quart
+  d'heure la première fois). Elle est gardée dans `parentes.json` ; ensuite
+  seuls les avoirs nouveaux sont demandés (trois minutes en tout).
+- **Un avoir rattaché à plusieurs factures** (14 sur 3 675) : l'export n'en
+  nomme qu'une. On garde celle que le dernier export nommait ; pour un avoir
+  nouveau, la colonne reste vide et le relevé le signale — rien n'est choisi.
+- **L'ordre des lignes est celui du dernier export**, les nouvelles factures
+  à la suite. Un même numéro Zoho est parfois porté par plusieurs factures
+  Sellsy (164 numéros), et la construction retient la première lue : une
+  facture qui arrive ne prend ainsi jamais la place d'une facture déjà retenue.
+
+Vérifié le 22/12/2026 contre les exports déposés le 14/12 :
+
+1. les 16 807 factures et les 3 675 avoirs du dépôt sont tous retrouvés ;
+   34 factures et 23 avoirs sont nouveaux ;
+2. les seules valeurs différentes sont ce qui a bougé dans Sellsy depuis
+   (statut et montant dû de 174 factures réglées ou échues) et de la
+   présentation que la construction ne lit pas (civilité devant le nom,
+   contact) ;
+3. l'arrêté du 30/06 et celui du 30/11, refaits avec cette lecture, sont
+   identiques aux publiés : aucune cellule ne diffère ;
+4. la balance du jour, refaite avec le grand livre de Pennylane et cette
+   lecture, garde le même reste dû et le même montant à provisionner ; les
+   factures émises depuis le 14/12 y sont classées et datées (une seule
+   créance reste « À classer », contre vingt et une).
+
+Ce qui reste à déposer à la main : le fichier des échéances de l'alternance
+(export du financeur), qui n'est ni dans Pennylane ni dans Sellsy.
 
 ## Le détail du classeur ne porte que la balance
 
