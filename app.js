@@ -1334,35 +1334,39 @@
         if (!bar) return;
         if (!bar.dataset.ready) {
             bar.dataset.ready = '1';
-            const label = document.createElement('span');
+            const label = document.createElement('label');
             label.className = 'compare-label';
+            label.htmlFor = 'compare-select';
             label.textContent = 'Comparer à :';
             bar.appendChild(label);
-            const group = document.createElement('div');
-            group.className = 'compare-modes';
-            [null, ...COMPARE_MODES].forEach(mode => {
-                const btn = document.createElement('button');
-                btn.className = 'date-month-btn compare-btn';
-                btn.dataset.mode = mode || '';
-                btn.textContent = mode || 'Aucune';
-                btn.title = !mode ? 'Pas de comparaison'
-                    : (mode[0] === 'N'
-                        ? `Même période, ${mode.slice(2)} an(s) plus tôt`
-                        : `Même période décalée de ${mode.slice(2)} mois`);
-                btn.addEventListener('click', () => { compareMode = mode; renderKPIs(); });
-                group.appendChild(btn);
+            const select = document.createElement('select');
+            select.id = 'compare-select';
+            select.className = 'compare-select';
+            const groups = [
+                ['', [['', 'Aucune comparaison']]],
+                ['Mois précédents', COMPARE_MODES.filter(m => m[0] === 'M').map(m => [m, `${m} — même période, ${m.slice(2)} mois plus tôt`])],
+                ['Années précédentes', COMPARE_MODES.filter(m => m[0] === 'N').map(m => [m, `${m} — même période, ${m.slice(2)} an${m.slice(2) === '1' ? '' : 's'} plus tôt`])],
+            ];
+            groups.forEach(([title, options]) => {
+                const parent = title ? document.createElement('optgroup') : select;
+                if (title) { parent.label = title; select.appendChild(parent); }
+                options.forEach(([value, text]) => {
+                    const opt = document.createElement('option');
+                    opt.value = value;
+                    opt.textContent = text;
+                    parent.appendChild(opt);
+                });
             });
-            bar.appendChild(group);
+            select.addEventListener('change', () => { compareMode = select.value || null; renderKPIs(); });
+            bar.appendChild(select);
             const note = document.createElement('span');
             note.className = 'compare-note';
             note.id = 'compare-note';
             bar.appendChild(note);
         }
-        bar.querySelectorAll('.compare-btn').forEach(btn => {
-            const on = (btn.dataset.mode || null) === compareMode;
-            btn.classList.toggle('active', on);
-            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-        });
+        const select = document.getElementById('compare-select');
+        if (select && select.value !== (compareMode || '')) select.value = compareMode || '';
+        if (select) select.classList.toggle('is-active', !!compareMode);
     }
 
     function setKpiDelta(valueId, parts, prevText, label) {

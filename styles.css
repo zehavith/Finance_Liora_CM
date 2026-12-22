@@ -2814,8 +2814,32 @@ body::before {
     font-weight: 500;
     color: var(--text-secondary);
 }
-.compare-modes { display: flex; gap: 0.35rem; flex-wrap: wrap; }
-.compare-btn:not(.active) { color: var(--text-secondary); }
+.compare-select {
+    background: #131836;
+    color: var(--text-primary);
+    border: 1px solid var(--border-hover);
+    border-radius: var(--radius-sm);
+    padding: 0.4rem 0.65rem;
+    font-family: inherit;
+    font-size: 0.84rem;
+    cursor: pointer;
+    max-width: 100%;
+}
+.compare-select.is-active {
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+}
+.compare-select option,
+.compare-select optgroup {
+    background: #131836;
+    color: var(--text-primary);
+    font-weight: 400;
+}
+.compare-select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
 .compare-note { font-size: 0.8rem; color: var(--text-secondary); }
 .compare-note.is-warn { color: var(--amber); }
 .kpi-delta {
