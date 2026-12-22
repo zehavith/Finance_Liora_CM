@@ -1312,21 +1312,29 @@
             (!crossFilter.month || getMonthKey(row) === crossFilter.month) && dayInBounds(row, b)));
     }
 
+    // La même barre (Période, Situation arrêtée au) existe sur le tableau de bord et dans Data Quality :
+    // les deux pilotent le même état, pour que les deux onglets parlent toujours de la même période.
+    const PERIOD_BARS = [
+        { sel: 'period-select', custom: 'period-custom', from: 'period-from', to: 'period-to', arrete: 'period-arrete' },
+        { sel: 'dq-period-select', custom: 'dq-period-custom', from: 'dq-period-from', to: 'dq-period-to', arrete: 'dq-period-arrete' },
+    ];
     function syncPeriodBar() {
-        const sel = document.getElementById('period-select');
-        if (!sel) return;
-        if (sel.value !== periodState.preset) sel.value = periodState.preset;
-        sel.classList.toggle('is-active', periodState.preset !== 'tout');
-        const custom = document.getElementById('period-custom');
-        if (custom) custom.hidden = periodState.preset !== 'libre';
-        const du = document.getElementById('period-from'), au = document.getElementById('period-to');
-        if (du && du.value !== periodState.from) du.value = periodState.from;
-        if (au && au.value !== periodState.to) au.value = periodState.to;
-        const arr = document.getElementById('period-arrete');
-        if (arr) {
-            if (arr.value !== arreteDay()) arr.value = arreteDay();
-            arr.classList.toggle('is-active', !!periodState.arrete);
-        }
+        PERIOD_BARS.forEach(ids => {
+            const sel = document.getElementById(ids.sel);
+            if (!sel) return;
+            if (sel.value !== periodState.preset) sel.value = periodState.preset;
+            sel.classList.toggle('is-active', periodState.preset !== 'tout');
+            const custom = document.getElementById(ids.custom);
+            if (custom) custom.hidden = periodState.preset !== 'libre';
+            const du = document.getElementById(ids.from), au = document.getElementById(ids.to);
+            if (du && du.value !== periodState.from) du.value = periodState.from;
+            if (au && au.value !== periodState.to) au.value = periodState.to;
+            const arr = document.getElementById(ids.arrete);
+            if (arr) {
+                if (arr.value !== arreteDay()) arr.value = arreteDay();
+                arr.classList.toggle('is-active', !!periodState.arrete);
+            }
+        });
         const search = document.getElementById('dash-search');
         if (search && document.activeElement !== search && search.value.toLowerCase() !== (crossFilter.search || '')) search.value = crossFilter.search || '';
     }
@@ -1345,41 +1353,70 @@
         note.textContent = parts.join(' ');
     }
     function wirePeriodBar() {
-        const sel = document.getElementById('period-select');
-        if (!sel || sel.dataset.ready) return;
-        sel.dataset.ready = '1';
-        const du = document.getElementById('period-from'), au = document.getElementById('period-to');
-        const arr = document.getElementById('period-arrete');
-        const apply = () => { syncPeriodBar(); refreshDashboard(); };
-        sel.addEventListener('change', () => {
-            periodState.preset = PERIOD_PRESETS.includes(sel.value) ? sel.value : 'tout';
-            apply();
-        });
-        const onCustom = () => {
-            periodState.from = ISO_DAY_RE.test(du.value) ? du.value : '';
-            periodState.to = ISO_DAY_RE.test(au.value) ? au.value : '';
-            if (periodState.preset === 'libre') refreshDashboard();
+        const applyPeriod = () => {
+            syncPeriodBar();
+            refreshDashboard();
+            if (currentTabName() === 'dataquality') { resetDqPages(); renderDataQuality(); }
         };
-        du.addEventListener('change', onCustom);
-        au.addEventListener('change', onCustom);
-        arr.addEventListener('change', () => {
-            // Champ vidé ou date du jour : la situation suit de nouveau la date du jour
-            periodState.arrete = ISO_DAY_RE.test(arr.value) && arr.value !== isoDay(new Date()) ? arr.value : '';
-            apply();
+        PERIOD_BARS.forEach(ids => {
+            const sel = document.getElementById(ids.sel);
+            if (!sel || sel.dataset.ready) return;
+            sel.dataset.ready = '1';
+            const du = document.getElementById(ids.from), au = document.getElementById(ids.to);
+            const arr = document.getElementById(ids.arrete);
+            sel.addEventListener('change', () => {
+                periodState.preset = PERIOD_PRESETS.includes(sel.value) ? sel.value : 'tout';
+                applyPeriod();
+            });
+            const onCustom = () => {
+                periodState.from = ISO_DAY_RE.test(du.value) ? du.value : '';
+                periodState.to = ISO_DAY_RE.test(au.value) ? au.value : '';
+                applyPeriod();
+            };
+            du.addEventListener('change', onCustom);
+            au.addEventListener('change', onCustom);
+            arr.addEventListener('change', () => {
+                // Champ vidé ou date du jour : la situation suit de nouveau la date du jour
+                periodState.arrete = ISO_DAY_RE.test(arr.value) && arr.value !== isoDay(new Date()) ? arr.value : '';
+                applyPeriod();
+            });
         });
         const cmp = document.getElementById('compare-select');
-        if (cmp) cmp.addEventListener('change', () => {
-            compareMode = COMPARE_MODES.includes(cmp.value) ? cmp.value : null;
-            renderKPIs();
-        });
+        if (cmp && !cmp.dataset.ready) {
+            cmp.dataset.ready = '1';
+            cmp.addEventListener('change', () => {
+                compareMode = COMPARE_MODES.includes(cmp.value) ? cmp.value : null;
+                renderKPIs();
+            });
+        }
         const search = document.getElementById('dash-search');
-        if (search) search.addEventListener('input', debounce(() => {
-            crossFilter.search = search.value.trim().toLowerCase();
-            const tableSearch = document.getElementById('search-input');
-            if (tableSearch) tableSearch.value = search.value;
-            refreshDashboard();
-        }, 300));
+        if (search && !search.dataset.ready) {
+            search.dataset.ready = '1';
+            search.addEventListener('input', debounce(() => {
+                crossFilter.search = search.value.trim().toLowerCase();
+                const tableSearch = document.getElementById('search-input');
+                if (tableSearch) tableSearch.value = search.value;
+                refreshDashboard();
+            }, 300));
+        }
+        const dqSearchEl = document.getElementById('dq-search');
+        if (dqSearchEl && !dqSearchEl.dataset.ready) {
+            dqSearchEl.dataset.ready = '1';
+            dqSearchEl.addEventListener('input', debounce(() => {
+                dqSearch = dqSearchEl.value.trim().toLowerCase();
+                resetDqPages();
+                renderDataQuality();
+            }, 300));
+        }
     }
+    // Data Quality : une opération est dans le champ si elle tombe dans la période choisie
+    let dqSearch = '';
+    function dqInPeriod(r, b) { return dayInBounds(r, b || periodBounds()); }
+    function dqMatchesSearch(r) {
+        if (!dqSearch) return true;
+        return [r.libelle, r.tiers, r.dateStr].join(' ').toLowerCase().includes(dqSearch);
+    }
+    function resetDqPages() { Object.keys(_dqPageState).forEach(k => { _dqPageState[k] = 0; }); }
 
     // ══════════════════════════════════════════════
     //  COMPARAISON DE PÉRIODES (M-1, M-2, M-3, N-1, N-2, N-3)
@@ -3262,13 +3299,10 @@
     // Count ALL matching transactions for a rule in the currently selected month(s)
     // (classified or not — used to decide if a rule is relevant to show)
     function countMatchingRowsInSelectedMonths(ruleKey, sens) {
+        const _b = periodBounds();
         return rawData.filter(r => {
             if (r.sens !== sens) return false;
-            // Month filter
-            if (dqSelectedMonths) {
-                const mk = getDqMonthKey(r);
-                if (!mk || !dqSelectedMonths.has(mk)) return false;
-            }
+            if (!dqInPeriod(r, _b)) return false;
             return ruleMatches(cleanLibelleForLearning(r.libelle), ruleKey);
         }).length;
     }
@@ -3680,66 +3714,6 @@
         const d = row.date;
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
     }
-
-    // DQ multi-month filter state: null = all selected, empty Set = none selected
-    // Par défaut : aucun mois sélectionné (l'utilisateur choisit le(s) mois à traiter).
-    let dqSelectedMonths = new Set();
-    let dqAllMonthKeys = [];
-
-    function populateDqMonthFilter() {
-        // Use ALL months from rawData, not just unclassified rows
-        const monthSet = new Set();
-        rawData.forEach(r => { const k = getDqMonthKey(r); if (k) monthSet.add(k); });
-        dqAllMonthKeys = [...monthSet].sort();
-        renderDqMonthButtons();
-    }
-
-    function renderDqMonthButtons() {
-        const container = document.getElementById('dq-filter-months');
-        if (!container) return;
-        container.innerHTML = '';
-        dqAllMonthKeys.forEach(mk => {
-            const [y, m] = mk.split('-');
-            const label = new Date(+y, +m - 1).toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' });
-            const btn = document.createElement('button');
-            btn.className = 'date-month-btn';
-            btn.dataset.month = mk;
-            btn.textContent = label;
-            if (!dqSelectedMonths || dqSelectedMonths.has(mk)) {
-                btn.classList.add('active');
-            }
-            btn.addEventListener('click', () => toggleDqMonth(mk));
-            container.appendChild(btn);
-        });
-    }
-
-    function toggleDqMonth(mk) {
-        if (!dqSelectedMonths) {
-            dqSelectedMonths = new Set(dqAllMonthKeys);
-            dqSelectedMonths.delete(mk);
-        } else if (dqSelectedMonths.has(mk)) {
-            dqSelectedMonths.delete(mk);
-        } else {
-            dqSelectedMonths.add(mk);
-        }
-        if (dqSelectedMonths.size === dqAllMonthKeys.length) {
-            dqSelectedMonths = null;
-        }
-        renderDqMonthButtons();
-        renderDataQuality();
-    }
-
-    document.getElementById('dq-select-all').addEventListener('click', () => {
-        dqSelectedMonths = null;
-        renderDqMonthButtons();
-        renderDataQuality();
-    });
-
-    document.getElementById('dq-select-none').addEventListener('click', () => {
-        dqSelectedMonths = new Set();
-        renderDqMonthButtons();
-        renderDataQuality();
-    });
 
     // Bouton « Détecter B2B (annuaire officiel) » dans la section Autres revenus
     (function wireB2BButton() {
@@ -4185,12 +4159,10 @@ Réponds UNIQUEMENT en JSON valide (pas de markdown), sous forme d'un tableau :
         const allDivers = rawData.filter(r => r.sens === 'Décaissement' && r.categorie === 'DIVERS' && !r.manualCategory);
         const allAutres = rawData.filter(r => r.sens === 'Encaissement' && r.categorie === 'Autres revenus' && !r.manualCategory);
 
-        populateDqMonthFilter();
-
-        const filterByMonth = (rows) => {
-            if (!dqSelectedMonths) return rows; // null = all selected
-            return rows.filter(r => { const k = getDqMonthKey(r); return k && dqSelectedMonths.has(k); });
-        };
+        wirePeriodBar();
+        syncPeriodBar();
+        const _b = periodBounds();
+        const filterByMonth = (rows) => rows.filter(r => dqInPeriod(r, _b) && dqMatchesSearch(r));
 
         const diversRows = filterByMonth(allDivers);
         const autresRows = filterByMonth(allAutres);
@@ -5111,13 +5083,8 @@ Réponds UNIQUEMENT en JSON valide (pas de markdown), sous forme d'un tableau :
     }
 
     function aiScopeRows(allMonths) {
-        const useMonths = !allMonths && dqSelectedMonths && dqSelectedMonths.size > 0;
-        return rawData.filter(r => {
-            if (!isUnclassified(r)) return false;
-            if (!useMonths) return true;
-            const k = getDqMonthKey(r);
-            return !!k && dqSelectedMonths.has(k);
-        });
+        const b = periodBounds();
+        return rawData.filter(r => isUnclassified(r) && (allMonths || dqInPeriod(r, b)));
     }
 
     function groupForAi(rows) {
@@ -5360,7 +5327,7 @@ Réponds UNIQUEMENT par un tableau JSON, un objet par nom, dans le même ordre :
         const hint = document.getElementById('ai-auto-hint');
         if (hint) {
             hint.textContent = ok
-                ? 'Porte sur les mois sélectionnés ci-dessus, ou sur tout l\'historique si aucun mois n\'est sélectionné.'
+                ? 'Porte sur les opérations de la période choisie ci-dessus.'
                 : (P.inArtifact
                     ? (_aiOk === null ? 'Connexion à l\'IA…' : 'L\'IA n\'est pas disponible dans cette vue.')
                     : 'Renseigne la clé API Claude dans l\'onglet Fichiers pour activer le classement automatique.');

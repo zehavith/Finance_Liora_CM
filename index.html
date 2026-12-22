@@ -481,11 +481,38 @@
             <div class="dq-header">
                 <h2>Data Quality — Transactions à reclasser</h2>
                 <p class="dq-subtitle">Reclassez les décaissements « DIVERS » et les encaissements « Autres revenus » pour améliorer la qualité de votre analyse.</p>
-                <div class="dq-filter-bar">
-                    <label>Filtrer par mois :</label>
-                    <div class="date-filter-months" id="dq-filter-months"></div>
-                    <button class="btn btn-ghost btn-sm" id="dq-select-all">Tout</button>
-                    <button class="btn btn-ghost btn-sm" id="dq-select-none">Aucun</button>
+                <div class="date-filter-bar filter-row dq-filter-row">
+                    <div class="fb-block">
+                        <label class="fb-label" for="dq-period-select">Période</label>
+                        <div class="fb-inline">
+                            <select id="dq-period-select" class="fb-control">
+                                <option value="tout">Toute la période</option>
+                                <option value="j1">Sous 1 jour</option>
+                                <option value="j7">Sous 7 jours</option>
+                                <option value="exercice">Exercice courant</option>
+                                <option value="exercice-1">Exercice précédent</option>
+                                <option value="mois">Mois en cours</option>
+                                <option value="mois-1">Mois dernier</option>
+                                <option value="trimestre">Trimestre en cours</option>
+                                <option value="annee">Année en cours</option>
+                                <option value="annee-1">Année dernière</option>
+                                <option value="douze">Douze derniers mois</option>
+                                <option value="libre">Date personnalisée</option>
+                            </select>
+                            <span class="fb-inline" id="dq-period-custom" hidden>
+                                <input type="date" id="dq-period-from" class="fb-control" aria-label="Du">
+                                <input type="date" id="dq-period-to" class="fb-control" aria-label="Au">
+                            </span>
+                        </div>
+                    </div>
+                    <div class="fb-block">
+                        <label class="fb-label" for="dq-period-arrete">Situation arrêtée au</label>
+                        <input type="date" id="dq-period-arrete" class="fb-control" title="Les opérations postérieures à cette date ne sont pas listées ; les périodes « en cours » sont calculées par rapport à elle.">
+                    </div>
+                    <div class="fb-block fb-search">
+                        <label class="fb-label" for="dq-search">Recherche</label>
+                        <input type="search" id="dq-search" class="fb-control" placeholder="Libellé, tiers…" autocomplete="off">
+                    </div>
                 </div>
                 <div class="ai-auto-panel">
                     <div class="ai-auto-main">

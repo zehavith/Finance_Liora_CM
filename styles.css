@@ -2868,6 +2868,7 @@ select.fb-control { cursor: pointer; }
 .fb-search { flex: 1 1 12rem; max-width: 22rem; }
 .fb-search .fb-control { width: 100%; }
 .fb-end { margin-left: auto; }
+.dq-filter-row { margin-top: 1rem; margin-bottom: 1rem; }
 .fb-end .btn { height: 2.25rem; box-sizing: border-box; }
 .compare-bar:empty, .compare-note:empty { display: none; }
 .compare-note { font-size: 0.8rem; color: var(--text-secondary); }

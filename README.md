@@ -12,7 +12,7 @@ simulations.
 | Onglet | Rôle |
 |---|---|
 | **Tableau de bord** | KPIs (encaissements / décaissements, volatilité), évolution des flux, solde cumulé, treemaps par catégorie, répartition par financeur / mode de paiement / équipe, table détaillée filtrable, synthèse analytique |
-| **Data Quality** | Reclassement des transactions « DIVERS » (décaissements) et « Autres revenus » (encaissements), **suggestions par IA (API Claude)**, mémorisation des règles apprises |
+| **Data Quality** | Reclassement des transactions « DIVERS » (décaissements) et « Autres revenus » (encaissements), **suggestions par IA (API Claude)**, mémorisation des règles apprises ; même barre de filtres que le tableau de bord (période, situation arrêtée au, recherche), la période étant commune aux deux onglets |
 | **Projection** | Prévision de trésorerie à 3 mois — modèle saisonnier ou moyennes mobiles pondérées |
 | **Simulation** | Scénarios de trésorerie ajustables à partir des moyennes historiques |
 | **Fichiers** | Import, historique des fichiers, état du stockage, récapitulatif des règles, configuration de la clé API |
