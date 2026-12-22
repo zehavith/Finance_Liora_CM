@@ -1811,13 +1811,13 @@
             el.textContent = pct.toFixed(1) + ' %';
             if (pct < 10) {
                 el.className = 'kpi-value';
-                el.style.color = '#84cc16';
+                el.style.color = '#1D7F55';
             } else if (pct <= 30) {
                 el.className = 'kpi-value';
-                el.style.color = '#f59e0b';
+                el.style.color = '#A86A06';
             } else {
                 el.className = 'kpi-value';
-                el.style.color = '#ef4444';
+                el.style.color = '#B8352A';
             }
         }
 
@@ -1845,36 +1845,36 @@
 
     // ── Chart Defaults — Dark Navy palette ──
     const chartColors = {
-        indigo: '#6366f1', blue: '#3b82f6', lime: '#84cc16', coral: '#F47458',
-        amber: '#f59e0b', cyan: '#06b6d4', pink: '#ec4899', purple: '#8b5cf6',
-        teal: '#14b8a6', orange: '#f97316', green: '#10b981', rose: '#f43f5e',
-        sky: '#38bdf8', fuchsia: '#d946ef', emerald: '#34d399', yellow: '#eab308',
+        indigo: '#2B5DB8', blue: '#3F71C6', lime: '#1D7F55', coral: '#D9532E',
+        amber: '#A8750B', cyan: '#0E6F9E', pink: '#A33C86', purple: '#7B4DB3',
+        teal: '#0A8F82', orange: '#C2410C', green: '#4E7A1F', rose: '#8E2A21',
+        sky: '#6B93DE', fuchsia: '#9A74D1', emerald: '#178A82', yellow: '#A86A06',
     };
     const paletteArray = Object.values(chartColors);
 
     // Extended palette for treemaps — navy/indigo base + varied accents
     const treemapPalette = [
-        '#1e2a5e', '#2a3a80', '#3b4fa0', '#4f62b8', '#6474cc', '#7c8ae0',
-        '#F47458', '#f59e0b', '#84cc16', '#3b82f6', '#8b5cf6', '#06b6d4',
-        '#ec4899', '#14b8a6', '#ef4444', '#f97316', '#6366f1', '#d946ef',
-        '#10b981', '#38bdf8', '#eab308', '#f43f5e', '#22d3ee', '#a855f7',
+        '#A8750B', '#2B5DB8', '#D9532E', '#0A8F82', '#7B4DB3', '#8E2A21',
+        '#A33C86', '#4E7A1F', '#0E6F9E', '#C2410C', '#6B93DE', '#9A74D1',
+        '#234C96', '#583485', '#178A82', '#B8421F', '#78736C', '#3F71C6',
+        '#6A3FA0', '#1D7F55', '#A86A06', '#B8352A', '#472B6B', '#5C5750',
     ];
 
     function getChartDefaults() {
         return {
             responsive: true, maintainAspectRatio: false,
             plugins: {
-                legend: { labels: { color: '#8b92a5', font: { family: 'Inter', size: 12 }, padding: 16 } },
+                legend: { labels: { color: '#5C5750', font: { family: 'Inter', size: 12 }, padding: 16 } },
                 tooltip: {
-                    backgroundColor: 'rgba(11, 14, 26, 0.95)', titleColor: '#eef0f6', bodyColor: '#8b92a5',
-                    borderColor: 'rgba(99, 102, 241, 0.15)', borderWidth: 1, cornerRadius: 6, padding: 12,
+                    backgroundColor: 'rgba(30, 28, 26, 0.95)', titleColor: '#FFFFFF', bodyColor: '#E3DFDA',
+                    borderColor: 'rgba(30, 28, 26, 0.15)', borderWidth: 1, cornerRadius: 6, padding: 12,
                     titleFont: { family: 'Inter', weight: '600' }, bodyFont: { family: 'Inter' },
                     callbacks: { label: (ctx) => { const val = ctx.parsed.y ?? ctx.parsed; return ctx.dataset.label + ': ' + formatCurrency(val); } },
                 },
             },
             scales: {
-                x: { ticks: { color: '#555d75', font: { family: 'Inter', size: 11 } }, grid: { color: 'rgba(99, 102, 241, 0.06)' } },
-                y: { ticks: { color: '#555d75', font: { family: 'Inter', size: 11 }, callback: (v) => formatCurrency(v) }, grid: { color: 'rgba(99, 102, 241, 0.06)' } },
+                x: { ticks: { color: '#5C5750', font: { family: 'Inter', size: 11 } }, grid: { color: '#ECE9E5' } },
+                y: { ticks: { color: '#5C5750', font: { family: 'Inter', size: 11 }, callback: (v) => formatCurrency(v) }, grid: { color: '#ECE9E5' } },
             },
         };
     }
@@ -1883,10 +1883,10 @@
         return {
             responsive: true, maintainAspectRatio: false, cutout: '55%',
             plugins: {
-                legend: { position: 'right', labels: { color: '#8b92a5', font: { family: 'Inter', size: 11 }, padding: 10, boxWidth: 12, boxHeight: 12, borderRadius: 3 } },
+                legend: { position: 'right', labels: { color: '#5C5750', font: { family: 'Inter', size: 11 }, padding: 10, boxWidth: 12, boxHeight: 12, borderRadius: 3 } },
                 tooltip: {
-                    backgroundColor: 'rgba(11, 14, 26, 0.95)', titleColor: '#eef0f6', bodyColor: '#8b92a5',
-                    borderColor: 'rgba(99, 102, 241, 0.15)', borderWidth: 1, cornerRadius: 6, padding: 12,
+                    backgroundColor: 'rgba(30, 28, 26, 0.95)', titleColor: '#FFFFFF', bodyColor: '#E3DFDA',
+                    borderColor: 'rgba(30, 28, 26, 0.15)', borderWidth: 1, cornerRadius: 6, padding: 12,
                     callbacks: { label: (ctx) => { const total = ctx.dataset.data.reduce((s, v) => s + v, 0); const pct = ((ctx.parsed / total) * 100).toFixed(1); return ctx.label + ': ' + formatCurrency(ctx.parsed) + ' (' + pct + '%)'; } },
                 },
             },
@@ -1936,17 +1936,17 @@
 
         // Highlight selected month
         const selectedIdx = crossFilter.month ? data.keys.indexOf(crossFilter.month) : -1;
-        const encBg = data.inflows.map((_, i) => i === selectedIdx ? 'rgba(132, 204, 22, 1)' : 'rgba(132, 204, 22, 0.7)');
-        const decBg = data.outflows.map((_, i) => i === selectedIdx ? 'rgba(99, 102, 241, 1)' : 'rgba(99, 102, 241, 0.7)');
+        const encBg = data.inflows.map((_, i) => i === selectedIdx ? 'rgba(29, 127, 85, 1)' : 'rgba(29, 127, 85, 0.7)');
+        const decBg = data.outflows.map((_, i) => i === selectedIdx ? 'rgba(43, 93, 184, 1)' : 'rgba(43, 93, 184, 0.7)');
 
         charts.flow = new Chart(ctx, {
             type: 'bar',
             data: {
                 labels: data.labels,
                 datasets: [
-                    { label: 'Encaissements', data: data.inflows, backgroundColor: encBg, borderColor: '#84cc16', borderWidth: 1, borderRadius: 3 },
-                    { label: 'Décaissements', data: data.outflows, backgroundColor: decBg, borderColor: '#6366f1', borderWidth: 1, borderRadius: 3 },
-                    { label: 'Solde net', data: data.net, type: 'line', borderColor: '#F47458', backgroundColor: 'rgba(244, 116, 88, 0.08)', borderWidth: 2, pointRadius: 4, pointBackgroundColor: '#F47458', tension: 0.3, fill: true },
+                    { label: 'Encaissements', data: data.inflows, backgroundColor: encBg, borderColor: '#1D7F55', borderWidth: 1, borderRadius: 3 },
+                    { label: 'Décaissements', data: data.outflows, backgroundColor: decBg, borderColor: '#2B5DB8', borderWidth: 1, borderRadius: 3 },
+                    { label: 'Solde net', data: data.net, type: 'line', borderColor: '#D9532E', backgroundColor: 'rgba(217, 83, 46, 0.08)', borderWidth: 2, pointRadius: 4, pointBackgroundColor: '#D9532E', tension: 0.3, fill: true },
                 ],
             },
             options: {
@@ -1974,12 +1974,12 @@
         const ctx = $('#chart-cumulative').getContext('2d');
         const defaults = getChartDefaults();
         const gradient = ctx.createLinearGradient(0, 0, 0, 300);
-        gradient.addColorStop(0, 'rgba(244, 116, 88, 0.2)');
-        gradient.addColorStop(1, 'rgba(244, 116, 88, 0)');
+        gradient.addColorStop(0, 'rgba(217, 83, 46, 0.2)');
+        gradient.addColorStop(1, 'rgba(217, 83, 46, 0)');
 
         charts.cumulative = new Chart(ctx, {
             type: 'line',
-            data: { labels: data.labels, datasets: [{ label: 'Solde cumulé', data: cumData, borderColor: '#F47458', backgroundColor: gradient, borderWidth: 2.5, fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#F47458', pointBorderColor: '#0b0e1a', pointBorderWidth: 2 }] },
+            data: { labels: data.labels, datasets: [{ label: 'Solde cumulé', data: cumData, borderColor: '#D9532E', backgroundColor: gradient, borderWidth: 2.5, fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#D9532E', pointBorderColor: '#FFFFFF', pointBorderWidth: 2 }] },
             options: {
                 ...defaults,
                 onClick: (evt, elements) => {
@@ -2001,10 +2001,10 @@
                     groups: ['label'],
                     backgroundColor: (c) => {
                         const d = c.raw;
-                        if (!d || !d._data) return '#8b5cf6';
-                        return colorMap[d._data.label] || '#8b5cf6';
+                        if (!d || !d._data) return '#7B4DB3';
+                        return colorMap[d._data.label] || '#7B4DB3';
                     },
-                    borderColor: '#0b0e1a',
+                    borderColor: '#FFFFFF',
                     borderWidth: 3,
                     spacing: 2,
                     labels: {
@@ -2072,9 +2072,9 @@
 
     // ── Type Financeur Chart (enc only) — Interco / Public / Privé ──
     const FINANCEUR_COLORS = {
-        'Interco': '#F47458',  // coral
-        'Public': '#3b82f6',   // blue
-        'Privé': '#84cc16',    // lime
+        'Interco': '#D9532E',  // orange
+        'Public': '#2B5DB8',   // bleu
+        'Privé': '#0A8F82',    // turquoise
     };
 
     function renderFinanceurChart() {
@@ -2100,8 +2100,8 @@
                 labels: sorted.map(([k]) => k),
                 datasets: [{
                     data: sorted.map(([, v]) => v),
-                    backgroundColor: sorted.map(([k]) => FINANCEUR_COLORS[k] || '#8b5cf6'),
-                    borderColor: '#0b0e1a',
+                    backgroundColor: sorted.map(([k]) => FINANCEUR_COLORS[k] || '#7B4DB3'),
+                    borderColor: '#FFFFFF',
                     borderWidth: 2,
                     hoverOffset: 6,
                 }],
@@ -2156,7 +2156,7 @@
                 },
                 plugins: {
                     ...defaults.plugins,
-                    legend: { ...defaults.plugins.legend, labels: { ...defaults.plugins.legend.labels, color: '#a5a0b8' } },
+                    legend: { ...defaults.plugins.legend, labels: { ...defaults.plugins.legend.labels, color: '#5C5750' } },
                 },
                 onClick: (evt, elements) => {
                     if (!elements.length) return;
@@ -2168,13 +2168,13 @@
 
     // ── Mode de paiement Chart (enc only) ──
     const PAIEMENT_COLORS = {
-        'Alma': '#ec4899',      // pink
-        'GoCardless': '#06b6d4', // cyan
-        'Stripe': '#6366f1',    // indigo
-        'Sofinco': '#f97316',   // orange
-        'CPF': '#8b5cf6',       // purple
-        'PayPal': '#3b82f6',    // blue
-        'Virement': '#10b981',  // green
+        'Alma': '#A33C86',
+        'GoCardless': '#0E6F9E',
+        'Stripe': '#2B5DB8',
+        'Sofinco': '#C2410C',
+        'CPF': '#7B4DB3',
+        'PayPal': '#6B93DE',
+        'Virement': '#0A8F82',
     };
 
     function renderPaiementChart() {
@@ -2200,8 +2200,8 @@
                 labels: sorted.map(([k]) => k),
                 datasets: [{
                     data: sorted.map(([, v]) => v),
-                    backgroundColor: sorted.map(([k]) => PAIEMENT_COLORS[k] || '#8b5cf6'),
-                    borderColor: '#0b0e1a',
+                    backgroundColor: sorted.map(([k]) => PAIEMENT_COLORS[k] || '#7B4DB3'),
+                    borderColor: '#FFFFFF',
                     borderWidth: 2,
                     hoverOffset: 6,
                 }],
@@ -2564,8 +2564,8 @@
             data: {
                 labels: sorted.map(v => v.name),
                 datasets: [
-                    { label: 'Encaissements', data: sorted.map(v => v.in), backgroundColor: 'rgba(16, 185, 129, 0.7)', borderRadius: 4 },
-                    { label: 'Décaissements', data: sorted.map(v => v.out), backgroundColor: 'rgba(239, 68, 68, 0.7)', borderRadius: 4 },
+                    { label: 'Encaissements', data: sorted.map(v => v.in), backgroundColor: 'rgba(29, 127, 85, 0.7)', borderRadius: 4 },
+                    { label: 'Décaissements', data: sorted.map(v => v.out), backgroundColor: 'rgba(184, 53, 42, 0.7)', borderRadius: 4 },
                 ],
             },
             options: {
@@ -2578,7 +2578,7 @@
                 scales: {
                     ...defaults.scales,
                     x: { ...defaults.scales.x, ticks: { ...defaults.scales.x.ticks, callback: v => formatCurrency(v) } },
-                    y: { ...defaults.scales.y, ticks: { color: '#a5a0b8', font: { family: 'Inter', size: 11 } }, grid: { display: false } },
+                    y: { ...defaults.scales.y, ticks: { color: '#5C5750', font: { family: 'Inter', size: 11 } }, grid: { display: false } },
                 },
             },
         });
@@ -2599,7 +2599,7 @@
 
         charts.teams = new Chart(ctx, {
             type: 'doughnut',
-            data: { labels: sorted.map(([k]) => k), datasets: [{ data: sorted.map(([, v]) => v), backgroundColor: paletteArray.slice(0, sorted.length), borderColor: '#0b0e1a', borderWidth: 2 }] },
+            data: { labels: sorted.map(([k]) => k), datasets: [{ data: sorted.map(([, v]) => v), backgroundColor: paletteArray.slice(0, sorted.length), borderColor: '#FFFFFF', borderWidth: 2 }] },
             options: {
                 ...getDoughnutOptions(),
                 onClick: (evt, elements) => {
@@ -4654,8 +4654,8 @@ Réponds UNIQUEMENT en JSON valide (pas de markdown), sous forme d'un tableau :
         const ctx = $('#chart-sim-projection').getContext('2d');
         const defaults = getChartDefaults();
 
-        const bgColors = allKeys.map((_, i) => i < histMonths.length ? 'rgba(99,102,241,0.6)' : 'rgba(99,102,241,0.25)');
-        const bgColorsDec = allKeys.map((_, i) => i < histMonths.length ? 'rgba(248,113,113,0.6)' : 'rgba(248,113,113,0.25)');
+        const bgColors = allKeys.map((_, i) => i < histMonths.length ? 'rgba(43, 93, 184, 0.6)' : 'rgba(43, 93, 184, 0.25)');
+        const bgColorsDec = allKeys.map((_, i) => i < histMonths.length ? 'rgba(184, 53, 42, 0.6)' : 'rgba(184, 53, 42, 0.25)');
         const borderDash = allKeys.map((_, i) => i < histMonths.length ? [] : [5, 5]);
 
         charts.simProjection = new Chart(ctx, {
@@ -4667,7 +4667,7 @@ Réponds UNIQUEMENT en JSON valide (pas de markdown), sous forme d'un tableau :
                         label: 'Encaissements',
                         data: encVals,
                         backgroundColor: bgColors,
-                        borderColor: 'rgba(99,102,241,0.8)',
+                        borderColor: 'rgba(43, 93, 184, 0.8)',
                         borderWidth: 1,
                         borderDash: undefined,
                     },
@@ -4675,18 +4675,18 @@ Réponds UNIQUEMENT en JSON valide (pas de markdown), sous forme d'un tableau :
                         label: 'Décaissements',
                         data: decVals.map(v => -v),
                         backgroundColor: bgColorsDec,
-                        borderColor: 'rgba(248,113,113,0.8)',
+                        borderColor: 'rgba(184, 53, 42, 0.8)',
                         borderWidth: 1,
                     },
                     {
                         label: 'Solde net',
                         data: netVals,
                         type: 'line',
-                        borderColor: '#facc15',
+                        borderColor: '#A8750B',
                         backgroundColor: 'transparent',
                         borderWidth: 2,
                         pointRadius: 4,
-                        pointBackgroundColor: '#facc15',
+                        pointBackgroundColor: '#A8750B',
                         segment: {
                             borderDash: ctx2 => ctx2.p0DataIndex >= histMonths.length - 1 ? [5, 5] : undefined,
                         },
@@ -4703,14 +4703,14 @@ Réponds UNIQUEMENT en JSON valide (pas de markdown), sous forme d'un tableau :
                                 type: 'line',
                                 xMin: histMonths.length - 0.5,
                                 xMax: histMonths.length - 0.5,
-                                borderColor: 'rgba(255,255,255,0.2)',
+                                borderColor: 'rgba(30,28,26,0.3)',
                                 borderWidth: 1,
                                 borderDash: [4, 4],
                                 label: {
                                     display: true,
                                     content: 'Projection',
                                     position: 'start',
-                                    color: 'rgba(255,255,255,0.5)',
+                                    color: '#5C5750',
                                     font: { size: 10 },
                                 }
                             }
@@ -4723,8 +4723,8 @@ Réponds UNIQUEMENT en JSON valide (pas de markdown), sous forme d'un tableau :
                     }
                 },
                 scales: {
-                    x: { ticks: { color: 'rgba(255,255,255,0.6)', font: { size: 11 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
-                    y: { ticks: { color: 'rgba(255,255,255,0.6)', callback: v => formatCurrency(v) }, grid: { color: 'rgba(255,255,255,0.05)' } }
+                    x: { ticks: { color: '#5C5750', font: { size: 11 } }, grid: { color: '#ECE9E5' } },
+                    y: { ticks: { color: '#5C5750', callback: v => formatCurrency(v) }, grid: { color: '#ECE9E5' } }
                 }
             }
         });
@@ -4943,26 +4943,26 @@ Réponds UNIQUEMENT en JSON valide (pas de markdown), sous forme d'un tableau :
                     {
                         label: 'Encaissements',
                         data: encByMonth,
-                        backgroundColor: 'rgba(99,102,241,0.5)',
-                        borderColor: 'rgba(99,102,241,0.8)',
+                        backgroundColor: 'rgba(43, 93, 184, 0.5)',
+                        borderColor: 'rgba(43, 93, 184, 0.8)',
                         borderWidth: 1,
                     },
                     {
                         label: 'Décaissements',
                         data: decByMonth.map(v => -v),
-                        backgroundColor: 'rgba(248,113,113,0.5)',
-                        borderColor: 'rgba(248,113,113,0.8)',
+                        backgroundColor: 'rgba(184, 53, 42, 0.5)',
+                        borderColor: 'rgba(184, 53, 42, 0.8)',
                         borderWidth: 1,
                     },
                     {
                         label: 'Solde cumulé',
                         data: solde,
                         type: 'line',
-                        borderColor: '#4ade80',
+                        borderColor: '#1D7F55',
                         backgroundColor: 'transparent',
                         borderWidth: 2,
                         pointRadius: 5,
-                        pointBackgroundColor: solde.map(v => v >= 0 ? '#4ade80' : '#f87171'),
+                        pointBackgroundColor: solde.map(v => v >= 0 ? '#1D7F55' : '#B8352A'),
                         yAxisID: 'y1',
                     },
                 ]
@@ -4978,9 +4978,9 @@ Réponds UNIQUEMENT en JSON valide (pas de markdown), sous forme d'un tableau :
                     }
                 },
                 scales: {
-                    x: { ticks: { color: 'rgba(255,255,255,0.6)', font: { size: 11 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
-                    y: { position: 'left', ticks: { color: 'rgba(255,255,255,0.6)', callback: v => formatCurrency(v) }, grid: { color: 'rgba(255,255,255,0.05)' } },
-                    y1: { position: 'right', ticks: { color: 'rgba(74,222,128,0.6)', callback: v => formatCurrency(v) }, grid: { display: false } }
+                    x: { ticks: { color: '#5C5750', font: { size: 11 } }, grid: { color: '#ECE9E5' } },
+                    y: { position: 'left', ticks: { color: '#5C5750', callback: v => formatCurrency(v) }, grid: { color: '#ECE9E5' } },
+                    y1: { position: 'right', ticks: { color: '#1D7F55', callback: v => formatCurrency(v) }, grid: { display: false } }
                 }
             }
         });

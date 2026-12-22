@@ -86,7 +86,7 @@ Aucune compilation, aucun serveur nécessaire.
 ```
 index.html                   Structure de l'application (écrans + onglets)
 app.js                       Logique applicative (≈ 3 750 lignes)
-styles.css                   Styles (thème sombre « navy »)
+styles.css                   Styles (charte Liora en clair, comme Suivi recouv v3)
 vendor/                      Librairies tierces intégrées en local (Chart.js, PapaParse, xlsx, treemap)
 regles_categorisation.csv    Référence des 774 règles de catégorisation (export documentaire)
 Liora_Logo_Orange_alpha.png  Logo

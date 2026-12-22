@@ -381,7 +381,7 @@
         const height = el.scrollHeight;
         const scale = Math.max(0.6, Math.min(1.5, 12000 / Math.max(height, 1)));
         const canvas = await window.html2canvas(el, {
-            backgroundColor: getComputedStyle(document.body).backgroundColor || '#0b0e1a',
+            backgroundColor: getComputedStyle(document.body).backgroundColor || '#F6F5F3',
             scale, useCORS: true, logging: false, windowWidth: Math.max(width, 1200),
         });
         const top = el.getBoundingClientRect().top;
@@ -400,7 +400,7 @@
         const pxPerMm = canvas.width / (pageW - 2 * margin);
         const pagePx = Math.floor((pageH - 2 * margin) * pxPerMm);
         const cuts = pageBreaks(bottoms, canvas.height, pagePx);
-        const bg = getComputedStyle(document.body).backgroundColor || '#0b0e1a';
+        const bg = getComputedStyle(document.body).backgroundColor || '#F6F5F3';
         let y = 0;
         cuts.forEach((cut, i) => {
             const h = cut - y;
