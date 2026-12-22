@@ -217,6 +217,57 @@ arrive en report à nouveau. La chaîne les redate depuis le « Libellé de
 ligne », ce qui garde l'ancienneté juste, mais **aucun arrêté antérieur au
 01/07/2025 n'est calculable** depuis ce fichier.
 
+## Le grand livre, demandé directement à Pennylane
+
+`node grand-livre-pennylane.js` demande à Pennylane le même export « grand
+livre » que celui qui se dépose à la main, l'attend (une minute et demie), le
+télécharge, et le met au format des deux dépôts : `balance-nouvelle.xlsx`
+(feuille « Grand livre - Clients », comptes 411) et `grand-livre-complet.xlsx`
+(feuille « Grand livre », tous les comptes).
+
+Il ne porte **aucune règle de calcul** : il change la provenance du grand
+livre, pas la balance. Par défaut il écrit dans `depot-pennylane/grand-livre/`
+et **ne touche pas aux dépôts** ; `--deposer` les remplace, après avoir gardé
+les précédents dans `depot-pennylane/grand-livre/avant/`.
+
+Deux écarts de forme entre cet export et celui fait à la main, et deux
+seulement :
+
+- **le numéro de compte** : l'export à la main l'écrit sur 13 caractères au
+  moins, complété de zéros (`41102IPO00100`) ; celui-ci le rend tel qu'il est
+  saisi (`41102IPO001`). Le script complète — décisions, compléments et
+  arrêtés publiés sont accrochés au compte sur 13 caractères ;
+- **le signe « ↔ »** de la colonne « Let. » : l'export à la main l'ajoute aux
+  lettrages qui touchent un exercice antérieur. Le calcul ne lit que la
+  lettre ; le script ne l'invente pas.
+
+Les lettres ne sont pas des identifiants : Pennylane les attribue dans
+l'ordre, compte par compte, et un lettrage nouveau décale les suivants. C'est
+vrai des deux exports.
+
+Ce qui a été vérifié le 22/12/2026, sans rien publier :
+
+- ligne à ligne contre le dépôt du 14/12/2026 : mêmes 24 colonnes, 39 853 des
+  39 859 lignes clients retrouvées ; les 6 autres et les 161 nouvelles sont des
+  écritures passées ou modifiées en comptabilité entre-temps ;
+- essai de forme pur — le dépôt du 14/12 réécrit par le script, flèches
+  retirées, arrêté au 30/11/2026 : **zéro cellule différente** sur
+  39 477 lignes × 56 colonnes ;
+- arrêté au 30/06/2026 refait depuis l'export direct : identique à l'arrêté
+  publié, reste dû et montant à provisionner au centime ;
+- arrêté au 30/11/2026 refait depuis l'export direct : il s'écarte de l'arrêté
+  publié, et chaque écart est sur un compte où la comptabilité a bougé après
+  le 14/12 — un règlement daté de novembre saisi depuis, et des pointages
+  faits depuis entre deux écritures anciennes.
+
+Ce dernier point est la limite à connaître : Pennylane rend le lettrage
+**tel qu'il est le jour de l'export**, sans sa date. Un arrêté déjà publié
+ne doit donc pas être refait depuis un grand livre plus récent — la relève ne
+le fait pas : un arrêté dont le fichier existe n'est jamais reconstruit.
+
+Ce qui reste à déposer à la main : l'export Sellsy (factures et avoirs) et le
+fichier des échéances, qui ne sont pas dans Pennylane.
+
 ## Le détail du classeur ne porte que la balance
 
 > « Dans le détail ligne à ligne il ne doit y avoir que les lignes prises en
