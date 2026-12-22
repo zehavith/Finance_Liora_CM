@@ -2648,9 +2648,10 @@ const DEPOTS=[
   //
   // Zoho n'émet plus de factures, mais les siennes vivent encore au grand
   // livre sous des numéros « FA-… ». Leur export se dépose ici, en .xlsx ou
-  // en .csv, tel que Zoho le rend. La construction le lit après Sellsy, et
-  // pour les seules dates de formation : il comble ce que Sellsy ne date
-  // pas, il ne classe rien.
+  // en .csv, tel que Zoho le rend. IL EST CONSERVÉ, PAS LU : « Garde les
+  // date actuelles mais dépose les fichiers sur l'appli », 22/12/2026. Ses
+  // dates de formation déplaçaient le montant à provisionner ; la
+  // construction ne l'ouvre donc pas, et la balance garde ses dates.
   //
   // PLUSIEURS FICHIERS, CÔTE À CÔTE. Zoho plafonne un export à 10 000
   // lignes : le 22/12/2026 elle en a remis trois, qui se complètent. Chaque
@@ -2659,8 +2660,8 @@ const DEPOTS=[
   // la collection, les emporte tous sans rien savoir de cette case. Redéposer
   // un fichier du même nom le remplace, et l'ancien reste dans son historique.
   {cle:'zoho-factures', nom:'Facturation Zoho — factures',
-   quoi:'Export Zoho · .xlsx ou .csv · un ou plusieurs fichiers, ils se complètent · lus pour les dates de formation des anciennes factures « FA-… »',
-   ext:['.xlsx','.csv'], va:'depot-zoho/', plusieurs:true},
+   quoi:'Export Zoho · .xlsx ou .csv · un ou plusieurs fichiers · conservés pour référence, sans effet sur les chiffres',
+   ext:['.xlsx','.csv'], va:'depot-zoho/', plusieurs:true, rangement:true},
   {cle:'filiz', nom:'Dossiers Filiz — échéances',
    quoi:'Export du financeur · .xlsx · onglet « Échéances »',
    ext:['.xlsx'], va:'depot-ech/echeances.xlsx'},

@@ -60,7 +60,7 @@ noms et des adresses de vos clients. Avant de lancer la construction :
 | `depot-sellsy/sellsy.csv` | export Sellsy, toutes les factures |
 | `depot-sellsy/avoirs.csv` | export Sellsy, les avoirs |
 | `depot-ech/echeances.xlsx` | les dossiers d'alternance Filiz, onglet « Échéances » |
-| `depot-zoho/*.xlsx`, `*.csv` | les exports de factures Zoho — facultatif, voir plus bas |
+| `depot-zoho/*.xlsx`, `*.csv` | les exports de factures Zoho — conservés, non lus, voir plus bas |
 | `Reference-septembre.xlsx` | votre arrêté de septembre : il sert de référence en cas de désaccord, et porte les onglets « BdD Zoho - Toutes les factures », « BdD Zoho -Avoir Zoho » et « BdD Filiz - Facture Alternance » |
 | `complements.json` | vos décisions de classement, voir ci-dessous |
 | `mandats.json` | les mandats GoCardless, voir ci-dessous |
@@ -323,37 +323,32 @@ sous des numéros « FA-… », « DV-… ». La page a une case **« Facturatio
 factures »** : on y dépose les exports Zoho, en `.xlsx` ou en `.csv`, tels que
 Zoho les rend.
 
-- **Plusieurs fichiers se complètent.** Zoho plafonne un export à 10 000
+**Ces fichiers sont conservés, pas lus.** Sa décision du 22/12/2026 : « Garde
+les date actuelles mais dépose les fichiers sur l'appli ». `construire.js`
+n'ouvre pas `depot-zoho/` : aucune date, aucun type n'en vient, et la balance
+est la même avec ou sans eux.
+
+- **Plusieurs fichiers, côte à côte.** Zoho plafonne un export à 10 000
   lignes. Chaque fichier déposé garde son nom et a son propre document dans la
   base (`depots/zoho-factures--<nom>`) : la relève, qui prend chaque document
-  de la collection et l'écrit à son `va`, les emporte tous dans `depot-zoho/`.
-  `construire.js` lit tous les fichiers de ce dossier.
-- **Ils ne font que dater.** Seules les dates sont reprises — début et fin de
-  formation, date de facture. Le type de client du fichier ne l'est pas :
-  mesuré le 22/12/2026, il déplaçait 1 279 écritures déjà classées (Zoho dit
-  « B2C » d'une facture CPF) et une créance classée par ses classeurs
-  retombait « À classer ».
-- **Ils ne font que combler.** Ils sont lus après Sellsy : une facture que
-  Sellsy décrit garde ses dates.
-- **Rien de déposé, rien ne change** : vérifié, l'arrêté du 30/11 refait avec
-  ce code et sans fichier Zoho est identique au publié, cellule pour cellule.
-- Une colonne entièrement vide est ignorée (l'export détaillé de Zoho porte
-  « Date d’émission », vide, à côté de « Invoice Date »).
+  de la collection et l'écrit à son `va`, les range tous dans `depot-zoho/`.
+- Ses trois exports du 22/12/2026 y sont déposés : `Factures_6.xlsx`,
+  `Facture_15.xlsx`, `Facture_16.xlsx` — 10 731 factures distinctes, du
+  12/10/2018 au 01/12/2023. Les factures Zoho émises ensuite, jusqu'au passage
+  à Sellsy, n'y sont pas.
 
-Ce que ses trois exports du 22/12/2026 changeraient s'ils étaient déposés
-(10 731 factures distinctes, du 12/10/2018 au 01/12/2023, dont 10 045 datées),
-mesuré sur des arrêtés refaits à part — rien n'est publié :
+Pourquoi ils ne sont pas lus — mesuré le 22/12/2026, sur des arrêtés refaits
+à part :
 
-1. environ 1 260 écritures anciennes, presque toutes soldées, reçoivent leurs
-   dates de formation à la place d'une date de repli ; le reste dû ne bouge pas ;
-2. trois créances non soldées changent de tranche : deux factures CPF au
-   solde créditeur (`FA-770-00245`, `FA-770-00255`) passent au-delà de 720
-   jours, et `FA-550-3957` passe de 45 à 1 056 jours de retard ;
-3. le montant à provisionner en est déplacé : c'est à elle d'en décider avant
-   tout dépôt.
+1. leur type de client déplaçait 1 279 écritures déjà classées (Zoho dit
+   « B2C » d'une facture CPF) ;
+2. leurs seules dates de formation redataient environ 1 260 écritures
+   anciennes, presque toutes soldées, et faisaient changer de tranche trois
+   créances non soldées (`FA-770-00245`, `FA-770-00255`, `FA-550-3957`) : le
+   montant à provisionner du 30/06 en était déplacé, ce que sa règle exclut.
 
-Ses exports s'arrêtent au 01/12/2023 : les factures Zoho émises ensuite, jusqu'au
-passage à Sellsy, n'y sont pas.
+La lecture « dates seules », essayée puis retirée, reste dans l'historique du
+dépôt de code.
 
 ## Le détail du classeur ne porte que la balance
 

@@ -412,7 +412,6 @@ function arreterAilleurs(date) {
   try {
     for (const d of ['depot-ancienne', 'depot-nouvelle', 'depot-sellsy', 'depot-ech'])
       fs.symlinkSync(path.join(ICI, d), path.join(T, d));
-    if (fs.existsSync(path.join(ICI, 'depot-zoho'))) fs.symlinkSync(path.join(ICI, 'depot-zoho'), path.join(T, 'depot-zoho'));
     for (const f of ['Reference-septembre.xlsx', 'complements.json', 'mandats.json',
                      'parametres.json', 'principale.json'])
       if (fs.existsSync(path.join(ICI, f))) fs.symlinkSync(path.join(ICI, f), path.join(T, f));
