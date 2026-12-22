@@ -1463,18 +1463,22 @@
         };
     }
     function kpiStats(data) {
-        let inflows = 0, outflows = 0;
-        const mIn = {}, mOut = {};
+        let inflows = 0, outflows = 0, cash = 0;
+        const mIn = {}, mOut = {}, mCash = {};
         data.forEach(r => {
             if (r.montant > 0) inflows += r.montant;
             if (r.montant < 0) outflows += r.montant;
+            // Cash flow : flux net hors mouvements internes (Interco) et lignes neutres
+            const operating = r.categorie !== 'Interco' && r.sens !== 'Neutre';
+            if (operating) cash += r.montant;
             const key = getMonthKey(r);
             if (!key) return;
+            if (operating) mCash[key] = (mCash[key] || 0) + r.montant;
             if (r.montant > 0) mIn[key] = (mIn[key] || 0) + r.montant;
             if (r.montant < 0) mOut[key] = (mOut[key] || 0) + Math.abs(r.montant);
         });
         const avg = (o) => { const v = Object.values(o); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0; };
-        return { inflows, outflows, net: inflows + outflows, count: data.length, avgIn: avg(mIn), avgOut: avg(mOut) };
+        return { inflows, outflows, net: inflows + outflows, count: data.length, avgIn: avg(mIn), avgOut: avg(mOut), cash, cashAvg: avg(mCash), cashMonths: Object.keys(mCash).length };
     }
     // Écart entre deux valeurs. goodWhenUp : true (une hausse est favorable), false (défavorable), null (neutre)
     function deltaParts(cur, prev, goodWhenUp) {
@@ -1521,7 +1525,7 @@
         const cmp = computeComparison();
         const note = document.getElementById('compare-note');
         const card = document.getElementById('compare-card');
-        const ids = ['kpi-inflows', 'kpi-avg-inflows', 'kpi-net', 'kpi-count', 'kpi-outflows', 'kpi-avg-outflows'];
+        const ids = ['kpi-inflows', 'kpi-avg-inflows', 'kpi-net', 'kpi-cashflow', 'kpi-count', 'kpi-outflows', 'kpi-avg-outflows'];
         if (!cmp) {
             ids.forEach(id => setKpiDelta(id, null));
             if (note) { note.textContent = compareMode ? 'Aucun mois de l\'historique dans cette période : rien à comparer.' : ''; note.classList.remove('is-warn'); }
@@ -1533,6 +1537,7 @@
         setKpiDelta('kpi-inflows', deltaParts(cur.inflows, prev.inflows, true), formatCurrency(prev.inflows), L);
         setKpiDelta('kpi-avg-inflows', deltaParts(cur.avgIn, prev.avgIn, true), formatCurrency(prev.avgIn), L);
         setKpiDelta('kpi-net', deltaParts(cur.net, prev.net, true), formatCurrency(prev.net), L);
+        setKpiDelta('kpi-cashflow', deltaParts(cur.cash, prev.cash, true), formatCurrency(prev.cash), L);
         setKpiDelta('kpi-count', deltaParts(cur.count, prev.count, null), prev.count.toLocaleString('fr-FR'), L);
         // Décaissements : comparés en valeur absolue — une hausse des sorties est défavorable
         setKpiDelta('kpi-outflows', deltaParts(Math.abs(cur.outflows), Math.abs(prev.outflows), false), formatCurrency(prev.outflows), L);
@@ -1774,7 +1779,15 @@
         $('#kpi-net').textContent = formatCurrency(net);
         $('#kpi-net').className = 'kpi-value ' + (net >= 0 ? 'amount-positive' : 'amount-negative');
         $('#kpi-count').textContent = data.length.toLocaleString('fr-FR');
-        renderComparison(kpiStats(data));
+        const stats = kpiStats(data);
+        const cf = document.getElementById('kpi-cashflow');
+        if (cf) {
+            cf.textContent = formatCurrency(stats.cash);
+            cf.className = 'kpi-value ' + (stats.cash >= 0 ? 'amount-positive' : 'amount-negative');
+            const sub = document.getElementById('kpi-cashflow-sub');
+            if (sub) sub.textContent = 'hors Interco' + (stats.cashMonths > 1 ? ' · ' + formatCurrency(stats.cashAvg) + ' / mois' : '');
+        }
+        renderComparison(stats);
 
         // Monthly totals for averages & volatility
         const monthlyInflows = {};

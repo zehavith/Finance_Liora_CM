@@ -2872,6 +2872,8 @@ select.fb-control { cursor: pointer; }
 .compare-bar:empty, .compare-note:empty { display: none; }
 .compare-note { font-size: 0.8rem; color: var(--text-secondary); }
 .compare-note.is-warn { color: var(--amber); }
+.kpi-sub { display: block; margin-top: 0.15rem; font-size: 0.76rem; color: var(--text-secondary); }
+.kpi-sub:empty { display: none; }
 .kpi-delta {
     display: block;
     margin-top: 0.3rem;
