@@ -1263,7 +1263,7 @@
     //  L'exercice court du 1er juillet au 30 juin.
     // ══════════════════════════════════════════════
 
-    const PERIOD_PRESETS = ['tout', 'exercice', 'exercice-1', 'mois', 'mois-1', 'trimestre', 'annee', 'annee-1', 'douze', 'libre'];
+    const PERIOD_PRESETS = ['tout', 'j1', 'j7', 'exercice', 'exercice-1', 'mois', 'mois-1', 'trimestre', 'annee', 'annee-1', 'douze', 'libre'];
     const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
     const periodState = { preset: 'tout', from: '', to: '', arrete: '' }; // arrete vide = aujourd'hui
 
@@ -1279,7 +1279,11 @@
         const last = (y, mth) => isoDay(new Date(y, mth + 1, 0));
         const ex = m >= 6 ? a : a - 1;
         let from = null, rawTo = null;
+        const daysBefore = n => isoDay(new Date(a, m, Number(cap.slice(8)) - n));
         switch (periodState.preset) {
+            // « Sous N jours » : les N jours qui précèdent la date d'arrêté, plus ce jour-là
+            case 'j1': from = daysBefore(1); rawTo = cap; break;
+            case 'j7': from = daysBefore(7); rawTo = cap; break;
             case 'exercice': from = first(ex, 6); rawTo = last(ex + 1, 5); break;
             case 'exercice-1': from = first(ex - 1, 6); rawTo = last(ex, 5); break;
             case 'mois': from = first(a, m); rawTo = last(a, m); break;
@@ -1334,6 +1338,7 @@
             return n + (d && d > b.cap && (!b.from || d >= b.from) && (!b.rawTo || d <= b.rawTo) ? 1 : 0);
         }, 0);
         const parts = [];
+        if (periodState.preset === 'j1' || periodState.preset === 'j7') parts.push('Du ' + fmtDay(b.from) + ' au ' + fmtDay(b.to) + '.');
         if (rawData.length && !filteredData.length) parts.push('Aucune opération ne correspond à cette période et à ces filtres.');
         if (after) parts.push(after.toLocaleString('fr-FR') + (after > 1 ? ' opérations postérieures' : ' opération postérieure') + ' au ' + fmtDay(b.cap) + (after > 1 ? ' non comptées.' : ' non comptée.'));
         note.textContent = parts.join(' ');
@@ -1419,21 +1424,36 @@
         const shift = compareMode[0] === 'N' ? 12 * k : k;
         const ref = referenceMonths();
         if (!ref.length) return null;
-        const months = ref.map(mk => shiftMonthKey(mk, shift));
-        const set = new Set(months);
         const known = new Set(allMonthKeys);
-        // Mêmes bornes de jours, décalées : un mois arrêté au 22 se compare à un mois arrêté au 22
         const b = periodBounds();
-        const cFrom = b.from ? shiftDay(b.from, shift) : null;
-        const cTo = shiftDay(b.to, shift);
-        const firstMk = months[0], lastMk = months[months.length - 1];
-        const fromCut = cFrom && cFrom.slice(0, 7) === firstMk && !isMonthEdge(cFrom, false) ? cFrom : null;
-        const toCut = cTo.slice(0, 7) === lastMk && !isMonthEdge(cTo, true) ? cTo : null;
+        const nDays = periodState.preset === 'j1' ? 1 : periodState.preset === 'j7' ? 7 : 0;
+        let months, cFrom, cTo, fromCut = null, toCut = null, exact = '';
+        if (nDays) {
+            // « Sous N jours » : la même fenêtre de N jours, terminée le même quantième N mois plus tôt
+            const [y, m, d] = b.to.split('-').map(Number);
+            const lastT = new Date(y, m - shift, 0).getDate();
+            const end = new Date(y, m - 1 - shift, Math.min(d, lastT));
+            cTo = isoDay(end);
+            cFrom = isoDay(new Date(end.getFullYear(), end.getMonth(), end.getDate() - nDays));
+            months = [...new Set([cFrom.slice(0, 7), cTo.slice(0, 7)])];
+            if (crossFilter.month) months = months.filter(mk => mk === shiftMonthKey(crossFilter.month, shift));
+            if (!months.length) return null;
+            exact = 'du ' + fmtDay(cFrom) + ' au ' + fmtDay(cTo);
+        } else {
+            // Mêmes bornes de jours, décalées : un mois arrêté au 22 se compare à un mois arrêté au 22
+            months = ref.map(mk => shiftMonthKey(mk, shift));
+            cFrom = b.from ? shiftDay(b.from, shift) : null;
+            cTo = shiftDay(b.to, shift);
+            const firstMk = months[0], lastMk = months[months.length - 1];
+            fromCut = cFrom && cFrom.slice(0, 7) === firstMk && !isMonthEdge(cFrom, false) ? cFrom : null;
+            toCut = cTo.slice(0, 7) === lastMk && !isMonthEdge(cTo, true) ? cTo : null;
+        }
+        const set = new Set(months);
         return {
             label: compareMode,
             months,
             missing: months.filter(m => !known.has(m)).length,
-            fromCut, toCut,
+            fromCut, toCut, exact,
             rows: rawData.filter(r => rowPassesFilters(r, row => {
                 if (!set.has(getMonthKey(row))) return false;
                 const d = rowDay(row);
@@ -1519,6 +1539,7 @@
 
         const first = cmp.months[0], last = cmp.months[cmp.months.length - 1];
         let span = first === last ? monthKeyLabel(first) : monthKeyLabel(first) + ' → ' + monthKeyLabel(last);
+        if (cmp.exact) span = cmp.exact;
         if (cmp.fromCut) span += ', à partir du ' + fmtDay(cmp.fromCut);
         if (cmp.toCut) span += (cmp.fromCut ? ' et' : ',') + ' arrêtée au ' + fmtDay(cmp.toCut);
         if (note) {

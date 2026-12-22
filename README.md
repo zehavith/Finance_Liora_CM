@@ -32,7 +32,7 @@ l'environnement et branche ce qui en dépend :
 | Exports | Téléchargement direct, impression PDF | Téléchargements confirmés par la plateforme, PDF généré dans la page |
 
 Barre de filtres du tableau de bord (les deux versions) : **Période** en liste
-déroulante (toute la période, exercice courant ou précédent — du 1er juillet au
+déroulante (toute la période, sous 1 jour, sous 7 jours, exercice courant ou précédent — du 1er juillet au
 30 juin —, mois, trimestre, année, douze derniers mois, dates personnalisées),
 **Situation arrêtée au** (les opérations postérieures ne sont pas comptées et
 les périodes « en cours » se calculent par rapport à cette date), **Comparaison**
