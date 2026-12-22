@@ -261,6 +261,10 @@
     function bornes() {
         const fin = D && D.arrete ? parseFR(D.arrete) : new Date();
         switch (F.periode) {
+            // « ajoute tt la periode », 22/12/2026 : du premier mois du relevé
+            // comptable jusqu'à l'arrêté.
+            case 'tout': { const premier = (D && D.flux || []).reduce((a, r) => (!a || r.m < a) ? r.m : a, '');
+                return { du: premier ? premier + '-01' : '', au: iso(fin) }; }
             case 'exercice': return exercice(fin, 0);
             case 'exercice-1': return exercice(fin, 1);
             case 'mois': return { du: iso(new Date(fin.getFullYear(), fin.getMonth(), 1)),
