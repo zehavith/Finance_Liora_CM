@@ -312,6 +312,35 @@ Vérifié le 22/12/2026 contre les exports déposés le 14/12 :
    factures émises depuis le 14/12 y sont classées et datées (une seule
    créance reste « À classer », contre vingt et une).
 
+### Un arrêté plus récent que le grand livre déposé
+
+`arreter.sh` coupe le grand livre **déposé**. Si la date demandée est
+postérieure à sa dernière écriture, il rendrait l'état du dépôt simplement
+vieilli — pas une image à date. Dans ce cas :
+
+```
+node grand-livre-pennylane.js --vers /chemin/gl
+node facturation-sellsy.js    --vers /chemin/sellsy
+bash arreter-direct.sh 2026-12-22 /chemin/gl/balance-nouvelle.xlsx /chemin/sellsy
+```
+
+Même construction, mêmes règles ; seuls le grand livre et les deux exports
+Sellsy viennent de la lecture directe. Les dépôts ne sont pas touchés et la
+balance du jour reste celle du grand livre déposé.
+
+Fait une fois, le 23/12/2026, pour l'arrêté du 22/12/2026 qu'elle a demandé
+depuis la page alors que le dépôt datait du 14/12. Contrôles `controle-ae.js`
+et `controle-fi.js` verts, les huit arrêtés déjà publiés inchangés au bit
+près, la balance du jour inchangée en reste dû et en montant à provisionner.
+Deux limites de cet arrêté, dites dans le compte rendu :
+
+- une créance ressort « à compléter » sur un compte où un pointage posé en
+  comptabilité après le 14/12 a retiré la facture dont elle héritait son type
+  de financement ;
+- les factures d'alternance émises après le dépôt des échéances n'ont pas de
+  dates de contrat : elles se datent à leur date de facture, donc échues tout
+  de suite. Sans effet sur la provision (moins de 121 jours).
+
 Ce qui reste à déposer à la main : le fichier des échéances de l'alternance
 (export du financeur), qui n'est ni dans Pennylane ni dans Sellsy, et les
 factures Zoho, une fois pour toutes (ci-dessous).
